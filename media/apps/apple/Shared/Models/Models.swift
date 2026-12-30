@@ -487,7 +487,13 @@ struct SubtitleTrack: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+struct MediaChapter: Codable, Hashable, Sendable {
+    var start: Double
+    var title: String?
+}
+
 struct MediaSource: Codable, Hashable, Sendable, Identifiable {
+    var chapters: [MediaChapter] = []
     var id: String
     var path: String
     var container: String
@@ -508,6 +514,7 @@ struct MediaSource: Codable, Hashable, Sendable, Identifiable {
         bitrate = c.value(.bitrate, 0)
         video = c.optional(.video)
         audioTracks = c.value(.audioTracks, [])
+        chapters = c.value(.chapters, [])
         subtitleTracks = c.value(.subtitleTracks, [])
     }
 

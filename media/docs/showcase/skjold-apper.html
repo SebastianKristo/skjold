@@ -1246,6 +1246,11 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ob-seg button.on { background: rgba(255,255,255,.22); color: #fff; }
 .ob-help { color: rgba(255,255,255,.45); font-size: 1.12em; margin: -.3em .55em 0; line-height: 1.4; }
 .ob-cta { width: 100%; min-height: 3.3em; border-radius: 999px; background: #efefef !important; color: #000 !important; font-weight: 700; font-size: 1.2em !important; margin-top: .45em; box-shadow: none !important; }
+.ob.native-auth .ob-bg {animation:none;background:radial-gradient(ellipse at top left,#363066,transparent 65%),radial-gradient(ellipse at top right,#49391e,transparent 55%),#09090d}
+.native-auth>.ob-brand {display:none}
+.ob.native-auth .ob-col {margin:auto;max-width:33em;overflow:auto}
+.native-auth .ob-spacer {flex:0.4}
+.native-auth .ob-cta {background:#f0c46a!important}
 .ob.desk-auth .ob-bg { animation:none;background:linear-gradient(90deg,#05070b38,#090b104f 32%,#111114f7 72%,#101012),url('../../web/public/fjord.jpg') center 40%/cover }
 .ob.desk-auth .ob-bg::after,.desk-auth .ob-col>.ob-brand,.desk-auth .ob-spacer {display:none}
 .ob.desk-auth .ob-col {margin:0 6% 0 auto;justify-content:center;width:46%;max-width:36em}
@@ -3446,7 +3451,7 @@ function obPad(d) {
 function connectScreen(d) {
   const help = { auto: 'Auto prøver HTTPS først, så HTTP, og deretter Skjolds port 7979.', https: 'Bruk HTTPS for adressen fra Cloudflare Tunnel eller en annen omvendt proxy.', http: 'HTTP passer for hjemmenettet. Uten port prøves både standardporten og 7979.' }[st.proto];
   const adv = st.adv ? `<div class="ob-group"><div class="ob-row"><span>Protokoll</span><div class="ob-seg">${['auto', 'https', 'http'].map((p) => `<button data-f data-proto="${p}" class="${st.proto === p ? 'on' : ''}">${p === 'auto' ? 'Auto' : p.toUpperCase()}</button>`).join('')}</div></div><div class="ob-row"><span>Port</span><input data-f data-bind="port" inputmode="numeric" value="${esc(st.port)}" placeholder="Auto" aria-label="Port"></div></div><p class="ob-help">${help}</p>` : '';
-  return `<div class="ob ${d.os==='mac'||d.os==='web'?'desk-auth':''}">${d.os==='mac'||d.os==='web'?'<div class="ob-brand">'+mediaIcon(40)+'<span>Skjold <b style="color:#f0c46a">Media</b></span></div>':''}<div class="ob-bg"></div><div class="ob-col" style="${obPad(d)}">
+  return `<div class="ob ${d.os==='mac'?'native-auth':d.os==='web'?'desk-auth':''}">${d.os==='mac'||d.os==='web'?'<div class="ob-brand">'+mediaIcon(40)+'<span>Skjold <b style="color:#f0c46a">Media</b></span></div>':''}<div class="ob-bg"></div><div class="ob-col" style="${obPad(d)}">
     <div class="ob-brand">${mediaIcon(48)}<span>Skjold</span></div>
     <div class="ob-spacer"></div>
     <h1 class="ob-title">Koble til Media</h1>
@@ -3463,21 +3468,25 @@ function connectScreen(d) {
 }
 function loginScreen(d) {
   if (d.tv && !st.tvPw) return tvLogin(d);
-  return `<div class="ob ${d.os==='mac'||d.os==='web'?'desk-auth':''}">${d.os==='mac'||d.os==='web'?'<div class="ob-brand">'+mediaIcon(40)+'<span>Skjold <b style="color:#f0c46a">Media</b></span></div>':''}<div class="ob-bg warm"></div><div class="ob-col" style="${obPad(d)}">
+  return `<div class="ob ${d.os==='mac'?'native-auth':d.os==='web'?'desk-auth':''}">${d.os==='mac'||d.os==='web'?'<div class="ob-brand">'+mediaIcon(40)+'<span>Skjold <b style="color:#f0c46a">Media</b></span></div>':''}<div class="ob-bg warm"></div><div class="ob-col" style="${obPad(d)}">
     <div class="ob-top"><button class="ob-back" data-f data-act="obBack" aria-label="Tilbake">${ic('back')}</button>
       <button class="ob-chip" data-f data-act="obBack"><span class="ob-appicon">${mediaIcon(20)}</span><span>${esc(st.addr || 'Hjemme')}</span><span class="chev">${ic('chev')}</span></button></div>
     <div class="ob-spacer"></div>
     <h1 class="ob-title">Logg inn</h1>
     <p class="ob-sub">Logg inn med en eksisterende konto.</p>
+    ${d.os==='mac'?`<button class="btn ob-cta" data-f data-act="obPasskey">Logg inn med Skjold</button>
+    <div style="display:flex;gap:.5em">${['Passkey','QR-kode','Passord'].map(m=>`<button class="ob-alt" data-f data-act="obPasskey">${m}</button>`).join('')}</div>
+    <div class="ob-or">eller med brukernavn og passord</div>`:''}
     <div class="ob-gf ${st.err ? 'err' : ''}">
       <label class="ob-field">${ic('user')}<input data-f data-bind="user" value="${esc(st.user)}" placeholder="Brukernavn" autocomplete="off" aria-label="Brukernavn"></label>
       <label class="ob-field dim">${ic('lock')}<input data-f data-bind="pw" type="${st.showPw ? 'text' : 'password'}" value="${esc(st.pw)}" placeholder="Passord" aria-label="Passord"><button class="ob-eye" data-act="obEye" aria-label="${st.showPw ? 'Skjul passord' : 'Vis passord'}">${ic(st.showPw ? 'eyeoff' : 'eye')}</button></label>
     </div>
     ${st.err ? `<div class="ob-err">${ic('alert')}<span>${st.err}</span></div>` : ''}
-    <button class="btn ob-cta" data-f data-act="obLogin">Logg inn</button>
-    <div class="ob-or">eller</div>
+    <button class="btn ob-cta" data-f data-act="obLogin">${d.os==='mac'?'Logg inn lokalt':'Logg inn'}</button>
+    ${d.os==='mac'?'':`    <div class="ob-or">eller</div>
     <button class="ob-alt gold" data-f data-act="obPasskey">${ic('key')}<span>Logg inn med passkey</span></button>
     <button class="ob-alt skjold-sek" data-f data-act="obPasskey"><svg class="skm" viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false"><rect x="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect class="skjold-midt" x="73.53" width="22.06" height="117.65" rx="11.03" fill="currentColor"/><rect x="110.29" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg><span>Logg inn med Skjold</span></button>
+`}
     <p class="ob-foot">Glemt passordet? Spør administratoren av serveren.</p>
   </div></div>`;
 }

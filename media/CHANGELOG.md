@@ -5,6 +5,9 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 31.12.2026
+- Den eksisterende Mac-appen bruker serverens valgte innloggingsbilde eller en mørk bakgrunn. Skjold og lokal innlogging er samlet på samme side.
+- Velg kapitler og rapporter avspillingsfeil i Mac-spilleren. En fersk hastighetsmåling kan tilpasse startkvaliteten når du har valgt Original.
+- Mac har fått bokleser, lydbøker, filmtips, delte samlinger, sikkerhetskopi av seerhistorikk, e-postvalg og administrasjon av medietjenester.
 - Se serveradressen ved innlogging på Mac, Windows og web. Bytt server fra innloggingen i skrivebordsappene.
 - En egen Mac-pakke for Apple Silicon bruker samme klient som Windows. SwiftUI-appen har også fått ny innlogging.
 - Rapporter feil, del samlinger og flytt seerhistorikk på web og Windows.

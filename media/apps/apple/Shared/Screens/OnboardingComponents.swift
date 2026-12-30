@@ -160,18 +160,7 @@ struct OnboardingScaffold<Top: View, Bottom: View>: View {
     var body: some View {
         ZStack {
             #if os(macOS)
-            GeometryReader { geo in
-                Image("FjordInnlogging").resizable().scaledToFill()
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
-                    .overlay(LinearGradient(stops: [
-                        .init(color: .black.opacity(0.24), location: 0),
-                        .init(color: .black.opacity(0.32), location: 0.32),
-                        .init(color: Brand.background.opacity(0.95), location: 0.72),
-                        .init(color: Brand.background, location: 1)
-                    ], startPoint: .leading, endPoint: .trailing))
-                    .overlay(Color.black.opacity(geo.size.width < 820 ? 0.5 : 0))
-            }.ignoresSafeArea().allowsHitTesting(false)
+            MacMediaBackdrop(warm: warm)
             #elseif os(tvOS)
             OnboardingBackground(warm: warm)
             #else
@@ -183,28 +172,13 @@ struct OnboardingScaffold<Top: View, Bottom: View>: View {
             GeometryReader { geo in
                 ScrollView {
                     #if os(macOS)
-                    if geo.size.width >= 820 {
-                        HStack(alignment: .top) {
-                            HStack(spacing: 12) {
-                                SkjoldAppIcon(size: 40)
-                                Text("Skjold").foregroundStyle(.white) + Text(" Media").foregroundStyle(Brand.goldLight)
-                            }
-                            .font(.custom("Sora-SemiBold", size: 24))
-                            .shadow(radius: 10)
-                            Spacer(minLength: 32)
-                            VStack(alignment: .leading, spacing: 26) {
-                                if warm { top }
-                                bottom
-                            }
-                            .frame(width: min(440, geo.size.width * 0.44))
-                            .frame(minHeight: max(0, geo.size.height - 80), alignment: .center)
-                        }
-                        .padding(.leading, 44)
-                        .padding(.trailing, geo.size.width * 0.08)
-                        .padding(.vertical, 40)
-                    } else {
-                        kompakt(geo)
+                    VStack(alignment: .leading, spacing: 28) {
+                        top
+                        bottom
                     }
+                    .frame(maxWidth: 464, alignment: .leading)
+                    .padding(.horizontal, 28).padding(.vertical, 24)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .center)
                     #elseif os(iOS)
                     if UIDevice.current.userInterfaceIdiom == .pad && geo.size.width >= 800 {
                         HStack(spacing: 44) {
@@ -595,6 +569,39 @@ private struct FjordGlass: View {
             Color.clear.glassEffect(.regular, in: form)
         } else {
             form.fill(.regularMaterial)
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+private struct MacMediaBackdrop: View {
+    @Environment(AppModel.self) private var model
+    let warm: Bool
+    @State private var image: NSImage?
+    private struct Style: Decodable { var background: String }
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                Color(red: 0.045, green: 0.043, blue: 0.065)
+                if let image {
+                    Image(nsImage: image).resizable().scaledToFill().frame(width:g.size.width,height:g.size.height).clipped()
+                    Color.black.opacity(0.64)
+                } else {
+                    RadialGradient(colors: [Color.indigo.opacity(0.46), .clear], center: .topLeading, startRadius: 0, endRadius: g.size.width * 0.7)
+                    RadialGradient(colors: [Brand.gold.opacity(warm ? 0.28 : 0.15), .clear], center: .topTrailing, startRadius: 0, endRadius: g.size.width * 0.54)
+                }
+                LinearGradient(colors: [.clear, .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
+            }
+        }.ignoresSafeArea().allowsHitTesting(false)
+        .task(id: model.serverURL) {
+            image = nil
+            guard model.serverURL != nil, warm,
+                  let style: Style = try? await model.api.get("/api/media-style"),
+                  style.background.hasPrefix("data:image/"),style.background.utf8.count <= 550000,
+                  let raw = style.background.split(separator:",").last,
+                  let data = Data(base64Encoded:String(raw)), !Task.isCancelled else { return }
+            image = NSImage(data:data)
         }
     }
 }

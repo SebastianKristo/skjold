@@ -59,7 +59,7 @@ struct MacLibraryFilters: Hashable {
 /// «Denne nettleseren» heter «Denne Macen» her, og har i tillegg Nedlastinger (filmer og episoder lagret på Macen).
 enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
     // «<brukernavn>» (kontoen)
-    case konto, innlogging, enheter, profiler
+    case konto, innlogging, enheter, profiler, meldinger, boker, epost
     // Denne Macen (web: «Denne nettleseren» – Utseende, Avspilling, Undertekster)
     case generelt, avspilling, undertekster, nedlastinger
     // «<servernavn>»: Generelt øverst, så underoverskriftene
@@ -68,7 +68,7 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
     case transkoding, intro
     case fjerntilgang, brukere
     case direkteTV, gratisFilmer, plexSynk, nedlastere
-    case oppgaver, avansert
+    case oppgaver, avansert, tjenester
     // Status
     case dashbord, aktivitet, foresporsler, historikk, statistikk, logger
 
@@ -81,7 +81,7 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
 
     var group: Group {
         switch self {
-        case .konto, .innlogging, .enheter, .profiler: .user
+        case .konto, .innlogging, .enheter, .profiler, .meldinger, .boker, .epost: .user
         case .generelt, .avspilling, .undertekster, .nedlastinger: .mac
         case .dashbord, .aktivitet, .foresporsler, .historikk, .statistikk, .logger: .status
         default: .server
@@ -94,7 +94,7 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
         case .biblioteker, .visning, .metadata: "Bibliotek og innhold"
         case .transkoding, .intro: "Avspilling og omkoding"
         case .fjerntilgang, .brukere: "Tilgang og deling"
-        case .direkteTV, .gratisFilmer, .plexSynk, .nedlastere: "Tillegg"
+        case .direkteTV, .gratisFilmer, .plexSynk, .nedlastere, .tjenester: "Tillegg"
         case .oppgaver, .avansert: "Vedlikehold"
         default: nil
         }
@@ -105,6 +105,10 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
     /// Adressen under /settings/ på web.
     var webPath: String {
         switch self {
+        case .meldinger: "meldinger"
+        case .boker: "boker"
+        case .epost: "epost"
+        case .tjenester: "tjenester"
         case .konto: "konto"
         case .innlogging: "innlogging"
         case .enheter: "enheter"
@@ -138,6 +142,10 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .meldinger: "Meldinger og samlinger"
+        case .boker: "Bøker"
+        case .epost: "E-postvarsler"
+        case .tjenester: "Medietjenester"
         case .konto: "Konto"
         case .innlogging: "Innlogging og sikkerhet"
         case .enheter: "Enheter"
@@ -172,6 +180,10 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
     /// Setningen under tittelen (`Page description` på web).
     var summary: String {
         switch self {
+        case .meldinger: "Feilrapporter, delte samlinger og seerhistorikk."
+        case .boker: "Les eller lytt videre fra siste bokmerke."
+        case .epost: "Velg hvilke meldinger du vil motta."
+        case .tjenester: "Administrer språk, utseende, nedlastinger, KI og strømming."
         case .konto: "Navnet og bildet ditt, passordet og koblingen til Skjold-kontoen."
         case .innlogging: "Logg inn uten passord med passkeys, en kode fra en annen enhet eller Skjold-kontoen."
         case .enheter: "Enheter som er logget inn. «Logg ut» tilbakekaller tilgangen med en gang."
@@ -206,6 +218,10 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
     /// Innstillingene på siden (`keywords` i nav.ts) – brukes av søket øverst i menyen.
     var keywords: [String] {
         switch self {
+        case .meldinger: ["Meldinger og samlinger", "Feilrapporter, delte samlinger og seerhistorikk."]
+        case .boker: ["Bøker", "Les eller lytt videre fra siste bokmerke."]
+        case .epost: ["E-postvarsler", "Velg hvilke meldinger du vil motta."]
+        case .tjenester: ["Medietjenester", "Administrer språk, utseende, nedlastinger, KI og strømming."]
         case .konto: ["Navn", "Profilbilde", "Passord", "Skjold-konto", "Logg ut"]
         case .innlogging: ["Passkeys", "Koble til en enhet", "Logg inn med Skjold"]
         case .enheter: ["Del enheten med husstanden", "Logg ut enhet", "IP-adresse"]
@@ -240,6 +256,10 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
     /// Ikonet (SF Symbol for AIcon-navnet i nav.ts).
     var symbol: String {
         switch self {
+        case .meldinger: "bubble.left.and.bubble.right"
+        case .boker: "books.vertical"
+        case .epost: "envelope"
+        case .tjenester: "slider.horizontal.3"
         case .konto: "person"
         case .innlogging: "key"
         case .enheter: "display"
@@ -274,6 +294,10 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
     /// Fargen på ikonet (samme som `tint` i nav.ts).
     var tint: UInt32 {
         switch self {
+        case .meldinger: 0xEDB650
+        case .boker: 0x63CABB
+        case .epost: 0x759FFF
+        case .tjenester: 0xAE90FF
         case .konto: 0x5E8BFF
         case .innlogging: 0xD9A441
         case .enheter: 0x8E7CFF

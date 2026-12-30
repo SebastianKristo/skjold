@@ -73,6 +73,7 @@ private struct MacDetailView: View {
     @State private var overviewOpen = false
     @State private var busy = false
     @State private var moreHover = false
+    @State private var reportIssue = false
     @State private var showDisc = false
     @State private var theme = MacThemeMusic.shared
 
@@ -114,6 +115,7 @@ private struct MacDetailView: View {
         }
         .onAppear(perform: consumePendingAction)
         .onDisappear { theme.release(fade: true) }
+        .sheet(isPresented: $reportIssue) { MacMediaReport(item: detail.id) }
         .sheet(isPresented: $showDisc) {
             if let source, source.container == "dvd" {
                 DiscViewer(api: model.api, item: detail.id, source: source.id)
@@ -454,6 +456,9 @@ private struct MacDetailView: View {
             }
             if isMovie || isEpisode {
                 MacMenuItem("Undertekster", systemImage: "captions.bubble") { sheet = .subtitles }
+            }
+            if !model.isDemo && model.user?.isKid != true {
+                MacMenuItem("Rapporter feil", systemImage: "exclamationmark.bubble") { reportIssue = true }
             }
             MacMenuItem("Medieinfo", systemImage: "info.circle") { sheet = .mediainfo }
             MacMenuItem("Legg til i samling …", systemImage: "square.stack") { router.collectionPickerItem = detail.summary }

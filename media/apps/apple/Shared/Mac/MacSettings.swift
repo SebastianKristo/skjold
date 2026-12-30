@@ -51,6 +51,8 @@ struct MacSettingsScreen: View {
             MacSettingsPageLayout(page: page) {
                 DemoUnavailableView(title: page.title, systemImage: page.symbol).frame(minHeight: 360)
             }
+        case .meldinger, .boker, .epost, .tjenester:
+            MacMediaTools(page: page).id(model.user?.id)
         case .innlogging: MacSignInPage()
         case .enheter: MacDevicesPage()
         case .profiler: MacProfilesPage()
@@ -142,6 +144,7 @@ private struct MacSettingsSidebar: View {
     private var visiblePages: [MacSettingsPage] {
         MacSettingsPage.allCases.filter { page in
             if page.isAdmin && !model.isAdmin { return false }
+            if model.user?.isKid == true && [.meldinger,.boker,.epost,.tjenester].contains(page) { return false }
             if model.isDemo && page.group == .user && page != .konto { return false }
             if page == .profiler && !model.profilesEnabled && !model.isAdmin { return false }
             return true

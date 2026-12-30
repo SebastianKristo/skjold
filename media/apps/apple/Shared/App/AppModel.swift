@@ -218,7 +218,23 @@ final class AppModel {
     /// Quality from preferences: cellular (NWPath.isExpensive) or remote access via the internet
     /// (`SystemInfo.isRemote`) use `qualityCellular`, otherwise `qualityWifi`.
     var preferredQuality: String {
-        (network.isExpensive || serverInfo?.isRemote == true) ? preferences.qualityCellular : preferences.qualityWifi
+        let fixed = (network.isExpensive || serverInfo?.isRemote == true) ? preferences.qualityCellular : preferences.qualityWifi
+        #if os(macOS)
+        let defaults = UserDefaults.standard
+        if fixed == "original", defaults.bool(forKey: "media.automatic"),
+           defaults.string(forKey: "media.measuredServer") == api.baseURL.absoluteString,
+           let date = defaults.object(forKey: "media.measured") as? Date,
+           (0..<600).contains(Date().timeIntervalSince(date)) {
+            let rate = defaults.double(forKey: "media.rate") * 0.7
+            if rate > 0 && rate < 25 {
+                return QualityProfile.defaults.first {
+                    guard let bitrate = $0.videoBitrate else { return false }
+                    return Double(bitrate + ($0.audioBitrate ?? 0)) <= rate * 1000
+                }?.id ?? "360p-0.5"
+            }
+        }
+        #endif
+        return fixed
     }
 
     static var deviceType: String {

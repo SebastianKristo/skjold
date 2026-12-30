@@ -398,6 +398,12 @@ final class PlayerController {
     }
 
     /// The version picked on the detail page (only for the item that was asked for), else the first one.
+    var mediaChapters: [MediaChapter] {
+        guard let detail else { return [] }
+        let source = detail.mediaSources.first { $0.id == info?.mediaSourceId } ?? chosenSource(in: detail)
+        return source?.chapters.filter { $0.start.isFinite && $0.start >= 0 } ?? []
+    }
+
     private func chosenSource(in detail: ItemDetail) -> MediaSource? {
         if itemId == request.itemId, let wanted = request.mediaSourceId,
            let match = detail.mediaSources.first(where: { $0.id == wanted }) {
