@@ -89,3 +89,5 @@ Begge nivåene i bibliotekmenyen har nå 15 px tekst og 20 px ikoner. De åpnes 
 Søkefelt og treffliste i web/src/styles/layout.css er samlet i én form med åpning nedover. Kontrollert i Chrome ved 1440 og 390 px med lik bredde, 0 px mellomrom og lukking med Escape.
 
 web/src/styles/miniplayer.css gir minispilleren avrundede hjørner, skygge og avstand fra skjermkanten. Kontrollert ved 320, 390, 880 og 1440 px i Chrome, inkludert minimering og stopp. Bildet bruker eksempeltittel, tid og fremdrift uten video. Webbygg og 27 tester besto.
+
+web/src/styles/layout.css og miniplayer.css deler nå --shell-gap. Minispilleren og sidepanelet starter begge ved 8 px i Chrome ved 1440 og 880 px bredde.

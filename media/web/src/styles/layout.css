@@ -3,9 +3,11 @@
    content to the right. Breakpoints: ≥1100 full sidebar (hamburger → icon rail) · 861–1099 icon rail
    (hamburger → overlay) · ≤860 drawer. `.shell--minimized` («Kompakt visning») hides the sidebar entirely. */
 
+:root {
+  --shell-gap: 8px;
+}
 .shell {
   --sidebar-cur: 0px;
-  --shell-gap: 8px;
 }
 @media (min-width: 861px) {
   .shell:not(.shell--minimized) {
@@ -846,7 +848,7 @@ a.popover__row:hover,
   }
 }
 @media (max-width: 640px) {
-  .shell {
+  :root {
     --shell-gap: 6px;
   }
   .topbar__inner {
