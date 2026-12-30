@@ -161,7 +161,7 @@ export function home(x: unknown): HomeData {
     folders: (Array.isArray(o.folders) ? o.folders : []).map((f) => ({ ...entry(f), last_activity: ms(obj(f).last_activity), item_count: num(obj(f).item_count) })),
     files: (Array.isArray(o.files) ? o.files : []).map((f) => {
       const r = str(obj(f).reason);
-      return { ...entry(f), reason: (['opened', 'edited', 'uploaded', 'shared'].includes(r) ? r : 'edited') as HomeData['files'][number]['reason'], reason_at: ms(obj(f).reason_at) };
+      return { ...entry(f), reason: (['opened', 'edited', 'uploaded', 'shared'].includes(r) ? r : 'edited') as HomeData['files'][number]['reason'], reason_at: ms(obj(f).reason_at) || ms(obj(f).mtime) };
     }),
     pins: entries(o.pins),
     storage: {

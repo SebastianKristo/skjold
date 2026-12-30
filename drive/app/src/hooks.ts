@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { api } from './api';
 import { TWO_COLUMNS, WIDE } from './theme';
@@ -22,7 +22,10 @@ export interface Query<T> {
 
 /** Hent data, og hent på nytt når deps eller innholdet endres (api.changed()). */
 export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = true): Query<T> {
-  const [data, setData] = useState<T | undefined>(undefined);
+  // Et nytt søk eller en ny mappe skal aldri arve resultater fra forrige visning.
+  const key = useMemo(() => ({}), [...deps, enabled]);
+  const [result, setResult] = useState<{ key: object; data: T }>();
+  const [failedKey, setFailedKey] = useState<object>();
   const [error, setError] = useState<string | null>(null);
   const [feil, setFeil] = useState<unknown>(null);
   const [loading, setLoading] = useState(enabled);
@@ -35,14 +38,18 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
     let alive = true;
     setLoading(true);
     fnRef.current()
-      .then((d) => { if (alive) { setData(d); setError(null); setFeil(null); } })
-      .catch((e: Error) => { if (alive) { setError(e.message || 'Noe gikk galt.'); setFeil(e); } })
+      .then((d) => { if (alive) { setResult({ key, data: d }); setError(null); setFeil(null); } })
+      .catch((e: Error) => { if (alive) { setFailedKey(key); setError(e.message || 'Noe gikk galt.'); setFeil(e); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick, version, enabled]);
+  }, [key, tick, version, enabled]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  return { data, error, feil, loading, reload };
+  return {
+    data: result?.key === key ? result.data : undefined,
+    error: failedKey === key ? error : null, feil: failedKey === key ? feil : null,
+    loading: enabled && (loading || (result?.key !== key && failedKey !== key)), reload,
+  };
 }
 
 export function useIsWide() {

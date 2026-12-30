@@ -1,3 +1,5 @@
+import { reduserBevegelse } from '../bevegelse';
+import { colors, themed } from '../theme';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, Linking, Modal, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -62,11 +64,12 @@ const STANDARD: AppvelgerApp[] = [
   ['huske', 'Huske'], ['cloud', 'Cloud'], ['konto', 'Konto'],
 ].map(([id, name]) => ({ id: id!, name: name!, url: null }));
 
-const C = {
-  kort: '#141415', kort2: '#1b1b1d', kort3: '#232325', linje: '#2a2a2d', tekst: '#f2f2ee', dempet: '#8b8b86', her: 'rgba(240,196,106,0.16)',
-  // Favorittene: varm flate med svak gullkant.
-  fav: '#221e17', favLinje: 'rgba(217,164,65,0.34)', favTittel: '#f0c46a', favHover: 'rgba(240,196,106,0.12)', gull: '#f0c46a', rod: '#e0705a',
-};
+const palette = themed(() => ({
+  kort: colors.card, kort2: colors.card2, kort3: colors.card3, linje: colors.line,
+  tekst: colors.text, dempet: colors.dim, her: colors.accentSoft,
+  fav: colors.accentSoft, favLinje: colors.accentLine, favTittel: colors.accentText,
+  favHover: colors.card2, gull: colors.accent, rod: colors.danger,
+}));
 
 // ---------- favorittene ----------
 
@@ -192,6 +195,8 @@ export function useApper(hent: () => Promise<AppvelgerSvar>, aktiv = true) {
 export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: {
   svar: AppvelgerSvar | null; feil?: boolean; onValgt?: (a: AppvelgerApp) => void; skrift?: Skrifter; ramme?: boolean;
 }) {
+  const s = styles();
+  const C = palette();
   const lab = svar?.apps?.find(a => a.id === 'lab')?.url;
   const apps = svar?.apps?.length ? svar.apps : STANDARD;
   const installert = useInstallerte();
@@ -217,7 +222,7 @@ export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: 
           <View>
             <Image source={LOGO[a.id] ?? LOGO.konto!} style={s.logo} />
             <View style={[s.merke, iFav ? s.merkeFjern : s.merkeLegg]}>
-              <Text style={[s.merkeTekst, !iFav && { color: '#141415' }]}>{iFav ? '−' : '+'}</Text>
+              <Text style={[s.merkeTekst, !iFav && { color: colors.onAccent }]}>{iFav ? '−' : '+'}</Text>
             </View>
           </View>
           <Text numberOfLines={1} style={[s.navn, { fontFamily: skrift.medium }]}>{a.name}</Text>
@@ -302,7 +307,7 @@ export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: 
           >
             <Svg width={16} height={16} viewBox="0 0 24 24">
               {redigerer
-                ? <Path d="M5 12.5l4.5 4.5L19 7.5" stroke="#141415" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                ? <Path d="M5 12.5l4.5 4.5L19 7.5" stroke={colors.onAccent} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
                 : <Path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" stroke={C.favTittel} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />}
             </Svg>
           </Pressable>
@@ -343,7 +348,7 @@ export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: 
 }
 
 /** Rutenettikonet (3 × 3 prikker). */
-export function RutenettIkon({ size = 22, color = C.tekst }: { size?: number; color?: string }) {
+export function RutenettIkon({ size = 22, color = colors.text }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" stroke={color} strokeWidth={2.6} strokeLinecap="round" fill="none" />
@@ -354,9 +359,10 @@ export function RutenettIkon({ size = 22, color = C.tekst }: { size?: number; co
 /**
  * Rutenettknappen med panelet under seg. Esc (web), klikk utenfor og tilbake-knappen (Android) lukker.
  */
-export function AppvelgerKnapp({ hent, skrift, farge = C.tekst, størrelse = 40 }: {
+export function AppvelgerKnapp({ hent, skrift, farge = colors.text, størrelse = 40 }: {
   hent: () => Promise<AppvelgerSvar>; skrift?: Skrifter; farge?: string; størrelse?: number;
 }) {
+  const s = styles();
   const [åpen, setÅpen] = useState(false);
   const [pos, setPos] = useState({ top: 64, right: 12 });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- typene til ref på Pressable skiller mellom RN-versjoner
@@ -392,7 +398,7 @@ export function AppvelgerKnapp({ hent, skrift, farge = C.tekst, størrelse = 40 
       >
         <RutenettIkon color={farge} />
       </Pressable>
-      <Modal visible={åpen} transparent animationType="fade" onRequestClose={() => setÅpen(false)}>
+      <Modal visible={åpen} transparent animationType={reduserBevegelse() ? 'none' : 'fade'} supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setÅpen(false)}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setÅpen(false)} accessibilityLabel="Lukk" />
         <View style={[s.plassering, { top: pos.top, right: 12, width: bredde, maxHeight: Math.max(240, height - pos.top - 12) }]}>
           <ScrollView style={s.rulle} contentContainerStyle={{ padding: 10 }} bounces={false}>
@@ -404,7 +410,9 @@ export function AppvelgerKnapp({ hent, skrift, farge = C.tekst, størrelse = 40 
   );
 }
 
-const s = StyleSheet.create({
+const styles = themed(() => {
+  const C = palette();
+  return StyleSheet.create({
   plassering: { position: 'absolute' },
   panel: {
     padding: 10, borderRadius: 26, backgroundColor: C.kort, borderWidth: 1, borderColor: C.linje,
@@ -430,7 +438,7 @@ const s = StyleSheet.create({
   favHjelp: { color: C.dempet, fontSize: 11.5, marginTop: 2 },
   favNett: { flexDirection: 'row', flexWrap: 'wrap', padding: 2 },
   favHover: { backgroundColor: C.favHover },
-  rund: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.favLinje, backgroundColor: C.favHover },
+  rund: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.favLinje, backgroundColor: C.favHover },
   rundPå: { backgroundColor: C.gull, borderColor: C.gull },
   lite: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
   liteTekst: { color: C.dempet, fontSize: 12 },
@@ -448,4 +456,5 @@ const s = StyleSheet.create({
   logo: { width: 44, height: 44, borderRadius: 12 },
   navn: { color: C.tekst, fontSize: 13, fontWeight: '500' },
   fot: { color: C.dempet, fontSize: 12.5, lineHeight: 19, marginHorizontal: 8, marginTop: 10, marginBottom: 4 },
+});
 });

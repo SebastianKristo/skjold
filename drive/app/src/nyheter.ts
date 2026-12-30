@@ -32,7 +32,7 @@ export const NYHETER: Nyhet[] = [
   {
     id: 'drive-ipad',
     tittel: 'Nytt oppsett på iPad',
-    tekst: 'På iPad ser Drive ut som Filer-appen: et sidepanel med Plasseringer, og et toppfelt i Liquid Glass med tilbake, Velg, visning og søk. Skjul sidepanelet når du vil ha mer plass.',
+    tekst: 'På iPad kan du bytte mellom Hjem, Filer, Delt og Søk i toppfeltet. I Filer kan du velge flere filer og bytte mellom liste og rutenett.',
     illustrasjon: 'ipad',
     plattformer: ['ios'],
   },

@@ -1,3 +1,4 @@
+import { reduserBevegelse } from '../bevegelse';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, Share, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -422,7 +423,7 @@ export function LaastHost() {
   else if (req.slag === 'passord') innhold = <EndrePassordArk mappe={req.mappe} ferdig={lukk} />;
   else innhold = <FjernLaasArk mappe={req.mappe} ferdig={lukk} />;
   return (
-    <Modal transparent visible animationType={bred ? 'fade' : 'slide'} onRequestClose={() => lukk(false)} supportedOrientations={['portrait', 'landscape']}>
+    <Modal transparent visible animationType={reduserBevegelse() ? 'none' : bred ? 'fade' : 'slide'} onRequestClose={() => lukk(false)} supportedOrientations={['portrait', 'landscape']}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.bakgrunn, bred ? s.midt : s.bunn]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => lukk(false)} accessibilityLabel="Lukk" />
         <View style={[s.ark, bred ? s.arkBred : s.arkSmal]} accessibilityViewIsModal>

@@ -93,6 +93,6 @@ const s = StyleSheet.create({
   fyll: { flex: 1 },
   kant: { borderWidth: 1 },
   flate: { borderWidth: 1, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
-  round: { width: 42, height: 42, borderRadius: 21, overflow: 'hidden' },
+  round: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden' },
   inner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

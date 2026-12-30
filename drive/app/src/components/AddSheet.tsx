@@ -1,10 +1,14 @@
+import { Pressable } from './Trykk';
+import { T } from './ui';
+import { Icon } from './Icon';
+import { colors, radius } from '../theme';
 import { Platform, View } from 'react-native';
 import { router } from 'expo-router';
 import { newFolder, newProject, scanDocument } from '../actions';
 import { baseName } from '../core/paths';
 import { toast } from '../store';
 import { enqueue, pickFiles, pickPhotos, takePhoto } from '../uploads';
-import { openSheet, RoundAction, SheetHead } from './Sheet';
+import { openSheet, RoundAction, SheetHead, SheetGroup, SheetLabel, SheetRow } from './Sheet';
 import { kontorNå, nyIKontor, SLAG } from '../kontor';
 import { nyLåstMappe } from './Laast';
 
@@ -30,13 +34,24 @@ export function addMenu(dir: string) {
     return (
       <View>
         <SheetHead title="Legg til" subtitle={dir === '/' ? 'I Min Drive' : `I ${baseName(dir)}`} onClose={close} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', rowGap: 18, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 14 }}>
-          {items.map((x) => (
-            <View key={x.label} style={{ width: '33%', alignItems: 'center' }}>
-              <RoundAction icon={x.icon} label={x.label} color={x.color} onPress={x.on} size={60} />
-            </View>
-          ))}
+        <Pressable onPress={items[0]!.on} accessibilityRole="button" accessibilityLabel="Last opp filer"
+          style={{ marginHorizontal: 16, padding: 18, borderRadius: radius.lg, backgroundColor: '#ffbb8b', flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <View style={{ flex: 1 }}>
+            <T weight="bold" size={17} color="#351e17">Last opp filer</T>
+            <T size={13} color="#5b3426" style={{ marginTop: 3 }}>Fra denne enheten</T>
+          </View>
+          <View style={{ padding: 12, backgroundColor: '#fff1d9', borderRadius: 16, transform: [{rotate: '-7deg'}] }}>
+            <Icon name="upload" color="#703723" size={27} />
+          </View>
+        </Pressable>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: 16, marginTop: 10 }}>
+          {items.slice(1,4).map(x => <RoundAction key={x.label} icon={x.icon} label={x.label} color={x.color} onPress={x.on} />)}
         </View>
+        <SheetLabel>Opprett</SheetLabel>
+        <SheetGroup>
+          {items.slice(4).map(x => <SheetRow key={x.label} icon={x.icon} title={x.label} onPress={x.on}
+            right={<Icon name="chevronRight" size={16} color={colors.dim} />} />)}
+        </SheetGroup>
       </View>
     );
   });

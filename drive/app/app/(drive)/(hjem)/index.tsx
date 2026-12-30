@@ -1,10 +1,11 @@
+import { useFilvalg } from '../../../src/components/Filvalg';
 import { widgetHome } from '../../../src/widgets';
 import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { newFolder, openEntry, remember, scanDocument } from '../../../src/actions';
+import { newFolder, remember, scanDocument } from '../../../src/actions';
 import { api } from '../../../src/api';
 import { FolderArt } from '../../../src/components/Art';
 import { showActions } from '../../../src/components/EntrySheet';
@@ -42,6 +43,7 @@ function SectionHead({ title, icon, action, onAction }: { title: string; icon?: 
 /** Mobil og nettbrett deler filvisningen. Web beholder oversikten med lagring og kategorier. */
 export default function Home() {
   useApiVersion();
+  const valg = useFilvalg();
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
 
@@ -117,7 +119,7 @@ export default function Home() {
 
   const folderW = wideTop ? 168 : 148;
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 40 }} refreshControl={<RefreshControl refreshing={q.loading && Boolean(q.data)} onRefresh={q.reload} tintColor={colors.accent} />}>
+    <View style={{ flex: 1 }}><ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + (valg.active ? 96 : 40) }} refreshControl={<RefreshControl refreshing={q.loading && Boolean(q.data)} onRefresh={q.reload} tintColor={colors.accent} />}>
       <View style={{ paddingHorizontal: 16, width: '100%', maxWidth: 1180 }}>
         {header}
 
@@ -143,8 +145,8 @@ export default function Home() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -16 }}>
               <View style={{ width: 6 }} />
               {d.pins.map((e) => (
-                <Pressable key={e.id} onPress={() => openEntry(e)} onLongPress={() => showActions(e)} accessibilityRole="button" accessibilityLabel={e.name}
-                  style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingLeft: 8, paddingRight: 16, borderRadius: 26, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, maxWidth: 240 }, p.pressed && { opacity: 0.8 }]}>
+                <Pressable key={e.id} {...valg.handlers(e)} accessibilityRole="button" accessibilityLabel={e.name}
+                  style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingLeft: 8, paddingRight: 16, borderRadius: 26, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, maxWidth: 240 }, valg.style(e), p.pressed && { opacity: 0.8 }]}>
                   <FileIcon entry={e} size={34} rounded={10} />
                   <T size={14} weight="medium" numberOfLines={1} style={{ flexShrink: 1 }}>{e.name}</T>
                 </Pressable>
@@ -162,8 +164,8 @@ export default function Home() {
               {d.folders.map((f) => {
                 const c = folderColor(f);
                 return (
-                  <Pressable key={f.id} onPress={() => openEntry(f)} onLongPress={() => showActions(f)} accessibilityRole="button" accessibilityLabel={f.name}
-                    style={(p) => [{ width: folderW, padding: 12, paddingTop: 16, borderRadius: radius.xl, backgroundColor: tint(c, colors.tint * 0.75), borderWidth: 1, borderColor: tint(c, 0.26) }, p.pressed && { opacity: 0.8 }]}>
+                  <Pressable key={f.id} {...valg.handlers(f)} accessibilityRole="button" accessibilityLabel={f.name}
+                    style={(p) => [{ width: folderW, padding: 12, paddingTop: 16, borderRadius: radius.xl, backgroundColor: tint(c, colors.tint * 0.75), borderWidth: 1, borderColor: tint(c, 0.26) }, valg.style(f), p.pressed && { opacity: 0.8 }]}>
                     <View style={{ alignItems: 'center' }}><FolderArt color={c} size={folderW - 34} /></View>
                     <T size={14} weight="semibold" numberOfLines={1} style={{ marginTop: 10 }}>{f.name}</T>
                     <T size={11.5} color={colors.dim} numberOfLines={1}>{f.item_count} {f.item_count === 1 ? 'element' : 'elementer'} · {formatDate(f.last_activity)}</T>
@@ -179,8 +181,8 @@ export default function Home() {
         {d.files.length ? (
           <View style={{ borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
             {d.files.slice(0, wideTop ? 10 : 8).map((e, i, a) => (
-              <Pressable key={e.id} onPress={() => openEntry(e)} onLongPress={() => showActions(e)} accessibilityRole="button" accessibilityLabel={e.name}
-                style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 4, minHeight: 64, borderBottomWidth: i === a.length - 1 ? 0 : 1, borderBottomColor: colors.line }, p.pressed && { backgroundColor: colors.card2 }]}>
+              <Pressable key={e.id} {...valg.handlers(e)} accessibilityRole="button" accessibilityLabel={e.name}
+                style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 4, minHeight: 64, borderBottomWidth: i === a.length - 1 ? 0 : 1, borderBottomColor: colors.line }, valg.style(e), p.pressed && { backgroundColor: colors.card2 }]}>
                 <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.card2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
                   <FileIcon entry={e} size={e.has_thumb ? 44 : 34} rounded={12} />
                 </View>
@@ -198,6 +200,6 @@ export default function Home() {
           <T size={13.5} color={colors.dim}>Filer du åpner, laster opp eller får delt, kommer her.</T>
         )}
       </View>
-    </ScrollView>
+    </ScrollView>{valg.bar}</View>
   );
 }

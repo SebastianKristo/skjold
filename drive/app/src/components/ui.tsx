@@ -1,3 +1,4 @@
+import { MenuBadge } from './MenuBadge';
 import { toggleFeedback } from '../haptikk';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
@@ -195,10 +196,10 @@ export function Row({ icon, left, title, subtitle, right, onPress, danger, last 
   const s = S();
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={(st) => [s.row, !last && s.rowLine, (st as { hovered?: boolean }).hovered && onPress && { backgroundColor: colors.card2 }, st.pressed && onPress && { backgroundColor: colors.card3 }]}>
-      {left ?? (icon ? <View style={s.rowIcon}><Icon name={icon} size={19} color={danger ? colors.danger : material ? colors.accentText : colors.accent} /></View> : null)}
+      {left ?? (icon ? <MenuBadge icon={icon} danger={danger} /> : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T size={15} weight="medium" color={danger ? colors.danger : colors.text} numberOfLines={1}>{title}</T>
-        {subtitle ? <T size={12.5} color={colors.dim} numberOfLines={2} style={{ marginTop: 2 }}>{subtitle}</T> : null}
+        <T size={15} weight="medium" color={danger ? colors.danger : colors.text} >{title}</T>
+        {subtitle ? <T size={12.5} color={colors.dim} style={{ marginTop: 2 }}>{subtitle}</T> : null}
       </View>
       {right ?? (onPress ? <Icon name="chevronRight" size={18} color={colors.faint} /> : null)}
     </Pressable>
@@ -277,10 +278,10 @@ export function Progress({ value, style }: { value: number; style?: StyleProp<Vi
 }
 
 const S = themed(() => StyleSheet.create({
-  iconBtn: { width: material ? 48 : 42, height: material ? 48 : 42, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: material ? 48 : 44, height: material ? 48 : 44, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   button: { minHeight: material ? 52 : 46, paddingHorizontal: 18, borderRadius: material ? 32 : 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  buttonSmall: { minHeight: material ? 44 : 36, paddingHorizontal: 14, borderRadius: 18 },
-  chip: { height: material ? 42 : 34, paddingHorizontal: 12, borderRadius: material ? 14 : 17, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  buttonSmall: { minHeight: material ? 48 : 44, paddingHorizontal: 14, borderRadius: 18 },
+  chip: { minHeight: material ? 48 : 44, paddingHorizontal: 12, borderRadius: material ? 14 : 17, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipOn: { borderRadius: material ? 24 : 17, borderColor: colors.accentLine, backgroundColor: colors.accentSoft },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
@@ -288,7 +289,7 @@ const S = themed(() => StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   fieldOn: { borderColor: colors.accentDeep },
   input: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as unknown as TextStyle,
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: material ? 68 : 58, paddingVertical: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: material ? 62 : 58, paddingVertical: 10 },
   rowLine: { borderBottomWidth: material ? 2 : StyleSheet.hairlineWidth, borderBottomColor: material ? colors.bg : colors.line },
   rowIcon: { width: material ? 40 : 34, height: material ? 40 : 34, borderRadius: material ? 20 : 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10 },

@@ -1,14 +1,15 @@
 import { useToppfeltAktiv } from '../../../src/toppfelt';
 import { ProfilKnapp } from '../../../src/components/ProfilMeny';
 import { oppdateringsside } from '../../../src/core/oppdatering';
-import { Alert, Linking } from 'react-native';
+import { toast } from '../../../src/store';
+import { Linking } from 'react-native';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { api } from '../../../src/api';
 import { useFoldLayout, useSidebarLayout } from '../../../src/components/layout';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { StackedBar, usedShare } from '../../../src/components/Storage';
-import { Card, Header, Kicker, Page, Row, T } from '../../../src/components/ui';
+import { Card, IconButton, Header, Kicker, Page, Row, T } from '../../../src/components/ui';
 import { STORAGE_PARTS, sumTypes } from '../../../src/core/color';
 import { formatBytes } from '../../../src/core/format';
 import { useApiVersion, useQuery } from '../../../src/hooks';
@@ -32,12 +33,14 @@ export default function Me() {
   const plan = u?.skjold_session ? 'Skjold-konto' : u?.skjold ? 'Skjold-konto koblet til' : 'Lokal konto';
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Meg" back={fold} right={null} />
+      <Header title="Meg" back={fold} right={<IconButton icon="settings" label="Innstillinger" onPress={() => router.push('/innstillinger')} />} />
       <Page maxWidth={760}>
-        <View style={{ alignItems: 'center', paddingTop: 4, paddingBottom: 18, gap: 6 }}>
-          <ProfilKnapp><MeAvatar size={104} /></ProfilKnapp>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 4, paddingBottom: 18, gap: 16 }}>
+          <ProfilKnapp><MeAvatar size={74} /></ProfilKnapp>
+          <View style={{ flex: 1, gap: 4 }}>
           <T size={22} weight="semibold" style={{ marginTop: 8, letterSpacing: -0.4 }}>{u?.name || u?.username}</T>
-          <T size={13} color={colors.dim} mono>{u?.email || u?.username}</T>
+          <T size={13} color={colors.dim}>{u?.email || u?.username}</T>
+          </View>
         </View>
 
         <View style={{ borderRadius: radius.xl, padding: 16, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentLine, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -84,10 +87,13 @@ export default function Me() {
           <Row icon="activity" title="Aktivitet" onPress={() => router.push('/aktivitet')} />
           {!wide || ipad ? <Row icon="star" title="Stjernemerket" onPress={() => router.push('/stjernemerket')} /> : null}
           {!wide || fold || ipad ? <Row icon="tag" title="Etiketter" onPress={() => router.push('/etiketter')} /> : null}
-          <Row icon="trash" title="Papirkurv" onPress={() => router.push('/papirkurv')} />
+          <Row icon="trash" title="Papirkurv" onPress={() => router.push('/papirkurv')} last />
+        </Card>
+        <Kicker style={{ marginTop: 24, marginBottom: 8 }}>Konto og sikkerhet</Kicker>
+        <Card>
           <Row icon="lock" title="Godkjenn innlogging" subtitle={godkjennTekst} onPress={() => router.push('/godkjenn')} />
           <Row icon="settings" title="Oppdater Drive-serveren" subtitle="Bekreft i Skjoldlab" onPress={() => {
-            void oppdateringsside(api.client, 'drive').then(url => Linking.openURL(url)).catch(() => Alert.alert('Kunne ikke åpne Skjoldlab', 'Sjekk tilkoblingen i Skjold Cloud.'));
+            void oppdateringsside(api.client, 'drive').then(url => Linking.openURL(url)).catch(() => toast('Kunne ikke åpne Skjoldlab. Sjekk tilkoblingen i Skjold Cloud.'));
           }} />
           <Row icon="settings" title="Innstillinger" subtitle="Tema, WebDAV, Mac og Windows, logg ut" onPress={() => router.push('/innstillinger')} last />
         </Card>

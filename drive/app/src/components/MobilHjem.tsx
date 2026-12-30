@@ -1,8 +1,9 @@
+import { useFilvalg, type Filvalg } from './Filvalg';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { openEntry, remember } from '../actions';
+import { remember } from '../actions';
 import { api } from '../api';
 import { kindOf, KIND_COLOR } from '../core/filetype';
 import { formatDate } from '../core/format';
@@ -28,19 +29,12 @@ import { ErrorView, IconButton, Loading, T } from './ui';
 type Fil = HomeData['files'][number];
 const grunn = { opened: 'Åpnet', edited: 'Endret', uploaded: 'Lastet opp', shared: 'Delt' };
 
-function handlinger(e: Entry) {
-  return {
-    accessibilityRole: 'button' as const, accessibilityLabel: e.name,
-    onPress: () => openEntry(e), onLongPress: () => showActions(e),
-  };
-}
-
-function NyligFil({ fil, bredde, liste }: { fil: Fil; bredde: number; liste: boolean }) {
+function NyligFil({ valg, fil, bredde, liste }: { valg: Filvalg; fil: Fil; bredde: number; liste: boolean }) {
   const mappe = baseName(parentPath(fil.path)) || 'Min Drive';
   const farge = KIND_COLOR[kindOf(fil)];
   return (
-    <View style={[s.kort, { width: bredde, backgroundColor: colors.card }, liste && s.rad]}>
-      <Pressable {...handlinger(fil)} style={liste ? [s.rad, s.liste] : s.flis}>
+    <View style={[s.kort, { width: bredde, backgroundColor: colors.card }, liste && s.rad, valg.style(fil)]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={fil.name} {...valg.handlers(fil)} style={liste ? [s.rad, s.liste] : s.flis}>
         <View style={[s.bilde, { backgroundColor: tint(farge, 0.13) }, liste ? s.mini : s.stor]}>
           <FileIcon entry={fil} size={liste ? 36 : 64} fill={!liste} rounded={12} />
         </View>
@@ -55,6 +49,7 @@ function NyligFil({ fil, bredde, liste }: { fil: Fil; bredde: number; liste: boo
 }
 
 export function MobilHjem({ home }: { home: Query<HomeData> }) {
+  const valg = useFilvalg();
   const fold = useFoldLayout();
   const sidebar = useSidebarLayout();
   const ipad = useToppfeltAktiv();
@@ -94,7 +89,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
   const oppdater = () => { home.reload(); favoritter.reload(); };
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bunn + 32, paddingLeft: venstre, paddingRight: hoyre }}
+    <View style={{ flex: 1 }}><ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bunn + (valg.active ? 96 : 32), paddingLeft: venstre, paddingRight: hoyre }}
       refreshControl={<RefreshControl refreshing={!!data && home.loading} onRefresh={oppdater} tintColor={colors.accent} colors={[colors.accent]} />}>
       <View style={[s.side, !ipad && { maxWidth: 1100 }, { paddingTop: ipad ? ipadTopp(width).hoyde : sidebar ? 18 : insets.top + 10 }]}>
         {kompaktIOS && (
@@ -129,7 +124,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
               {snarveier.map(e => (
-                <Pressable key={e.id} {...handlinger(e)} style={[s.rad, s.snarvei, { backgroundColor: colors.card, borderColor: colors.lineStrong }]}>
+                <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={e.name} {...valg.handlers(e)} style={[s.rad, s.snarvei, { backgroundColor: colors.card, borderColor: colors.lineStrong }, valg.style(e)]}>
                   <FileIcon entry={e} size={34} />
                   <T weight="medium" size={14} numberOfLines={1} style={{ flexShrink: 1 }}>{e.name}</T>
                   <Icon name={festet.has(e.id) ? 'pushpin' : 'starFilled'} size={15} color={festet.has(e.id) ? colors.accentText : '#dfa538'} />
@@ -142,7 +137,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
             {!ipad && data.files.length > 0 && <IconButton icon={liste ? 'grid' : 'list'} label={liste ? 'Vis som rutenett' : 'Vis som liste'} onPress={() => visListe(!liste)} />}
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: liste ? 4 : 12 }}>
-            {data.files.map(fil => <NyligFil key={fil.id} fil={fil} bredde={kort} liste={liste} />)}
+            {data.files.map(fil => <NyligFil valg={valg} key={fil.id} fil={fil} bredde={kort} liste={liste} />)}
           </View>
           {data.files.length ? (
             <Pressable style={s.lenke} accessibilityRole="button" onPress={() => router.navigate('/nylige')}>
@@ -160,7 +155,7 @@ export function MobilHjem({ home }: { home: Query<HomeData> }) {
           )}
         </>}
       </View>
-    </ScrollView>
+    </ScrollView>{valg.bar}</View>
   );
 }
 

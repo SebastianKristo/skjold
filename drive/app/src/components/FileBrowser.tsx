@@ -111,6 +111,11 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   const toolbar = (
     <View>
       {top}
+      {q.error && q.data && !q.loading ? (
+        <Pressable onPress={q.reload} accessibilityRole="button" style={{ padding: 16 }}>
+          <T color={colors.accentText}>Kunne ikke oppdatere. Viser tidligere resultater. Prøv igjen</T>
+        </Pressable>
+      ) : null}
       {laast ? <LaastLinje mappe={laast} /> : null}
       {folder && folder !== '/' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.crumbs}>
@@ -179,7 +184,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   // Mappen (eller en mappe over den) er låst: serveren svarte 423.
   const låst = låstMappeFra(q.feil);
   if (låst) body = <LaastPanel key={låst.id} mappe={låst} onApen={q.reload} />;
-  else if (q.error && !q.data) body = <ErrorView message={q.error} onRetry={q.reload} />;
+  else if (q.error && !q.data && !q.loading) body = <>{top}<ErrorView message={q.error} onRetry={q.reload} /></>;
   else {
     // Mens mappen lastes: skjelettet i lista (under verktøylinja), så ingenting hopper når filene kommer.
     const laster = !q.data;
@@ -188,7 +193,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
       <FileList
         entries={laster ? [] : list}
         layout={prefs.layout}
-        onOpen={onOpen ?? ((e) => openEntry(e, { inline: two }))}
+        onOpen={onOpen ?? (e => openEntry(e))}
         selectedId={two ? sel?.id : null}
         header={toolbar}
         empty={laster ? <Skjelett layout={prefs.layout} /> : filtered ? <Empty icon="filter" title="Ingen treff" text="Ingenting her passer med filteret." /> : <Empty icon={empty.icon} title={empty.title} text={empty.text} />}
@@ -213,7 +218,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
     tittel: selecting ? (picked.length ? `${picked.length} valgt` : 'Velg objekter') : title,
     undertittel: selecting ? title : kicker,
     velg: canSelect ? { aktiv: selecting, onPress: selecting ? done : () => velgModus.set(true) } : undefined,
-    ikoner: [{ icon: prefs.layout === 'grid' ? 'grid' : 'list', label: 'Visning: rutenett eller liste, og sortering', onPress: () => void visningMeny() }],
+    ikoner: [{ icon: prefs.layout === 'grid' ? 'grid' : 'list', label: prefs.layout === 'grid' ? 'Rutenett. Endre visning eller sortering' : 'Liste. Endre visning eller sortering', onPress: () => void visningMeny() }],
     ekstra: selecting ? (
       <Pressable onPress={() => selection.set(alle ? [] : list)} style={s.velgAlle} accessibilityRole="button">
         <T size={14} weight="semibold" color={colors.gold}>{alle ? 'Velg ingen' : 'Velg alle'}</T>
@@ -253,7 +258,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
           </View>
         ) : null}
       </View>
-      {two ? <DetailPane entry={sel && list.some((x) => x.id === sel.id) ? sel : null} /> : null}
+      {two && sel && !selecting && list.some(x => x.id === sel.id) ? <DetailPane entry={sel} /> : null}
     </View>
   );
 }
