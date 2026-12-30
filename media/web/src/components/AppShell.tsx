@@ -18,7 +18,7 @@ import { CollectionPickerHost } from './CollectionPicker';
 import { Spinner } from './Feedback';
 import { Icon, Wordmark, type IconName } from './Icon';
 import { SearchDropdown } from './SearchDropdown';
-import { Menu } from './Menu';
+import { Menu, type MenuEntry } from './Menu';
 import { PlayProvider } from './PlayContext';
 import { SelectionProvider } from './Selection';
 import { libraryHref, ShellDataProvider, useShellData } from './ShellData';
@@ -896,11 +896,82 @@ function SideLink({
 /** Et bibliotek i sidepanelet med «⋮» til høyre (vises når pekeren eller fokus er på raden). */
 function LibraryLink({ lib, active, onReorder }: { lib: Library; active: boolean; onReorder?: () => void }) {
   const items = useLibraryMenuEntries(lib, { onReorder });
+  const [open, setOpen] = useState(false);
+  const group = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.key]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (!group.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('click', outside, true);
+    return () => document.removeEventListener('click', outside, true);
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
   return (
-    <div className={`sidebar__row ${active ? 'is-active' : ''}`}>
-      <SideLink to={libraryHref(lib)} icon={LIB_ICON[lib.type] ?? 'library'} label={lib.name} active={active} />
-      <div className="sidebar__row-menu">
-        <Menu label={`Valg for ${lib.name}`} tooltip={false} dataNav={false} align="left" buttonClassName="sidebar__row-btn" trigger={<Icon name="moreVertical" size={18} />} items={items} />
+    <div ref={group} onKeyDown={(e) => {
+      if (open && e.key === 'Escape') {
+        e.stopPropagation();
+        close();
+      }
+    }}>
+      <div className={`sidebar__row ${active ? 'is-active' : ''}`}>
+        <SideLink to={libraryHref(lib)} icon={LIB_ICON[lib.type] ?? 'library'} label={lib.name} active={active} />
+        <div className="sidebar__row-menu">
+          <button ref={trigger} className="sidebar__row-btn" aria-label={`Valg for ${lib.name}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <Icon name="moreVertical" size={18} />
+          </button>
+        </div>
+      </div>
+      {open && <LibraryActions items={items} close={close} />}
+    </div>
+  );
+}
+
+function LibraryActions({ items, close }: { items: MenuEntry[]; close: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const parent = useRef<HTMLButtonElement>(null);
+  return (
+    <div className="sidebar__actions" onKeyDown={(e) => {
+      if (expanded && e.key === 'Escape') {
+        e.stopPropagation();
+        setExpanded(false);
+        parent.current?.focus();
+      }
+    }}>
+      <div>
+        {items.map((item, i) => {
+          if (item === 'separator') return <hr key={i} />;
+          if (item.hidden) return null;
+          if ('section' in item) return <div key={i} className="sidebar__section">{item.section}</div>;
+          return (
+            <div key={item.label}>
+              <button
+                ref={item.submenu ? parent : undefined}
+                aria-expanded={item.submenu ? expanded : undefined}
+                className={item.danger ? 'is-danger' : undefined}
+                data-nav
+                onClick={() => {
+                  if (item.submenu) return setExpanded(!expanded);
+                  close();
+                  item.onSelect();
+                }}
+              >
+                {item.icon && <Icon name={item.icon} size={16} />}
+                {item.label}
+                {item.submenu && <Icon name="chevronRight" size={14} className="sidebar__chev" />}
+              </button>
+              {item.submenu && expanded && <LibraryActions items={item.submenu} close={close} />}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

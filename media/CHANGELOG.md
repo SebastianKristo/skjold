@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 30.12.2026
+- På web folder bibliotekmenyen seg ut under biblioteket i sidepanelet, også for administratorvalg.
 - Hjem i Skjold OS viser hilsenen og episodetallene uten fanene Hjem og Aktivitet.
 - På nett kan administratorer sette opp Media trinn for trinn og fortsette etter en pause. Den nye mappevelgeren har snarveier, søk og en klikkbar mappesti.
 

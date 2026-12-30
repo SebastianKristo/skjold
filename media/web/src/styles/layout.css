@@ -618,6 +618,66 @@ a.popover__row:hover,
 .sidebar__sub .sidebar__row-menu {
   right: 12px;
 }
+.sidebar__actions {
+  display: grid;
+  margin: 0 10px 6px 32px;
+  border-left: 1px solid var(--surface-3);
+  padding-left: 6px;
+}
+.sidebar__actions > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.sidebar__actions button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 9px;
+  padding: 9px 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+  border-radius: var(--r-sm);
+}
+.sidebar__actions button svg {
+  flex: none;
+}
+.sidebar__actions button:hover,
+.sidebar__actions button:focus-visible,
+.sidebar__actions button[aria-expanded='true'] {
+  color: var(--text);
+  background: var(--fill);
+}
+.sidebar__actions button.is-danger {
+  color: rgb(var(--danger-rgb));
+}
+.sidebar__actions button[aria-expanded='true'] .sidebar__chev {
+  transform: rotate(90deg);
+}
+.sidebar__actions .sidebar__actions {
+  margin: 0 0 0 15px;
+}
+.sidebar__section {
+  color: var(--text-3);
+  font: 600 10px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  padding: 10px 8px 4px;
+}
+.sidebar__actions hr {
+  border: 0;
+  border-top: 1px solid var(--surface-3);
+  margin: 4px 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar__actions {
+    animation: sidebar-expand 180ms ease-out;
+  }
+}
+@keyframes sidebar-expand {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
 /* «Endre rekkefølge» */
 .sidebar__reorder {
   margin: 2px 8px 8px;
@@ -685,6 +745,7 @@ a.popover__row:hover,
 @media (min-width: 1100px) {
   .shell--collapsed:not(.shell--minimized) .sidebar__text,
   .shell--collapsed:not(.shell--minimized) .sidebar__chev,
+  .shell--collapsed:not(.shell--minimized) .sidebar__actions,
   .shell--collapsed:not(.shell--minimized) .sidebar__row-menu {
     display: none;
   }
@@ -705,6 +766,7 @@ a.popover__row:hover,
 @media (min-width: 861px) and (max-width: 1099px) {
   .shell:not(.shell--drawer) .sidebar__text,
   .shell:not(.shell--drawer) .sidebar__chev,
+  .shell:not(.shell--drawer) .sidebar__actions,
   .shell:not(.shell--drawer) .sidebar__row-menu {
     display: none;
   }

@@ -79,3 +79,7 @@ Kontroller portinnsetting og monteringer, også ved tom samling i OS. Bevar sær
 ## Tillegg 30.12.2026 – Hjem i OS
 
 Sebastian ba om å fjerne Hjem og Aktivitet fra toppen og beholde hilsenen og tallene. web/src/pages/HomePage.tsx bruker OS-portens eksisterende studio-session til å skjule fanene og vise Hjem også ved gamle aktivitetslenker. Ingen endring i innlogging. Ta med denne filen i mobil-start/media. Webbygget og 27 tester besto. Lokal Chrome med simulert OS-port viste null faner og frittstående Media viste begge. Hilsen og felt for episodetall var til stede i begge visninger.
+
+## Sidepanel og topplinje
+
+DELT web/src/components/AppShell.tsx og web/src/styles/layout.css. Bibliotekvalgene og undermenyen åpnes i sidepanelet i begge webmoduser. Topplinjens tilbakepil skjules bare i OS. Chrome med simulert OS-port og to testbibliotek bekreftet plassering, Escape på begge nivåer, bytte mellom bibliotek og lukking utenfor. Webbygg og 27 tester besto.
