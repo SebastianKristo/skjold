@@ -1,5 +1,6 @@
 package no.skjold.app.screens.settings
 
+import no.skjold.app.ui.Motion
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -732,8 +733,7 @@ fun SkjoldSegmented(
         for (i in 0 until count) {
             val on = i == selected
             val full = height / 2
-            val bounce = spring<Dp>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
-            val inner by animateDpAsState(if (on) full else 8.dp, bounce, label = "segment-corner")
+            val inner by animateDpAsState(if (on) full else 8.dp, Motion.spring(), label = "segment-corner")
             val start = if (i == 0) full else inner
             val end = if (i == count - 1) full else inner
             val shape = RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end)

@@ -1,5 +1,6 @@
 package no.skjold.app.screens.livetv
 
+import no.skjold.app.ui.Motion
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -179,7 +180,7 @@ fun LivePlayerScreen(channelId: String, navigator: Navigator) {
             }
         }
 
-        AnimatedVisibility(show, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(show, enter = fadeIn(Motion.medium()), exit = fadeOut(Motion.mediumExit()), modifier = Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -260,8 +261,8 @@ fun LivePlayerScreen(channelId: String, navigator: Navigator) {
 
         AnimatedVisibility(
             guide,
-            enter = fadeIn() + slideInHorizontally { it / 3 },
-            exit = fadeOut() + slideOutHorizontally { it / 3 },
+            enter = fadeIn(Motion.medium()) + slideInHorizontally(Motion.enter()) { it / 3 },
+            exit = fadeOut(Motion.mediumExit()) + slideOutHorizontally(Motion.exit()) { it / 3 },
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             NowOnTvPanel(state.channels, state.channelId, now, onPick = { controller.open(it); poke++ }, onClose = { guide = false })

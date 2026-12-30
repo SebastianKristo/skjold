@@ -1,5 +1,6 @@
 package no.skjold.app.screens.detail
 
+import no.skjold.app.ui.IkonBytte
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -198,7 +199,7 @@ internal fun ActionSlot(
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            if (content != null) content() else if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            if (content != null) content() else if (icon != null) IkonBytte(icon) { Icon(it, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
         }
         Text(
             label,

@@ -453,7 +453,7 @@
   background: rgba(58, 58, 62, 0.86);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
-  animation: pset-in 0.28s var(--ease);
+  animation: pset-in var(--dur-page) var(--ease-out);
 }
 @keyframes pset-in {
   from {

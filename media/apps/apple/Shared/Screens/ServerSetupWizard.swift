@@ -497,7 +497,7 @@ struct SetupChip: View {
             .setupChipSurface(on: on)
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
         .animation(.easeOut(duration: 0.2), value: on)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -916,7 +916,7 @@ struct SetupIconButton: View {
                 .setupSurface(Color.white.opacity(hovering ? 0.12 : 0.06), cornerRadius: 18, stroke: .clear, interactive: true)
                 .contentShape(Circle())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .circle))
         .onHover { hovering = $0 }
         .help(label)
         .accessibilityLabel(label)
@@ -946,7 +946,7 @@ struct SetupWhiteButton: View {
             .background(Capsule().fill(Color.white))
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
         .opacity(isEnabled ? 1 : 0.5)
         .fixedSize()
     }
@@ -1111,7 +1111,7 @@ private struct SetupDockBackButton: View {
                 .background(Circle().fill(Color.white.opacity(0.08)))
                 .contentShape(Circle())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .circle))
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.3)
         .help("Tilbake")
@@ -1135,7 +1135,7 @@ private struct SetupDockTextButton: View {
                 .background(Capsule().fill(Color.white.opacity(hovering ? 0.08 : 0)))
                 .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
         .onHover { hovering = $0 }
         .fixedSize()
     }
@@ -1170,7 +1170,7 @@ private struct SetupDockCTA: View {
             .background(Capsule().fill(Color.white))
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
         .opacity(isEnabled ? 1 : 0.6)
     }
 }

@@ -1,5 +1,7 @@
 package no.skjold.app.screens.player
 
+import no.skjold.app.ui.IkonBytte
+import no.skjold.app.ui.pressScale
 import android.app.Application
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -353,11 +355,13 @@ private fun MiniPlayerTitles(state: PlayerUiState, modifier: Modifier = Modifier
 
 @Composable
 private fun MiniPlayerButton(icon: ImageVector, label: String, iconSize: Dp, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(42.dp),
+        interactionSource = interaction,
+        modifier = Modifier.size(42.dp).pressScale(interaction, haptikk = false),
         colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize))
+        IkonBytte(icon) { Icon(it, contentDescription = label, modifier = Modifier.size(iconSize)) }
     }
 }

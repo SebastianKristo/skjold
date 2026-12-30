@@ -103,7 +103,7 @@ struct LiveRecordActions: View {
                 .frame(height: 38)
                 .skjoldGlass(in: Capsule(), interactive: true)
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .capsule)
         #endif
     }
 

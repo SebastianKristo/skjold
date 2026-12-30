@@ -440,7 +440,7 @@ struct NotInLibrarySection: View {
                     .frame(height: 34)
                     .skjoldGlass(in: Capsule(), tint: Theme.accent, interactive: true)
                 }
-                .skjoldPlainButton()
+                .skjoldPlainButton(hover: .capsule)
                 .disabled(busy)
             }
         }
@@ -751,7 +751,7 @@ struct MissingEpisodesSection: View {
                 .frame(height: 32)
                 .skjoldGlass(in: Capsule(), tint: Theme.accent, interactive: true)
             }
-            .skjoldPlainButton()
+            .skjoldPlainButton(hover: .capsule)
             .disabled(store.isBusy(episode))
         }
     }

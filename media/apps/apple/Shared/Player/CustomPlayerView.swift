@@ -669,7 +669,7 @@ struct CustomPlayerView: View {
                     .frame(width: 60, height: 28)
                     .contentShape(Rectangle())
             }
-            .skjoldPlainButton()
+            .skjoldPlainButton(hover: .capsule)
             .accessibilityLabel(onMinimize == nil ? "Lukk spilleren" : "Minimer spilleren")
         }
     }
@@ -689,7 +689,7 @@ struct CustomPlayerView: View {
             .skjoldGlass(.clear, in: Capsule(), tint: Color.black.opacity(0.35), interactive: true)
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
         .accessibilityHint("Viser episodene som kommer")
     }
 
@@ -802,7 +802,7 @@ struct CustomPlayerView: View {
                             .background(Capsule().fill(Color.white))
                             .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
                     }
-                    .buttonStyle(PressScaleStyle())
+                    .buttonStyle(PressScaleStyle(hover: .capsule))
                     .accessibilityHint("Hopper fremover i episoden")
                 }
             }
@@ -869,7 +869,7 @@ struct CustomPlayerView: View {
                 .frame(width: 40, height: 40)
                 .contentShape(Rectangle())
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .circle)
         .accessibilityLabel(label)
     }
 
@@ -885,7 +885,7 @@ struct CustomPlayerView: View {
                 .skjoldGlass(.clear, in: Circle(), tint: Color.black.opacity(0.45), interactive: true)
                 .contentShape(Circle())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .circle))
         .accessibilityLabel(label)
     }
 

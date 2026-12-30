@@ -211,7 +211,7 @@ private struct MiniPlayerButton: View {
                 .frame(width: 42, height: 42)
                 .contentShape(Circle())
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .circle)
         .accessibilityLabel(label)
     }
 }

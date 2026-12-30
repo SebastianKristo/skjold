@@ -816,7 +816,7 @@ struct PartyPlayerChip: View {
                 .skjoldGlass(.clear, in: Capsule(), tint: Color.black.opacity(0.35), interactive: true)
                 .contentShape(Capsule())
             }
-            .buttonStyle(PressScaleStyle())
+            .buttonStyle(PressScaleStyle(hover: .capsule))
             .accessibilityLabel("Se sammen, \(PartyText.people(room.members.count)), \(sync.state.label)")
             .popover(isPresented: $open) {
                 panel(room)

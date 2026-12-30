@@ -629,7 +629,7 @@ struct PillPicker<Option: Hashable>: View {
                         }
                         .contentShape(Capsule())
                 }
-                .skjoldPlainButton()
+                .skjoldPlainButton(hover: .capsule)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
@@ -1677,7 +1677,7 @@ private struct DiscoverView: View {
                             .overlay { if mode == tab { Capsule().strokeBorder(.white.opacity(0.32)) } }
                             .contentShape(Capsule())
                     }
-                    .skjoldPlainButton()
+                    .skjoldPlainButton(hover: .capsule)
                     .accessibilityAddTraits(mode == tab ? .isSelected : [])
                 }
             }

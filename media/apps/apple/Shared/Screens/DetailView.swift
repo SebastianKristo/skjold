@@ -726,7 +726,7 @@ struct DetailView: View {
                         .foregroundStyle(.black)
                         .background(.white, in: Capsule())
                 }
-                .skjoldPlainButton()
+                .skjoldPlainButton(hover: .capsule)
                 .sheet(isPresented: $showCalendarRequest) {
                     ArrCalendarRequestSheet(entry: entry).environment(model)
                 }
@@ -908,7 +908,7 @@ struct DetailView: View {
             }
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
     }
 
     /// «Se», «Se S2 E8» (serier: neste episode), «Fortsett • 35m igjen» / «Fortsett S2 E8 • 35m igjen».
@@ -1748,7 +1748,7 @@ struct DetailView: View {
                 .background(Capsule().fill(Color.white))
                 .contentShape(Capsule())
             }
-            .buttonStyle(PressScaleStyle())
+            .buttonStyle(PressScaleStyle(hover: .capsule))
         }
         #endif
     }
@@ -1777,7 +1777,7 @@ struct DetailView: View {
             .background(Capsule().fill(Color.white))
             .contentShape(Capsule())
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(hover: .capsule))
     }
 
     /// «35m igjen» (Plex skriver tiden kort på iPad).

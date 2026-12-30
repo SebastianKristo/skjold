@@ -7,6 +7,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.Alignment
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -62,6 +71,12 @@ object Motion {
     const val PAGE_OUT = 90
     const val PAGE_IN = 210
     const val PAGE_DISTANCE_DP = 8
+    /** Ikon som bytter tilstand (spill/pause, favoritt, sett): det nye kommer inn, det gamle går raskere ut. */
+    const val ICON = 180
+    const val ICON_EXIT = 90
+    const val ICON_FROM = 0.86f
+    /** Valgt fane: farge og fyll flytter seg på denne tiden. */
+    const val TAB = 220
     /** Trykk: raskt ned, litt roligere opp. */
     const val PRESS_DOWN = 80
     const val PRESS_UP = 150
@@ -93,6 +108,33 @@ object Motion {
     fun <T> enter(delayMillis: Int = 0): TweenSpec<T> = tween(ENTER, delayMillis, EaseOut)
     fun <T> exit(): TweenSpec<T> = tween(EXIT, easing = EaseOut)
     fun <T> micro(): TweenSpec<T> = tween(MICRO, easing = EaseOut)
+    /** Menyer, rader og kontroller som kommer inn og går ut. */
+    fun <T> medium(): TweenSpec<T> = tween(MEDIUM, easing = EaseOut)
+    fun <T> mediumExit(): TweenSpec<T> = tween(MEDIUM_EXIT, easing = EaseOut)
+    fun <T> tab(): TweenSpec<T> = tween(TAB, easing = EaseOut)
+}
+
+/**
+ * Ikon som bytter tilstand på stedet (spill/pause, favoritt, sett, vurdert): det gamle toner ut, det nye toner og
+ * vokser inn fra 0,86. Plassen endres ikke. Er animasjoner slått av, byttes ikonet uten bevegelse.
+ */
+@Composable
+fun <T> IkonBytte(tilstand: T, modifier: Modifier = Modifier, innhold: @Composable (T) -> Unit) {
+    val reduced = rememberReducedMotion()
+    AnimatedContent(
+        tilstand,
+        modifier,
+        transitionSpec = {
+            if (reduced) EnterTransition.None togetherWith ExitTransition.None
+            else {
+                val inn = fadeIn(tween(Motion.ICON, easing = Motion.EaseOut)) +
+                    scaleIn(tween(Motion.ICON, easing = Motion.EaseOut), initialScale = Motion.ICON_FROM)
+                (inn togetherWith fadeOut(tween(Motion.ICON_EXIT, easing = Motion.EaseOut))) using SizeTransform(clip = false)
+            }
+        },
+        contentAlignment = Alignment.Center,
+        label = "ikonbytte",
+    ) { innhold(it) }
 }
 
 /** Sann når brukeren har slått av animasjoner på enheten. */

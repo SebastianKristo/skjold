@@ -35,6 +35,24 @@ Uskarpheten i oppskriften for sidebytte (3 px) er utelatt: den krever et eget la
 kostet 16–25 ms i starten av hvert sidebytte på en Galaxy Z Fold7. Toningen legges av samme grunn på hver
 tegneoperasjon (`ModulateAlpha`) i `nav/SkjoldApp.kt`.
 
+## Tillegg 26.12.2026
+
+| Hva | Verdi | Web | Apple | Android (app) |
+|---|---|---|---|---|
+| Trykk ned / slipp | 100 ms / 160 ms på web, 80 / 150 ms på Android | `--dur-press`, `--dur-release` | `Motion.pressDown`, `Motion.release` | `Motion.PRESS_DOWN`, `Motion.PRESS_UP` |
+| Ikon som bytter tilstand | 180 ms inn fra 0,86, 90 ms ut | `--dur-icon` (`m-pop`) | `contentTransition(.symbolEffect(.replace))` | `IkonBytte`, `Motion.ICON` |
+| Valgt fane | 220 ms | `--dur-2` | systemets `TabView` | `Motion.tab()` |
+| Sidebytte på web | 280 ms | `--dur-page` | | |
+
+- **Web:** rulleposisjonen huskes per historikkoppføring (`utils/scrollMemory.ts`). Ny side starter øverst, «tilbake» og
+  «fram» lander der brukeren var. Forsøket avbrytes når brukeren selv ruller. Biblioteket henter fortsatt 60 kort om
+  gangen, så dypere posisjoner der nås ikke.
+- **Web, redusert bevegelse:** uendelige animasjoner går én gang. Lasteringene (`.spinner`, `.onb-spinner`,
+  `.skjold-knapp__spinner`) går rolig rundt på 1,6 s.
+- **iPad:** knappestilene tar `hover:` (`SkjoldHoverShape`: `.circle`, `.capsule`, `.rounded`). Formen legges på
+  systemets hover-effekt med `contentShape(.hoverEffect, …)`. Trykkflaten endres ikke. Nye runde knapper og kapsler
+  skal oppgi formen.
+
 ## Hvor de brukes
 
 **Web**

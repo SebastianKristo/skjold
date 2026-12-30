@@ -532,7 +532,7 @@ function PluginsSection({ status, onChanged, openRepos }: { status: EngineStatus
           onOpenSources={() => {
             setCfg(null);
             window.history.replaceState(null, '', '#kilder');
-            document.getElementById('kilder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.getElementById('kilder')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
           }}
         />
       )}

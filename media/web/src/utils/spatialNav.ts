@@ -98,7 +98,7 @@ export function installSpatialNav(): () => void {
     if (next) {
       e.preventDefault();
       next.focus({ preventScroll: true });
-      next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
   };
   window.addEventListener('keydown', onKey);

@@ -1,5 +1,7 @@
 package no.skjold.app.screens.player
 
+import no.skjold.app.ui.IkonBytte
+import no.skjold.app.ui.pressScale
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -1114,11 +1116,14 @@ private fun SeekFeedbackView(feedback: SeekFeedback) {
 /** Rund knapp midt i spilleren (Material 3 i stedet for glass): mørk sirkel, hvitt symbol. */
 @Composable
 private fun RoundControl(icon: ImageVector, label: String, size: Dp, enabled: Boolean = true, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     FilledIconButton(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interaction,
         modifier = Modifier
             .size(size)
+            .pressScale(interaction, haptikk = false)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
         shape = CircleShape,
         colors = IconButtonDefaults.filledIconButtonColors(
@@ -1128,15 +1133,16 @@ private fun RoundControl(icon: ImageVector, label: String, size: Dp, enabled: Bo
             disabledContentColor = Color.White,
         ),
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(size * 0.5f))
+        IkonBytte(icon) { Icon(it, contentDescription = label, modifier = Modifier.size(size * 0.5f)) }
     }
 }
 
 /** Hvitt symbol uten flate (ikonene øverst og nederst), 40 × 40. */
 @Composable
 private fun PlainIconButton(icon: ImageVector, label: String, onClick: () -> Unit, iconSize: Dp = 26.dp) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp), colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize))
+    val interaction = remember { MutableInteractionSource() }
+    IconButton(onClick = onClick, interactionSource = interaction, modifier = Modifier.size(40.dp).pressScale(interaction, haptikk = false), colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
+        IkonBytte(icon) { Icon(it, contentDescription = label, modifier = Modifier.size(iconSize)) }
     }
 }
 

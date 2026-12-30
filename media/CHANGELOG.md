@@ -18,6 +18,11 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 - Hjem i Skjold OS viser hilsenen og episodetallene uten fanene Hjem og Aktivitet.
 - På nett kan administratorer sette opp Media trinn for trinn og fortsette etter en pause. Den nye mappevelgeren har snarveier, søk og en klikkbar mappesti.
 
+## 26.12.2026
+- Web: «tilbake» lander der du var på siden, ikke øverst. Plakater gir respons på trykk med mus, knapper går raskere ned og roligere opp, sidebytte tar 280 ms, og «reduser bevegelse» stopper pulsering uten å stoppe lasteringene. Aktivitet- og cast-panelet og dimmingen bak sidemenyen toner ut når de lukkes, og spill/pause i spilleren bytter ikon mykt. «Mer»-menyen, innstillingspanelet, «hopp over», «neste episode», varslene og sluttskjermen i spilleren går også ut med animasjon, og det samme gjør skuffene og arkene i innstillingene.
+- iPad: hover-markeringen følger knappens form. Runde knapper får rund markering og kapsler kapselform, i spilleren og resten av appen.
+- Android (mobil, nettbrett og Fold): spill/pause, favoritt, sett og vurdering bytter ikon med en kort overgang, knappene i spilleren og minispilleren gir trykkrespons, og fanemarkeringen flytter seg på fast tid.
+
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.

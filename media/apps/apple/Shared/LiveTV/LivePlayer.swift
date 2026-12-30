@@ -578,7 +578,7 @@ struct LivePlayerView: View {
                 .frame(height: 38)
                 .skjoldGlass(in: Capsule(), tint: LiveColor.live.opacity(0.85), interactive: true)
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .capsule)
         .accessibilityHint("Hopp til direktesendingen")
         #endif
     }
@@ -613,7 +613,7 @@ struct LivePlayerView: View {
                 .contentShape(Circle())
                 .skjoldGlass(.clear, in: Circle(), interactive: true)
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .circle)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityLabel(label)

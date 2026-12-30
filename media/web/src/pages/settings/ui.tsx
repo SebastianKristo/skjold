@@ -674,9 +674,21 @@ export function HwFallbackNote({ reason, since, onDone }: { reason?: string | nu
 }
 
 /* ───────────────────────────── drawer / sheet */
-function Overlay({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  const close = useRef(onClose);
-  close.current = onClose;
+/** Lukker med ut-animasjon (150 ms) når brukeren lukker. Lukker siden over den selv (etter lagring), forsvinner den med en gang. */
+function Overlay({ onClose, children }: { onClose: () => void; children: (close: () => void) => ReactNode }) {
+  const [closing, setClosing] = useState(false);
+  const timer = useRef(0);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const requestClose = useCallback(() => {
+    if (timer.current) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return onCloseRef.current();
+    setClosing(true);
+    timer.current = window.setTimeout(() => onCloseRef.current(), 150);
+  }, []);
+  const close = useRef(requestClose);
+  close.current = requestClose;
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', k);
@@ -687,8 +699,8 @@ function Overlay({ onClose, children }: { onClose: () => void; children: ReactNo
     };
   }, []);
   return createPortal(
-    <div className="a-scrim set-portal" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      {children}
+    <div className={`a-scrim set-portal ${closing ? 'is-closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
+      {children(requestClose)}
     </div>,
     document.body,
   );
@@ -697,14 +709,16 @@ function Overlay({ onClose, children }: { onClose: () => void; children: ReactNo
 export function Drawer({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   return (
     <Overlay onClose={onClose}>
+      {(close) => (
       <div className={`a-drawer ${wide ? 'a-drawer--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="a-panel__head">
           <h2>{title}</h2>
-          <Button variant="ghost" iconOnly icon="close" onClick={onClose} aria-label="Lukk" />
+          <Button variant="ghost" iconOnly icon="close" onClick={close} aria-label="Lukk" />
         </div>
         <div className="a-panel__body">{children}</div>
         {footer && <div className="a-panel__foot">{footer}</div>}
       </div>
+      )}
     </Overlay>
   );
 }
@@ -712,14 +726,16 @@ export function Drawer({ title, onClose, children, footer, wide }: { title: stri
 export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   return (
     <Overlay onClose={onClose}>
+      {(close) => (
       <div className="a-sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="a-panel__head">
           <h2>{title}</h2>
-          <Button variant="ghost" iconOnly icon="close" onClick={onClose} aria-label="Lukk" />
+          <Button variant="ghost" iconOnly icon="close" onClick={close} aria-label="Lukk" />
         </div>
         <div className="a-panel__body">{children}</div>
         {footer && <div className="a-panel__foot">{footer}</div>}
       </div>
+      )}
     </Overlay>
   );
 }

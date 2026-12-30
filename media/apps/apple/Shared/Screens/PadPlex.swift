@@ -429,7 +429,7 @@ struct PadSearchContent: View {
                                         .frame(height: 25.5)
                                         .skjoldGlass(.clear, in: Capsule(), tint: Color.white.opacity(0.10), interactive: true)
                                 }
-                                .skjoldPlainButton()
+                                .skjoldPlainButton(hover: .capsule)
                                 .accessibilityLabel("Søk etter \(text)")
                             }
                         }
@@ -629,7 +629,7 @@ private struct PadSearchTabs: View {
                             }
                             .contentShape(Capsule())
                     }
-                    .skjoldPlainButton()
+                    .skjoldPlainButton(hover: .capsule)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }

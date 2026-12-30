@@ -72,7 +72,7 @@ export function CalendarPage() {
   const pick = (date: string) => {
     setSelected(date);
     const el = secRefs.current.get(date);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (el) el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   };
   const shiftWeek = (n: number) => {
     const next = addDays(week, n * 7);

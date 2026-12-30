@@ -268,7 +268,7 @@ private struct ActivityScanAllButton: View {
                 .contentShape(Capsule())
                 .skjoldGlass(in: Capsule(), interactive: true)
         }
-        .skjoldPlainButton()
+        .skjoldPlainButton(hover: .capsule)
     }
 }
 
@@ -309,7 +309,7 @@ struct LibraryAdminChip: View {
                     .contentShape(Circle())
                     .skjoldGlass(in: Circle(), interactive: true)
             }
-            .skjoldPlainButton()
+            .skjoldPlainButton(hover: .circle)
             .accessibilityLabel("Flere valg for \(kind.title)")
         }
     }

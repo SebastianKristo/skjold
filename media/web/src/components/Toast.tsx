@@ -8,7 +8,7 @@ interface ToastItem {
   /** Playing its exit animation (motion.css) before it is removed. */
   leaving?: boolean;
 }
-const EXIT_MS = 200;
+const EXIT_MS = 220; // --dur-2, som .toast.is-leaving i motion.css
 type Notify = (text: string, kind?: Kind) => void;
 
 const Ctx = createContext<Notify>(() => undefined);
