@@ -912,6 +912,10 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .iph .libmenu button { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; font-size: 18px; text-align: left; }
 .iph .libmenu button .ck { width: 18px; color: #fff; }
 .iph .libmenu button:hover { background: rgba(255,255,255,.08); }
+.iph .browsebar { display:flex; align-items:center; gap:24px; margin:0 16px; padding:0 14px; height:44px; border-radius:15px; background:rgba(255,255,255,.055); font-size:15px; font-weight:600 }
+.iph .browsebar span { margin-right:auto }
+.iph .browsebar b { color:#f1c464 }
+.iph .browsebar svg.i { width:18px; height:18px }
 .iph .chips { display: flex; gap: 10px; padding: 0 20px; }
 .iph .chips span { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(255,255,255,.1); font-weight: 600; font-size: 14px; }
 .iph .chips span.on { background: #fff; color: #000; }
@@ -2985,7 +2989,10 @@ function phLib(d) {
     ].join('');
   } else if (mode === 'browse') {
     const all = shows ? [S, S2, S3, S, S2, S3, S, S2, S3] : [...M, ...M.slice(0, 5)];
-    body = `<div class="chips"><span>${ic('sort')} Tittel</span><span>${ic('eyeoff')} Usett</span></div><div class="pgrid">${all.map((it, i) => phCard(it, { played: !shows && i === 3 })).join('')}</div>`;
+    const controls = d.os === 'ios' && !isPad(d)
+      ? `<div class="browsebar"><span><b>↑</b> Tittel ⌄</span>${ic('eyeoff')}${ic('heart')}${ic('sliders')}</div>`
+      : `<div class="chips"><span>${ic('sort')} Tittel</span><span>${ic('eyeoff')} Usett</span></div>`;
+    body = controls + `<div class="pgrid">${all.map((it, i) => phCard(it, { played: !shows && i === 3 })).join('')}</div>`;
   } else {
     const g = shows ? [['Krim', 31, 215], ['Drama', 44, 175], ['Mysterie', 12, 40], ['Dokumentar', 9, 190], ['Komedie', 14, 280], ['Historisk', 6, 18]]
       : [['Drama', 120, 205], ['Thriller', 64, 12], ['Eventyr', 38, 160], ['Dokumentar', 51, 190], ['Sci-fi', 29, 230], ['Komedie', 73, 280]];

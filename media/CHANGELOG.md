@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 30.12.2026
+- iPhone viser sortering, Usett, Favoritter og sjangermeny på én rad i Bla. Valgt sjanger kan fjernes direkte under raden.
 - iPhone og iPad søker direkte i filmer, serier og episoder. Gjenta og fjern enkeltsøk i Nylige søk. På iPhone har Bla tre kolonner, Kategorier brede bilderader og Favoritter en liste med år og vurdering.
 - Vifte bruker det lilla standardikonet i lys og mørk modus på iPhone og iPad. Fargetoning beholdes. Mac har samme lilla motiv.
 

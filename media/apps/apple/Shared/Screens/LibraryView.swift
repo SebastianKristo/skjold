@@ -182,15 +182,81 @@ struct LibraryView: View {
 
     // MARK: Filter bar
 
+    @ViewBuilder
     private var filterBar: some View {
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 0) {
+                Menu {
+                    sortOptions
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: ascending ? "arrow.up" : "arrow.down")
+                            .foregroundStyle(Theme.accent)
+                        Text(sort.label).multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Sorter etter " + sort.label)
+                .accessibilityValue(ascending ? "Stigende" : "Synkende")
+                .onChange(of: sort) { _, newValue in ascending = newValue.defaultAscending }
+
+                Spacer(minLength: 0)
+                quickFilter("Usett", icon: "eye.slash", enabled: $unplayedOnly)
+                quickFilter("Favoritter", icon: "heart", enabled: $favoritesOnly)
+                Menu {
+                    if !genres.isEmpty {
+                        Picker("Sjanger", selection: $genre) {
+                            Text("Alle sjangre").tag(nil as String?)
+                            ForEach(genres) { item in
+                                Text(item.name).tag(Optional(item.name))
+                            }
+                        }
+                    }
+                    if genre != nil || unplayedOnly || favoritesOnly {
+                        Button("Nullstill filtre") {
+                            genre = nil
+                            unplayedOnly = false
+                            favoritesOnly = false
+                        }
+                    }
+                    LibraryScanMenuItems(kind: kind)
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .foregroundStyle(genre == nil ? Color.primary : Theme.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Filtre og flere valg")
+                .accessibilityValue(genre ?? "Alle sjangre")
+                .disabled(genres.isEmpty && genre == nil && !unplayedOnly && !favoritesOnly && (!model.isAdmin || model.isDemo))
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.primary)
+            .skjoldPlainButton()
+            .padding(.horizontal, 4)
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            if let genre {
+                Button { self.genre = nil } label: {
+                    Label(genre, systemImage: "xmark.circle.fill")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                }
+                .skjoldPlainButton()
+                .accessibilityLabel("Fjern sjangerfilter " + genre)
+            }
+        }
+        .padding(.horizontal, gutter)
+        #else
         ScrollView(.horizontal, showsIndicators: false) {
             GlassGroup(spacing: 6) {
             HStack(spacing: 8) {
                 #if os(tvOS)
                 sortMenu
-                #elseif os(iOS)
-                sortChip
-                LibraryAdminChip(kind: kind)
                 #endif
                 FilterChip(title: "Usett", systemImage: "eye.slash", isOn: unplayedOnly) { unplayedOnly.toggle() }
                 FilterChip(title: "Favoritter", systemImage: "heart", isOn: favoritesOnly) { favoritesOnly.toggle() }
@@ -216,25 +282,24 @@ struct LibraryView: View {
         #if os(tvOS)
         .focusSection()
         #endif
+        #endif
     }
 
     #if os(iOS)
-    /// Sorteringen som en brikke først i filterraden, med valgt rekkefølge som tekst («Tittel», «Nylig lagt til» …).
-    private var sortChip: some View {
-        Menu {
-            sortOptions
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: ascending ? "arrow.up" : "arrow.down")
-                Text(sort.label).lineLimit(1).fixedSize()
-            }
-            .libraryControl()
+    private func quickFilter(_ title: String, icon: String, enabled: Binding<Bool>) -> some View {
+        Button { enabled.wrappedValue.toggle() } label: {
+            Image(systemName: enabled.wrappedValue ? icon + ".fill" : icon)
+                .foregroundStyle(enabled.wrappedValue ? Theme.accent : Color.primary)
+                .frame(width: 44, height: 44)
+                .background {
+                    if enabled.wrappedValue {
+                        Circle().fill(Theme.accent.opacity(0.14)).padding(4)
+                    }
+                }
+                .contentShape(Rectangle())
         }
-        .skjoldPlainButton()
-        .accessibilityLabel("Sorter: \(sort.label)")
-        .onChange(of: sort) { _, newValue in
-            ascending = newValue.defaultAscending
-        }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(enabled.wrappedValue ? .isSelected : [])
     }
     #endif
 
@@ -333,9 +398,7 @@ struct FilterChip: View {
                 Text(title).lineLimit(1).fixedSize()
             }
             .font(.subheadline.weight(.medium))
-            #if os(iOS)
-            .libraryControl(active: isOn)
-            #elseif !os(tvOS)
+            #if !os(tvOS)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .foregroundStyle(isOn ? Color.black : Color.primary)
@@ -353,18 +416,3 @@ struct FilterChip: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
-
-#if os(iOS)
-extension View {
-    func libraryControl(active: Bool = false) -> some View {
-        font(.subheadline.weight(.medium))
-            .foregroundStyle(active ? Color.black : Color.primary)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
-            .frame(minHeight: 34)
-            .skjoldGlass(.clear, cornerRadius: 11, tint: active ? Theme.accent : Color.primary.opacity(0.075), interactive: true)
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-    }
-}
-#endif
