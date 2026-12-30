@@ -1,11 +1,15 @@
 # Mediesøk, bibliotek, Mine lister og lilla Vifte
 
-30.12.2026 · runde 1 · chatgpt/media-sokehistorikk · PR #1096 · kode 824b6c06
+30.12.2026 · runde 2 · chatgpt/media-sokehistorikk · PR #1096 · kode 1ff62ff9
+
+## Runde 2 – filterraden i Bla
+
+Sebastian ba om å forbedre knapper med ulike høyder og avkuttet sjangervalg. På iPhone er sortering, Usett, Favoritter og menyen samlet på én flate med minst 44 punkters trykkhøyde. Valgt sjanger vises under raden og kan fjernes med krysset. Nullstill filtre beholder sorteringen. Test også med administrator utenfor demo, der menyen inneholder bibliotekskanning. Ingen endret serverlogikk. Verifisert i iPhone 17 Pro-simulator med demo. Usett ga seks titler, deretter ga Action kombinert med Usett to titler. OS-sjekken ga samme resultat som i runde 1.
 
 ## Hva som er endret
 
 - iPhone søker i filmer, serier og episoder uten personfane. Velg et nylig søk, fjern ett med krysset, utvid de tre siste eller tøm historikken med bekreftelse. Lagrede søk og filtervalg er beholdt.
-- Filmer og Serier på iPhone har tre kolonner i Bla, én bakgrunn, avrundede filterknapper og gullstrek på valgt fane. Kategorier har brede rader med skrått bilde, sjangernavn og antall når det finnes.
+- Filmer og Serier på iPhone har tre kolonner i Bla, én bakgrunn, én felles filterrad og gullstrek på valgt fane. Kategorier har brede rader med skrått bilde, sjangernavn og antall når det finnes.
 - Favoritter på iPhone har brede rader med plakat, år og vurdering. Mine lister har samlet filter og sortering. Nullstill valg tar deg tilbake til alle titler med sist lagt til først.
 - iPad deler søk, historikk og menyen i Mine lister. Plakatrutenettet og Kategorier på iPad er beholdt.
 - iPhone og iPad bruker samme lilla Vifte i lys og mørk modus. Den separate fargetonede varianten er uendret. Mac får lilla standardikon. De alternative ikonene er uendret.
@@ -16,7 +20,7 @@
 - apps/apple/Shared/Screens/PadPlex.swift (DELT iOS) – fjern valget Media/Personer og gi historikken egne rader og handlinger.
 - apps/apple/Shared/Screens/PadLibrary.swift (DELT iOS) – faner, bakgrunn og kategorirader for iPhone.
 - apps/apple/Shared/Screens/LibraryView.swift (DELT Apple) – innebygd visning, tre kolonner og filterstil.
-- apps/apple/Shared/Activity/ActivityViews.swift (DELT iOS) – menyknappen for administrator har samme stil som resten.
+- apps/apple/Shared/Activity/ActivityViews.swift (DELT iOS) – fjernet separat administratorknapp. Skann bibliotekfiler finnes nå i filtermenyen.
 - apps/apple/Shared/Screens/PhoneScreens.swift (DELT uten tvOS) – faner, favoritter og én filtermeny.
 - apps/apple/Resources/Assets.xcassets/AppIcon.appiconset og Appikon-Vifte.imageset – iOS standard og mørk, sju Mac-størrelser og forhåndsvisning. brand/lag-ikoner.mjs har valget --apple-standard. Kjør det etter eventuell felles generering av hvite ikoner.
 - apps/apple/README.md, brand/README.md, CHANGELOG.md og docs/showcase/skjold-apper.html – bruk, ikonbygg og visningsmodell. Modellen er ikke publisert.
