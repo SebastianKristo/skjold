@@ -1,3 +1,4 @@
+import { Hero } from '../components/Hero';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getToken } from '../api/client';
@@ -131,28 +132,31 @@ export function HomePage() {
     ? [summary.going > 0 && `${summary.going} PÅ GANG`, summary.newEpisodes > 0 && `${summary.newEpisodes} ${summary.newEpisodes === 1 ? 'NY EPISODE' : 'NYE EPISODER'}`].filter(Boolean).join(' · ')
     : '';
 
+  const header = (
+    <PageHeader
+      className="page home__head"
+      title={
+        <span className="home__hello">
+          {greeting()}
+          {name && (
+            <>
+              , <em>{name}</em>
+            </>
+          )}
+        </span>
+      }
+      // Linjen tar alltid plass, så fanene Hjem / Aktivitet står i samme høyde på begge fanene.
+      subtitle={<span className="home__facts">{facts || '\u00a0'}</span>}
+      tabs={viaOS ? undefined : TABS}
+      tab={tab}
+      onTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })}
+    />
+  );
+
   return (
     <div className="home" style={{ ...posterVars(size), ...(tint ? ({ '--home-tint': tint } as CSSProperties) : {}) }}>
       <div className={`home__glow ${tint ? 'is-on' : ''}`} aria-hidden />
-      <PageHeader
-        className="page home__head"
-        title={
-          <span className="home__hello">
-            {greeting()}
-            {name && (
-              <>
-                , <em>{name}</em>
-              </>
-            )}
-          </span>
-        }
-        // Linjen tar alltid plass, så fanene Hjem / Aktivitet står i samme høyde på begge fanene.
-        subtitle={<span className="home__facts">{facts || '\u00a0'}</span>}
-        tabs={viaOS ? undefined : TABS}
-        tab={tab}
-        onTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })}
-      />
-      {tab === 'home' ? <HomeHubs onSummary={setSummary} /> : <ActivityTab />}
+      {tab === 'home' ? <HomeHubs header={header} onSummary={setSummary} /> : <>{header}<ActivityTab /></>}
     </div>
   );
 }
@@ -200,7 +204,7 @@ function orderBlocks(
   return out;
 }
 
-function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
+function HomeHubs({ header, onSummary }: { header: ReactNode; onSummary: (s: HomeSummary) => void }) {
   const { user, system } = useAuth();
   const { libraries, libraryVersion } = useShellData();
   // libraryVersion: en skanning fant noe nytt – Hjem lastes på nytt uten å tømme siden
@@ -244,10 +248,10 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
     });
   }, [data, onSummary]);
 
-  if (loading && !data) return <PageLoader />;
+  if (loading && !data) return <>{header}<PageLoader /></>;
   // En stille omlasting som feiler (nytt i biblioteket) lar det som vises stå
-  if (error && !data) return <div className="page"><ErrorState error={error} onRetry={reload} /></div>;
-  if (!data) return null;
+  if (error && !data) return <>{header}<div className="page"><ErrorState error={error} onRetry={reload} /></div></>;
+  if (!data) return header;
 
   const cont = continueItems(data.continueWatching, data.nextUp);
   const rows: HomeRow[] = data.rows.filter((r) => r.items.length);
@@ -255,28 +259,32 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
   const releasedMovies = data.recentlyReleasedMovies ?? [];
   const empty = !cont.length && !releasedEps.length && !releasedMovies.length && !rows.length && !(libRows ?? []).some((r) => r.items.length) && !data.recentMovies.length && !data.recentShows.length;
 
-  if (empty && libRows) {
+  if (empty && libRows && !data.featured?.length) {
     return (
-      <div className="page">
-        <EmptyState
-          icon="library"
-          title="Biblioteket er tomt"
-          action={
-            user?.isAdmin ? (
-              <Link to="/settings/server/biblioteker" className="btn btn--primary" data-nav>
-                Legg til bibliotek
-              </Link>
-            ) : undefined
-          }
-        >
-          {user?.isAdmin ? 'Legg til en mappe med filmer eller serier for å komme i gang.' : 'Ingen filmer eller serier er lagt til ennå.'}
-        </EmptyState>
-      </div>
+      <>
+        {header}
+        <div className="page">
+          <EmptyState
+            icon="library"
+            title="Biblioteket er tomt"
+            action={
+              user?.isAdmin ? (
+                <Link to="/settings/server/biblioteker" className="btn btn--primary" data-nav>
+                  Legg til bibliotek
+                </Link>
+              ) : undefined
+            }
+          >
+            {user?.isAdmin ? 'Legg til en mappe med filmer eller serier for å komme i gang.' : 'Ingen filmer eller serier er lagt til ennå.'}
+          </EmptyState>
+        </div>
+      </>
     );
   }
 
   return (
     <div className="shelves">
+      <Hero items={data.featured ?? []} header={header} />
       {tmdbMissing && (
         <div className="page home__banner">
           <Banner

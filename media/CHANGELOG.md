@@ -5,6 +5,8 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 30.12.2026
+- Mac får en roterende topp på Hjem, enklere menyer og mappevalg med søk og flervalg.
+- På web veksler Hjem automatisk mellom utvalgte filmer og serier. Du kan sette karusellen på pause og spille av direkte.
 - På web åpner de tre prikkene en rullbar meny som dekker hele plakatkortet, inkludert tittel og årstall.
 - Minispilleren på web flyter litt over bunnen av skjermen med avrundede hjørner og skygge.
 - På web folder bibliotekmenyen seg ut under biblioteket i sidepanelet, også for administratorvalg.

@@ -195,20 +195,25 @@ struct MacSidebarLibraryRow: View {
 
     var body: some View {
         let ref = MacLibraryRef(library)
-        MacSidebarRow(title: ref.name, systemImage: ref.kind == .shows ? "tv" : "film", rail: rail, active: active,
-                      isSub: isSub, menuSpace: !rail) {
-            router.go(.library(ref, tab: .recommended, filters: .none))
-        }
-        .overlay(alignment: .trailing) {
-            if !rail {
-                MacLibraryMenu(library: ref, onReorder: onReorder, style: .sidebar, onOpenChange: { menuOpen = $0 })
-                    // 16 pt fra høyre kant av raden (12 under «Mer»), midt i høyden
-                    .padding(.trailing, isSub ? 12 : 16)
-                    .opacity(hovering || menuOpen ? 1 : 0)
-                    .allowsHitTesting(hovering || menuOpen)
-                    .animation(.easeOut(duration: 0.12), value: hovering || menuOpen)
+        VStack(spacing: 0) {
+            MacSidebarRow(title: ref.name, systemImage: ref.kind == .shows ? "tv" : "film", rail: rail, active: active,
+                          isSub: isSub, menuSpace: !rail) {
+                router.go(.library(ref, tab: .recommended, filters: .none))
             }
+            .overlay(alignment: .trailing) {
+                if !rail && (hovering || menuOpen) {
+                    Button { menuOpen.toggle() } label: {
+                        Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 32, height: 32).background(WebUI.surface3, in: Circle())
+                    }
+                    .buttonStyle(.plain).help("Valg for \(ref.name)")
+                    .padding(.trailing, isSub ? 12 : 16)
+                }
+            }
+            MacLibraryMenu(library: ref, onReorder: onReorder, menuOpen: $menuOpen)
         }
+        .animation(.easeInOut(duration: 0.25), value: menuOpen)
         .onHover { hovering = $0 }
         .onChange(of: rail) { _, isRail in
             if isRail { menuOpen = false }
