@@ -81,6 +81,7 @@ export const api = {
         search: q.search,
         sort: q.sort,
         order: q.order,
+        missingText: q.missingText,
         unplayed: q.unplayed,
         favorite: q.favorite,
         limit: q.limit,
@@ -173,10 +174,10 @@ export const api = {
     request<SubtitleSearchResult[]>(`/api/items/${id(itemId)}/subtitles/search`, {
       query: { language: languages },
     }),
-  downloadSubtitle: (itemId: string, provider: string, subId: string) =>
+  downloadSubtitle: (itemId: string, provider: string, subId: string, result?: SubtitleSearchResult) =>
     request<SubtitleTrack>(`/api/items/${id(itemId)}/subtitles/download`, {
       method: 'POST',
-      body: { provider, id: subId },
+      body: { ...result, provider, id: subId },
     }),
   uploadSubtitle: (itemId: string, body: { fileName: string; language: string; content: string }) =>
     request<SubtitleTrack>(`/api/items/${id(itemId)}/subtitles`, { method: 'POST', body }),

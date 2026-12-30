@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError, badRequest } from '../util/misc.js';
 import { playableForUser, type PartyItem } from '../party/access.js';
 import {
-  allRooms, closeRoom, control, createRoom, findRoom, joinRoom, leader, leaveRoom, partyClock, react, removeSuggestion, requireHost,
+  buffering, changeQueue, allRooms, closeRoom, control, createRoom, findRoom, joinRoom, leader, leaveRoom, partyClock, react, removeSuggestion, requireHost,
   requireMember, sendChat, setEveryoneControls, setHost, setItem, startRoom, startSweeper, suggest, view, vote, REACTIONS,
   type Member, type PartyMode, type Room,
 } from '../party/rooms.js';
@@ -30,6 +30,33 @@ async function itemForAll(room: Room | null, req: FastifyRequest, itemId: unknow
 
 export default async function partyRoutes(app: FastifyInstance) {
   startSweeper();
+
+  app.post<CodeParams & { Body: { itemId: string; action: string } }>('/api/party/:code/queue', async req => {
+    const room = findRoom(req.params.code);
+    requireHost(room, req.user.id);
+    const { action, itemId } = req.body ?? {};
+    const queued = room.queue.find(x => x.id === itemId);
+    if (action === 'remove' && queued) changeQueue(room, req.user.id, queued, true);
+    else if (action === 'add' || (action === 'play' && queued)) {
+      const before = [...room.members.values()];
+      const item = await itemForAll(room, req, itemId);
+      requireHost(room, req.user.id);
+      if ([...room.members.values()].some(m => !before.includes(m))) throw new HttpError(409, 'Nytt medlem. Prøv igjen.');
+      if (action === 'play') {
+        if (!room.queue.includes(queued!)) throw new HttpError(409, 'Køen ble endret');
+        setItem(room, req.user.id, item, true);
+      } else changeQueue(room, req.user.id, item);
+    } else throw badRequest('Ugyldig køvalg');
+    return view(room, req.user.id);
+  });
+
+  app.post<CodeParams & { Body: { itemId: string; buffering: boolean } }>('/api/party/:code/buffer', async req => {
+    const room = findRoom(req.params.code);
+    requireMember(room, req.user.id);
+    if (!room.item || room.item.id !== req.body?.itemId || typeof req.body.buffering !== 'boolean') throw badRequest('Ugyldig avspillingsstatus');
+    buffering(room, req.user.id, req.body.buffering);
+    return { ok: true };
+  });
 
   /** Rooms I am in (newest first). */
   app.get('/api/party', async (req) =>
@@ -58,6 +85,14 @@ export default async function partyRoutes(app: FastifyInstance) {
     const room = findRoom(req.params.code);
     if (room.item && !room.members.has(req.user.id) && !(await playableForUser(req.user, room.item.id))) {
       throw new HttpError(403, 'Du har ikke tilgang til det som vises i dette rommet');
+    }
+    if (!room.members.has(req.user.id)) {
+      const pending = [...room.queue];
+      const current = room.item;
+      for (const item of pending) {
+        if (!await playableForUser(req.user, item.id)) throw new HttpError(403, 'Du har ikke tilgang til alt i køen');
+      }
+      if (current !== room.item || room.queue.some(x => !pending.includes(x))) throw new HttpError(409, 'Køen ble endret. Prøv igjen.');
     }
     joinRoom(room, req.user);
     return view(room, req.user.id);

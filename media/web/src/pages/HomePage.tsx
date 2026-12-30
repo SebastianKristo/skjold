@@ -1,3 +1,4 @@
+import {PersonalHome} from '../components/Personal';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
@@ -274,6 +275,7 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
 
   return (
     <div className="shelves">
+      <PersonalHome items={cont} />
       {tmdbMissing && (
         <div className="page home__banner">
           <Banner

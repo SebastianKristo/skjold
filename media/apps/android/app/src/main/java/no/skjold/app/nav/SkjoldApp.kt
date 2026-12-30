@@ -338,6 +338,7 @@ fun SkjoldApp() {
     // skjold://link?code=… → «Koble til en enhet» once signed in.
     val pendingLink by graph.deepLinks.linkCode.collectAsStateWithLifecycle()
     val sessionState by graph.session.state.collectAsStateWithLifecycle()
+    no.skjold.player.Remote.Receiver(sessionState, route != null && (route !in Routes.fullscreen || route == Routes.PLAYER) && route != Routes.PARTY_ROOM) { id, pos -> navigator.playLocally(id, pos) }
     val widgetKey by no.skjold.app.WidgetStore.pending.collectAsStateWithLifecycle()
     LaunchedEffect(widgetKey, sessionState.isLoggedIn, route) {
         val key = widgetKey ?: return@LaunchedEffect

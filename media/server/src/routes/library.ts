@@ -1,3 +1,5 @@
+import { builtinLibraries } from '../library/list.js';
+import personalRoutes from './personal.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { all, get, run, json, searchNorm } from '../db.js';
@@ -39,6 +41,10 @@ function itemsFilter(q: Record<string, string | undefined>, userId: string) {
   const types = (q.type ?? 'movie,show').split(',').filter((t) => ['movie', 'show', 'season', 'episode'].includes(t));
   where.push(`i.type IN (${types.map(() => '?').join(',')})`);
   params.push(...types);
+  if (q.missingText) {
+    where.push('NOT EXISTS (SELECT 1 FROM subtitles s WHERE s.item_id=i.id AND s.language=? AND s.forced=0)');
+    params.push(q.missingText);
+  }
   if (q.libraryId) {
     where.push('i.library_id = ?');
     params.push(q.libraryId);
@@ -93,20 +99,9 @@ export default async function libraryRoutes(app: FastifyInstance) {
     return { ...libraryChanges };
   });
 
-  app.get('/api/libraries', async () =>
-    all<any>('SELECT * FROM libraries ORDER BY name').map((l) => ({
-      id: l.id,
-      name: l.name,
-      type: l.type,
-      paths: json(l.paths, []),
-      lastScanAt: l.last_scan_at,
-      itemCount: get<{ c: number }>(
-        "SELECT COUNT(*) AS c FROM items WHERE library_id = ? AND type IN ('movie','show')",
-        l.id,
-      )!.c,
-    })),
-  );
+  app.get('/api/libraries', async () => builtinLibraries());
 
+  await personalRoutes(app);
   app.get<{ Querystring: Record<string, string> }>('/api/items', async (req) => {
     const q = req.query;
     const { base, params } = itemsFilter(q, req.user.id);

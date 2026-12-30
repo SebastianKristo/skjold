@@ -1,3 +1,4 @@
+import {seriesTrack} from '../subtitles/series.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -146,7 +147,7 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const audioIndex = pickAudio(audio, prefs.audioLanguage, b.audioIndex);
     const subRows = all<SubtitleRow>('SELECT * FROM subtitles WHERE item_id = ? AND (media_source_id IS NULL OR media_source_id = ?)', item.id, src.id);
     let selectedSub: SubtitleRow | null = null;
-    if (b.subtitleId === undefined) selectedSub = pickSubtitle(subRows, prefs, audioIndex !== null ? audio[audioIndex]?.language ?? null : null);
+    if (b.subtitleId === undefined) selectedSub = seriesTrack(req.user.id,item.show_id,subRows) ?? pickSubtitle(subRows, prefs, audioIndex !== null ? audio[audioIndex]?.language ?? null : null);
     else if (b.subtitleId) selectedSub = subRows.find((s) => s.id === b.subtitleId) ?? null;
     const burn = selectedSub && (!isTextSub(selectedSub.format) || b.burnSubtitles) && selectedSub.source === 'embedded' && !isTextSub(selectedSub.format)
       ? selectedSub.stream_index

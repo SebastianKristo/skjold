@@ -19,6 +19,8 @@ import { AdminRedirect } from './pages/settings/redirects';
 import { PlayerHostProvider, PlayerHostView, PlayRoute } from './player/PlayerHost';
 
 // Heavier, less frequently used screens are split out (player pulls in hls.js on demand).
+import Remote, {RemoteProvider} from './player/Remote'
+const LibraryTools = lazy(()=>import('./libraryTools/LibraryTools'));
 const PartyPage = lazy(() => import('./pages/PartyPage').then((m) => ({ default: m.PartyPage })));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const LiveTvPage = lazy(() => import('./pages/LiveTvPage').then((m) => ({ default: m.LiveTvPage })));
@@ -55,7 +57,7 @@ function Gate() {
   if (status === 'login') return <LoginPage />;
 
   return (
-    <PlayerHostProvider>
+    <PlayerHostProvider><RemoteProvider>
     <CrashBoundary resetKey={pathname}>
     <Suspense fallback={<PageLoader />}>
       <Routes>
@@ -73,9 +75,12 @@ function Gate() {
           <Route path="favorites" element={<FavoritesPage />} />
           <Route path="collections" element={<CollectionsPage />} />
           <Route path="collections/:id" element={<CollectionPage />} />
+          <Route path="fjernkontroll" element={<Remote/>}/>
+          <Route path="verktoy" element={<LibraryTools />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="downloads" element={<DownloadsPage />} />
           <Route path="calendar" element={<CalendarPage />} />
+          <Route path="tv/egne" element={<LiveTvPage />} />
           <Route path="tv" element={<LiveTvPage />} />
           <Route path="tv/guide" element={<LiveTvPage />} />
           <Route path="tv/opptak" element={<LiveTvPage />} />
@@ -103,7 +108,7 @@ function Gate() {
     </CrashBoundary>
     {/* Full screen on /play/:id, the mini player everywhere else (survives navigation) */}
     <PlayerHostView />
-    </PlayerHostProvider>
+    </RemoteProvider></PlayerHostProvider>
   );
 }
 

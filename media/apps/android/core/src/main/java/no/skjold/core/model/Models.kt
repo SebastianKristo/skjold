@@ -310,6 +310,7 @@ data class SubtitleTrack(
     val forced: Boolean = false,
     val default: Boolean = false,
     val textBased: Boolean = true,
+    val hearingImpaired: Boolean = false,
     val offsetMs: Int = 0,
     val edited: Boolean = false,
     val url: String? = null,

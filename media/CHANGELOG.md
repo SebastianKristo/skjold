@@ -4,6 +4,13 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 28.12.2026
+- Android TV viser en QR-kode for Skjold Media-appen først. Velg Nettleser for å logge inn på nett.
+- Web har egne sider for automatisk vedlikehold og avspillingsstatus. Web og Android har ny fjernkontroll med sveip og enhetsvalg.
+- Web og Android har fått fjernkontroll, flytting, tekststil og språk per serie. Serveren tilbyr lydsynk, tekstkontroll, import- og nattjobber, bildesikkerhetskopi, lagringsanalyse og GPU-status.
+- Administratorer kan igjen åpne Innstillinger › Biblioteker via Skjold OS uten feil 403.
+- Web har fått bibliotekverktøy med smart søk, filmkveld, historikk, tekstsøk og filkontroll, samt to tekstspor, nattlyd, TV-favoritter, flervisning og felles kø.
+
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.

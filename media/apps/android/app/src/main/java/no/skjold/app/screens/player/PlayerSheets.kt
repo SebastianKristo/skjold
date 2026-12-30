@@ -269,6 +269,7 @@ private fun SheetRows(
 
         PlayerSheetPage.Subtitles -> {
             RadioRow("Av", state.selectedSubtitleId == null, rowHeight) { controller.selectSubtitle(null) }
+            if (controller.hasSeries) RadioRow(if (state.selectedSubtitleId == null) "Fjern tekstvalg for serien" else "Bruk tekstsporet for serien", false, rowHeight) { controller.rememberSeriesTrack() }
             state.subtitleTracks.forEach { t ->
                 RadioRow(PlayerController.subtitleLabel(t), t.id == state.selectedSubtitleId, rowHeight) { controller.selectSubtitle(t.id) }
             }

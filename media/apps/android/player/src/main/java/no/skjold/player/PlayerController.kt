@@ -254,6 +254,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
      */
     fun load(itemId: String, startPosition: Double? = null, preferOffline: Boolean = false) {
         // Noe brukeren startet selv (ikke neste episode av seg selv): telleren for «Neste episode» begynner på null.
+        Remote.player = this
         AutoNextChain.itemStarted(itemId)
         loadJob?.cancel()
         stopCurrent()
@@ -590,6 +591,27 @@ class PlayerController(private val context: Context, private val scope: Coroutin
             applyAudioSelection()
         } else {
             reload(audioIndex = index)
+        }
+    }
+
+    val hasSeries: Boolean get() = detail?.showId != null && !_state.value.offline
+    fun rememberSeriesTrack() {
+        val series = detail?.showId ?: return
+        val s = _state.value
+        val track = s.subtitleTracks.firstOrNull { it.id == s.selectedSubtitleId }
+        scope.launch {
+            val result = try {
+                val language = if (track == null) "" else requireNotNull(track.language)
+                graph.api.seriesSubtitles(buildJsonObject {
+                    put("series",series)
+                    put("language",language)
+                    put("forced",track?.forced == true)
+                    put("hearingImpaired",track?.hearingImpaired == true)
+                })
+                if (track == null) "Serievalg fjernet" else "Lagret for serien"
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { "Kunne ikke lagre tekstsporet" }
+            android.widget.Toast.makeText(context,result,android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1217,6 +1239,7 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     }
 
     fun release() {
+        if (Remote.player === this) Remote.player = null
         if (released) return
         stopCurrent()
         released = true

@@ -1,4 +1,6 @@
+import {request as channelRequest} from '../api/client';
 import type HlsType from 'hls.js';
+import { useSound } from './useSound';
 import { consumeQueue, useQueue } from './queue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -193,9 +195,17 @@ function Player({ session }: { session: PlayerSession }) {
   const queue = useQueue();
   useEffect(() => consumeQueue(itemId), [itemId]);
   const queued = queue.find((x) => x.id !== itemId) ?? null;
-  const next = queued ?? info?.nextEpisode ?? null;
+  const next = session.channel ? null : queued ?? info?.nextEpisode ?? null;
   // Never render a subtitle client side when the server burned it into the picture.
   const activeSub = subTracks.find((t) => t.id === subtitleId && t.textBased && t.url && !(info?.subtitleBurnedIn && t.id === info.selectedSubtitleId)) ?? null;
+  // Nettleseren tegner spor nummer to øverst. Valget følger bare denne avspillingen.
+  const soundControls = useSound(videoRef);
+  const extraRef = useRef<HTMLTrackElement>(null);
+  const [extraId, setExtraId] = useState('');
+  useEffect(() => setExtraId(''), [itemId, subtitleId]);
+  const extraOptions = subTracks.filter(t => activeSub && t.id !== activeSub.id && t.textBased && t.url);
+  const extra = extraOptions.find(t => t.id === extraId);
+  const extraSrc = extra?.url ? mediaUrl(extra.url, { offsetMs: extra.offsetMs }) : null;
   const subSrc = activeSub ? mediaUrl(activeSub.url, { offsetMs: activeSub.offsetMs }) : null;
   const burned = !!info && (info.subtitleBurnedIn ?? subTracks.some((t) => t.id === info.selectedSubtitleId && !t.textBased));
 
@@ -505,17 +515,26 @@ function Player({ session }: { session: PlayerSession }) {
     if (!v) return;
     const apply = () => {
       const mine = trackRef.current?.track;
-      for (const tt of Array.from(v.textTracks)) tt.mode = mine && tt === mine ? 'showing' : 'disabled';
+      for (const tt of Array.from(v.textTracks)) tt.mode = tt === mine || tt === extraRef.current?.track ? 'showing' : 'disabled';
     };
     apply();
     const el = trackRef.current;
+    const second = extraRef.current;
+    const placeExtra = () => {
+      for (const cue of Array.from(second?.track.cues ?? [])) {
+        if ('line' in cue) (cue as VTTCue).line = webPrefs.subtitlePosition === 'top' ? -5 : 1;
+      }
+    };
+    placeExtra();
+    second?.addEventListener('load', placeExtra);
     el?.addEventListener('load', apply);
     v.textTracks.addEventListener('addtrack', apply);
     return () => {
+      second?.removeEventListener('load', placeExtra);
       el?.removeEventListener('load', apply);
       v.textTracks.removeEventListener('addtrack', apply);
     };
-  }, [subSrc]);
+  }, [subSrc, extraSrc, webPrefs.subtitlePosition]);
 
   const showControls = controls || !playing || !!panel || scrubbing || !!error;
 
@@ -859,7 +878,7 @@ function Player({ session }: { session: PlayerSession }) {
   };
 
   const credits = creditsSegment(segments);
-  const creditsMode = comfort.skipCredits;
+  const creditsMode = session.channel ? 'off' : comfort.skipCredits;
   const inCredits = !!credits && time >= credits.start;
   const creditsPlaying = !!credits && time > 0 && time >= credits.start && time < credits.end - 0.5;
   const nearEnd = duration > 60 && duration - time <= 30;
@@ -1152,9 +1171,25 @@ function Player({ session }: { session: PlayerSession }) {
       showNotice(`Spolte ${comfort.resumeRewind} sekunder tilbake`);
     }
   };
+  const channelAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => channelAbort.current?.abort(), [session.nonce]);
   const onEnded = () => {
     setPlaying(false);
     report('stop');
+    if (session.channel && !session.party) {
+      const channel = session.channel;
+      channelAbort.current?.abort();
+      const controller = channelAbort.current = new AbortController();
+      channelRequest<{ id: string; order: string[] }[]>('/api/me/channels', { signal: controller.signal }).then(rows => {
+        if (controller.signal.aborted) return;
+        const order = rows.find(row => row.id === channel)?.order ?? [];
+        const id = order[(order.indexOf(itemId) + 1) % order.length];
+        if (!id) return stopPlayback();
+        if (mini) host.open(id, { t: 0, mode: 'mini', channel });
+        else navigate('/play/' + encodeURIComponent(id) + '?channel=' + encodeURIComponent(channel) + '&t=0&cycle=' + Date.now(), { replace: true });
+      }).catch(() => { if (!controller.signal.aborted) setError('Kunne ikke hente neste program.'); });
+      return;
+    }
     // Etter tre episoder på rad av seg selv (eller med valget av) stopper vi her, og kortet venter på «Spill av neste».
     if (next && (nextMode ?? liveNextMode()) === 'countdown') autoAdvance();
     // Rulletekst «Spør»: «Hva nå?» når filmen er ferdig; ellers lukkes spilleren som før.
@@ -1247,6 +1282,21 @@ function Player({ session }: { session: PlayerSession }) {
             <Icon name="search" size={18} />
             <span>Søk etter undertekster …</span>
           </button>
+          {soundControls}
+          {item?.showId&&<button className="menu__item" onClick={()=>{
+            const track=subTracks.find(t=>t.id===subtitleId)
+            if(track&&!track.language){showNotice('Sporet mangler språk');return}
+            void import('../api/client').then(({request})=>request('/api/me/series-subtitles',{method:'PUT',body:{series:item.showId,language:track?.language||'',forced:!!track?.forced,hearingImpaired:!!track?.hearingImpaired}})).then(()=>showNotice(track?'Lagret for serien':'Serievalg fjernet'),()=>showNotice('Kunne ikke lagre valget'))
+          }}>{subtitleId?'Bruk dette tekstsporet for serien':'Fjern tekstvalg for serien'}</button>}
+          {extraOptions.length > 0 && (
+            <label className="menu__item">
+              Ekstra tekstspor
+              <select data-nav value={extra?.id ?? ''} onChange={e => setExtraId(e.target.value)}>
+                <option value="">Av</option>
+                {extraOptions.map(t => <option key={t.id} value={t.id}>{subtitleLabel(t)}</option>)}
+              </select>
+            </label>
+          )}
           {activeSub && (
             <button className="menu__item" role="menuitem" onClick={() => navigate(`/subtitles/${encodeURIComponent(activeSub.id)}/edit?item=${encodeURIComponent(itemId)}`)} data-nav>
               <Icon name="edit" size={18} />
@@ -1322,7 +1372,7 @@ function Player({ session }: { session: PlayerSession }) {
       aria-label={mini ? 'Miniavspiller' : undefined}
     >
       {/* The <video> stays the first child in both modes so React never re-creates it (playback continues). */}
-      <video
+      <video data-skjold={item?.title||''}
         ref={videoRef}
         className="player__video"
         playsInline
@@ -1358,6 +1408,9 @@ function Player({ session }: { session: PlayerSession }) {
       >
         {activeSub && subSrc && (
           <track key={subSrc} ref={trackRef} kind="subtitles" src={subSrc} srcLang={activeSub.language ?? 'und'} label={subtitleLabel(activeSub)} default />
+        )}
+        {extra && extraSrc && (
+          <track key={'ekstra-' + extraSrc} ref={extraRef} kind="subtitles" src={extraSrc} srcLang={extra.language ?? 'und'} label={subtitleLabel(extra)} />
         )}
       </video>
 
@@ -1631,7 +1684,7 @@ function Player({ session }: { session: PlayerSession }) {
       )}
 
       {/* Skjold Web › Spiller: subtitle size / background */}
-      <style>{`.player__video::cue{font-size:calc(clamp(18px,2.6vw,42px) * ${SUB_SIZE[webPrefs.subtitleSize]});background:${SUB_BG[webPrefs.subtitleBackground].bg};text-shadow:${SUB_BG[webPrefs.subtitleBackground].shadow}}`}</style>
+      <style>{`.player__video::cue{font-family:${webPrefs.subtitleFont==='serif'?'serif':webPrefs.subtitleFont==='monospace'?'monospace':'sans-serif'};color:${webPrefs.subtitleInk==='yellow'?'yellow':webPrefs.subtitleInk==='cyan'?'cyan':'white'};font-size:calc(clamp(18px,2.6vw,42px) * ${SUB_SIZE[webPrefs.subtitleSize]});background:${SUB_BG[webPrefs.subtitleBackground].bg};text-shadow:${SUB_BG[webPrefs.subtitleBackground].shadow}}`}</style>
       {!mini && webPrefs.showStats && stats && (
         <div className="player__stats" aria-label="Avspillingsstatistikk">
           {Object.entries(stats).map(([k, v]) => (

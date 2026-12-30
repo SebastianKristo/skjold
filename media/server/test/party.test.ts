@@ -275,6 +275,25 @@ test('items must be visible to everybody in the room (kids profile)', async () =
   await req('POST', `/api/party/${code}/end`);
 });
 
+test('Felles kø, tilgang og bufferstatus', async () => {
+  const {code} = (await req('POST','/api/party',{itemId:'m-kids'})).body;
+  const call = (action:string,itemId:string,who='ada') => req('POST','/api/party/'+code+'/queue',{action,itemId},who);
+  assert.equal((await call('add','m-adult')).body.queue.length,1);
+  assert.equal((await call('add','m-adult')).body.queue.length,1);
+  assert.equal((await req('POST','/api/party/'+code+'/join',{},'kid')).status,403);
+  assert.equal((await call('remove','m-adult')).body.queue.length,0);
+  await req('POST','/api/party/'+code+'/join',{},'bo');
+  assert.equal((await call('add','m-third','bo')).status,403);
+  await call('add','m-third');
+  await req('POST','/api/party/'+code+'/buffer',{itemId:'m-kids',buffering:true},'bo');
+  assert.ok((await req('GET','/api/party/'+code)).body.members.some((m:{buffering:boolean})=>m.buffering));
+  const next = (await call('play','m-third')).body;
+  assert.equal(next.item.id,'m-third');
+  assert.equal(next.queue.length,0);
+  assert.ok(!next.members.some((m:{buffering:boolean})=>m.buffering));
+  await req('POST','/api/party/'+code+'/end');
+});
+
 test('cleanup: members without stream or requests time out; idle rooms close', async () => {
   const code = (await req('POST', '/api/party', {})).body.code;
   await req('POST', `/api/party/${code}/join`, {}, 'bo');

@@ -54,6 +54,7 @@ export interface Member {
   joinedAt: number;
   lastSeen: number;
   /** open event streams */
+  buffering?: boolean;
   streams: number;
 }
 
@@ -107,6 +108,7 @@ export interface Room {
   suggestions: Suggestion[];
   /** «Gi kontroll til alle»: in a «Verten velger» room the host lets everybody play, pause and seek. */
   everyoneControls: boolean;
+  queue: PartyItem[];
   chat: ChatMessage[];
   reactions: Reaction[];
   /** per member: recent chat times / last reaction (rate limits) */
@@ -190,6 +192,7 @@ export function createRoom(user: AuthUser, mode: PartyMode, item: PartyItem | nu
     playback: { playing: false, position: 0, at: t, rate: 1, seq: 0, by: null, action: null },
     suggestions: [],
     everyoneControls: false,
+    queue: [],
     chat: [],
     reactions: [],
     chatTimes: new Map(),
@@ -327,10 +330,30 @@ function setPlayback(room: Room, userId: string, patch: Partial<Pick<Playback, '
 }
 
 export function setItem(room: Room, userId: string, item: PartyItem, start = false) {
+  room.queue = room.queue.filter(x => x.id !== item.id);
+  for (const member of room.members.values()) member.buffering = false;
   room.item = item;
   room.started = start;
   room.suggestions = room.suggestions.filter((s) => s.item.id !== item.id);
   setPlayback(room, userId, { playing: start, position: 0 }, start ? 'start' : 'item');
+}
+
+export function changeQueue(room: Room, userId: string, item: PartyItem, remove = false) {
+  requireHost(room, userId);
+  if (remove) room.queue = room.queue.filter(x => x.id !== item.id);
+  else if (!room.queue.some(x => x.id === item.id)) {
+    if (room.queue.length >= 20) throw new HttpError(409, 'Køen er full');
+    room.queue.push(item);
+  }
+  touch(room);
+  emit(room);
+}
+
+export function buffering(room: Room, userId: string, value: boolean) {
+  const member = requireMember(room, userId);
+  if (!!member.buffering === value) return;
+  member.buffering = value;
+  emit(room);
 }
 
 export function startRoom(room: Room, userId: string, position?: number) {
@@ -452,6 +475,7 @@ export function view(room: Room, userId: string) {
     members: [...room.members.values()]
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((m) => ({
+        buffering: !!m.buffering,
         id: m.id,
         name: m.name,
         avatarUrl: m.avatarUrl,
@@ -468,6 +492,7 @@ export function view(room: Room, userId: string) {
     /** votes needed for a majority (start without the host) */
     majority: Math.max(2, Math.floor(room.members.size / 2) + 1),
     /** newest CHAT_IN_VIEW messages, oldest first */
+    queue: room.queue,
     chat: room.chat.slice(-CHAT_IN_VIEW).map((c) => ({ ...c, mine: c.by === userId })),
     /** reactions from the last REACTION_SHOW_MS (clients without the event stream show these) */
     reactions: room.reactions.filter((r) => t - r.at < REACTION_SHOW_MS),

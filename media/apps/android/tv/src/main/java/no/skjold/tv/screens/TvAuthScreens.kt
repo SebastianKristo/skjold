@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
@@ -632,7 +633,6 @@ private fun TvCodeLogin(navigator: TvNavigator, onUsePassword: () -> Unit) {
     var waiting by remember { mutableStateOf<DeviceLoginState.Waiting?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val newCodeFocus = remember { FocusRequester() }
-    val passwordFocus = remember { FocusRequester() }
 
     LaunchedEffect(attempt) {
         waiting = null
@@ -653,36 +653,60 @@ private fun TvCodeLogin(navigator: TvNavigator, onUsePassword: () -> Unit) {
             delay(1000)
         }
     }
-    val qr = remember(waiting?.qrUrl) { waiting?.qrUrl?.let { DeviceCode.qrBitmap(it) } }
+    var useWeb by remember { mutableStateOf(false) }
+    val appFocus = remember { FocusRequester() }
+    val qr = remember(waiting, useWeb) {
+        waiting?.let { active ->
+            // Behold samme kode og godkjenning ved bytte. Bare TV-en har pollToken.
+            val payload = if (useWeb) {
+                val url = android.net.Uri.parse(active.qrUrl)
+                if (url.scheme == "https" || url.scheme == "http")
+                    url.buildUpon().appendQueryParameter("web", "1").build().toString()
+                else active.qrUrl
+            } else {
+                if (!DeviceCode.isValid(active.code)) return@let null
+                "skjold://link?code=${DeviceCode.normalize(active.code)}"
+            }
+            DeviceCode.qrBitmap(payload)
+        }
+    }
     val address = waiting?.linkAddress ?: DeviceCode.linkAddress("", graph.session.current.serverUrl)
     val current = state
     val needsNewCode = current is DeviceLoginState.Expired || current is DeviceLoginState.Denied || current is DeviceLoginState.Failed
     val inactive = needsNewCode
     LaunchedEffect(needsNewCode) {
         delay(350)
-        runCatching { if (needsNewCode) newCodeFocus.requestFocus() else passwordFocus.requestFocus() }
+        runCatching { if (needsNewCode) newCodeFocus.requestFocus() else appFocus.requestFocus() }
     }
 
     TvOnboardingScaffold(warm = true, trailing = { TvServerChip() }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Onboarding.columnSpacing)) {
             Column(Modifier.weight(1f)) {
-                TvOnboardingHeading("Logg inn på\nSkjold Media", "Skann med mobilen for å logge inn.")
-                Column(Modifier.padding(top = 25.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Step(1, "Åpne kameraet på mobilen")
-                    Step(2, "Skann koden")
-                    Step(3, "Godkjenn på mobilen")
+                TvOnboardingHeading("Logg inn på TV", "Velg hvor du vil åpne QR-koden.")
+                Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    TvOnboardingButton("Skjold-appen", onClick = { useWeb = false }, primary = !useWeb,
+                        icon = if (!useWeb) Icons.Rounded.Check else Icons.Rounded.Smartphone,
+                        modifier = Modifier.focusRequester(appFocus))
+                    TvOnboardingButton("Nettleser", onClick = { useWeb = true }, primary = useWeb,
+                        icon = if (useWeb) Icons.Rounded.Check else Icons.Rounded.Language)
+                }
+                Column(Modifier.padding(top = 21.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Step(1, "Skann QR-koden med mobilkameraet")
+                    Step(2, if (useWeb) "Åpne lenken i nettleseren" else "Åpne i Skjold Media på mobilen")
+                    Step(3, "Sjekk TV-koden og velg Godkjenn")
                 }
                 Text(
-                    "Uten kamera? Gå til $address på mobilen eller PC-en og skriv inn koden.",
+                    if (useWeb) "Du kan også skrive inn koden på $address."
+                    else "Bruk samme server på mobilen og TV-en. Velg Nettleser hvis appen ikke åpnes.",
                     style = TextStyle(fontFamily = TvSora, fontSize = Onboarding.small),
                     color = TvColors.onboardingTertiary,
-                    modifier = Modifier.padding(top = 20.dp),
+                    modifier = Modifier.padding(top = 15.dp),
                 )
                 Row(Modifier.padding(top = 25.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (needsNewCode) {
                         TvOnboardingButton("Lag ny kode", onClick = { renewals = 0; attempt++ }, icon = Icons.Rounded.Refresh, primary = true, modifier = Modifier.focusRequester(newCodeFocus))
                     }
-                    TvOnboardingButton("Logg inn med passord", onClick = onUsePassword, icon = Icons.Rounded.Key, modifier = Modifier.focusRequester(passwordFocus))
+                    TvOnboardingButton("Passord", onClick = onUsePassword, icon = Icons.Rounded.Key)
                     TvOnboardingButton("Bytt server", onClick = { navigator.toConnect() }, icon = Icons.Rounded.SwapHoriz)
                 }
             }
@@ -700,7 +724,7 @@ private fun TvCodeLogin(navigator: TvNavigator, onUsePassword: () -> Unit) {
                     if (qr != null) {
                         Image(
                             bitmap = qr.asImageBitmap(),
-                            contentDescription = "QR-kode for innlogging",
+                            contentDescription = if (useWeb) "QR-kode for nettleser" else "QR-kode for Skjold Media-appen",
                             filterQuality = FilterQuality.None,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (inactive) 0.12f else 1f },

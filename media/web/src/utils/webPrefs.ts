@@ -14,6 +14,8 @@ export interface WebPrefs {
   qualityAway: WebQuality;
   autoAdjustSlow: boolean;
   nextCountdown: number; // seconds
+  subtitleFont:'sans-serif'|'serif'|'monospace';
+  subtitleInk:'white'|'yellow'|'cyan';
   subtitleSize: 'small' | 'normal' | 'large' | 'xlarge';
   subtitleBackground: 'none' | 'shadow' | 'translucent' | 'solid';
   subtitlePosition: 'bottom' | 'raised' | 'top';
@@ -33,6 +35,8 @@ export const DEFAULT_WEB_PREFS: WebPrefs = {
   qualityAway: 'auto',
   autoAdjustSlow: true,
   nextCountdown: 10,
+  subtitleFont:'sans-serif',
+  subtitleInk:'white',
   subtitleSize: 'normal',
   subtitleBackground: 'shadow',
   subtitlePosition: 'bottom',

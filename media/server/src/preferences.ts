@@ -21,12 +21,22 @@ const isAccent = (v: unknown): v is AccentTheme => typeof v === 'string' && (ACC
 
 /** Sjekker fargetemaet i en PATCH; kaster 400 med norsk melding for ukjente verdier (brukes også av patchPreferences). */
 export function validatePreferences(patch: Record<string, unknown>) {
+  if ('favoriteChannels' in patch && (!Array.isArray(patch.favoriteChannels) || patch.favoriteChannels.length > 256 ||
+    patch.favoriteChannels.some(x => typeof x !== 'string' || !x.trim() || x.length > 256))) {
+    throw badRequest('Velg inntil 256 favorittkanaler');
+  }
+  if ('smartLists' in patch && (!Array.isArray(patch.smartLists) || patch.smartLists.length > 32 ||
+    patch.smartLists.some(x => typeof x !== 'string' || !x.trim() || x.length > 180))) {
+    throw badRequest('Velg inntil 32 søk med maks 180 tegn hver');
+  }
   if ('accentTheme' in patch && !isAccent(patch.accentTheme)) {
     throw badRequest(`Ukjent fargetema – velg ett av: ${ACCENT_THEMES.join(', ')}`);
   }
 }
 
 export interface Preferences {
+  favoriteChannels?: string[];
+  smartLists?: string[];
   subtitleLanguage: string | null;
   subtitleMode: 'off' | 'auto' | 'always' | 'forcedOnly';
   audioLanguage: string | null;
@@ -53,6 +63,8 @@ export interface Preferences {
 }
 
 export const defaultPreferences: Preferences = {
+  favoriteChannels: [],
+  smartLists: [],
   subtitleLanguage: 'nor',
   subtitleMode: 'auto',
   audioLanguage: null,

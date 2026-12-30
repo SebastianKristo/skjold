@@ -1,0 +1,7 @@
+# S1. Valgfri transkribering i container
+
+Forslag. Ingen blokkering for øvrige funksjoner. Ingen modell eller binærfil er installert. Sebastian må avklare modell, størrelse og distribusjon før pakking. Ingen lokal oversettelse.
+
+Media tilbyr allerede kallene i docs/API.md under Bibliotekverktøy. Ingen nye kall eller endringer i OS, port, Cloud eller innlogging trengs. Om ønsket kan Claude etter godkjenning legge whisper-cli med nødvendige delte biblioteker i PATH i media/Dockerfile for hver støttet arkitektur. Behold dagens bruker og /config. Legg en godkjent flerspråklig ggml-*.bin som lesbar vanlig fil direkte i serverens datamappe. Sørg for midlertidig plass til mono WAV og at første lydspor kan leses lokalt. Behov for byggesteg per arkitektur må undersøkes.
+
+Administrator tester GET /api/admin/transcription med eksempel {"available":true,"models":["ggml-base.bin"]}. POST /api/items/:id/transcribe med {"model":"ggml-base.bin","language":"nor"} gir eksempel {"taskId":"123"}. Kontroller ferdig SRT, opprydding, ugyldig modell (400) og vanlig bruker (403). Gjenta med Jellyfin og en lokal fil. Resultatet deles som et vanlig tekstspor. Ingen flytting av gamle data. Transcribe i server/src/subtitles/transcribe.ts bruker kun lokale filer. TextJobs.tsx trenger både program og modell. Eldre klienter kaller aldri rutene. Eldre servere mangler rutene og kan ikke lage tekst. Standalone virker fortsatt.

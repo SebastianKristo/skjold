@@ -90,6 +90,15 @@ const jellyfin = http.createServer((rq, rs) => {
     if (p === '/Items' && url.searchParams.get('personIds') === PERSON) {
       return send({ Items: [items.get(SHOW), items.get(FILM)], TotalRecordCount: 2 });
     }
+    if (p === '/Items' && url.searchParams.get('fields')?.includes('MediaStreams')) {
+      const base = items.get(FILM);
+      return send({ Items: [
+        {...base, MediaStreams:[{Type:'Subtitle', Language:'nob'}]},
+        {...base, Id: DC, MediaStreams:[{Type:'Subtitle', Language:'nor', IsForced:true}]},
+      ], TotalRecordCount:2 });
+    }
+    if (p === `/Items/${FILM}/RemoteSearch/Subtitles/nor`) return send([{Id:'tekst',Name:'Norsk tekst'}]);
+    if (p === `/Items/${FILM}/RemoteSearch/Subtitles/dan`) return send({},500);
     const pi = p.match(/^\/Items\/([0-9a-f]{32})\/PlaybackInfo$/);
     if (pi) {
       const b = JSON.parse(body);
@@ -147,6 +156,9 @@ before(async () => {
   const { registerExtras } = await import('../src/engine/jellyfin/extras.js');
   installInterceptor(app);
   registerBrowse();
+  (await import('../src/engine/jellyfin/subtitles.js')).registerSubtitles();
+  await app.register((await import('../src/routes/subtitles.js')).default);
+  app.get('/api/items',async()=>{throw Error('Forventet Jellyfin')});
   registerExtras();
   registerPlayback(app);
   // The builtin route exists too – the engine must answer first
@@ -237,4 +249,49 @@ test('GET /api/people/:id: biblioteker, sett, utvalgte videoer og filmografi (ut
     ['acting', 'Alien', 1979, 'Ripley', FILM],
   ]);
   assert.deepEqual(b.knownForTitles, []);
+});
+
+test('Jellyfin finner manglende norsk, viser leverandørfeil og beskytter delte tekstspor',async()=>{
+  const page=await req('GET','/api/items?type=movie&missingText=nor');
+  assert.equal(page.status,200,page.raw);
+  assert.deepEqual(page.body.items.map((i:{id:string})=>i.id),[DC]);
+  const url='/api/items/'+FILM+'/subtitles';
+  const hits=await req('GET',url+'/search?language=nb');
+  assert.equal(hits.status,200,hits.raw);
+  assert.equal(hits.body[0].language,'nor');
+  assert.equal((await req('GET',url+'/search?language=dan')).status,502);
+  assert.equal((await req('POST',url,{content:'test'})).status,403);
+  assert.equal((await req('POST',url+'/download',{provider:'jellyfin',id:'tekst'})).status,403);
+});
+
+test('Biblioteker bak OS-porten bruker samme innlogging, også med Jellyfin', async () => {
+  const Fastify = (await import('fastify')).default;
+  const { readPreferences } = await import('../src/preferences.js');
+  const { createUser } = await import('../src/auth.js');
+  const { engineState } = await import('../src/engine/state.js');
+  const id = createUser('bibliotekadmin', 'passord', true);
+  const port = Fastify();
+  port.decorateRequest('user', null as any);
+  let calls = 0;
+  let admin = true;
+  port.addHook('onRequest', async (r) => {
+    calls++;
+    r.user = { id, username: 'bibliotekadmin', isAdmin: admin, preferences: readPreferences({}), token: '', skjoldSession: true };
+  });
+  await port.register((await import('../src/routes/adminExtra.js')).default);
+  const load = () => port.inject({ method: 'GET', url: '/api/admin/libraries' });
+  try {
+    const reply = await load();
+    assert.equal(reply.statusCode, 200, reply.body);
+    assert.equal(calls, 1);
+    assert.equal(reply.json().engine, 'jellyfin');
+    assert.deepEqual(reply.json().libraries.map((l: { name: string }) => l.name), ['Filmer', 'Serier']);
+    engineState.ready = false;
+    assert.equal((await load()).statusCode, 503);
+    admin = false;
+    assert.equal((await load()).statusCode, 403);
+  } finally {
+    engineState.ready = true;
+    await port.close();
+  }
 });
