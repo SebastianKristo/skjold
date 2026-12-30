@@ -1758,28 +1758,20 @@
   margin-top: -6px;
 }
 
-/* På plakater fyller menyen bildet. Tittel og nabokort beholder plassen. */
-.card--poster .card__tool--more,
-.card--poster .menu--card {
-  position: static;
-  display: block;
+/* Menyen ligger over hele kortet mens innholdet beholder plassen i rutenettet. */
+.card--poster {
+  position: relative;
+  container-type: inline-size;
 }
-.card--poster .card__tool-btn {
-  position: absolute;
-  right: 4px;
-  bottom: 6px;
+.card--poster:has(> .menu__popover--card) .card__art {
+  transform: none;
+  box-shadow: none;
+  transition: none;
 }
-.card--poster .card__hover:has(.menu__popover),
-.card--poster .card__hover:has(.menu__popover) .card__tool--more {
-  opacity: 1;
-}
-.card--poster .card__art:has(.menu__popover) {
-  transform: translateY(-7px);
-}
-.card--poster .card__art:has(.menu__popover)::after {
+.card--poster:has(> .menu__popover--card) .card__art::after {
   opacity: 0;
 }
-.menu--card .menu__popover {
+.menu__popover.menu__popover--card {
   inset: 0;
   min-width: 0;
   max-height: none;
@@ -1788,7 +1780,8 @@
   scrollbar-width: thin;
   scrollbar-color: #ffffff40 transparent;
   border-radius: var(--radius-poster);
-  padding: 0 5px 6px;
+  padding: 0;
+  border: none;
   background: #242426;
   box-shadow: none;
   animation: none;
@@ -1800,7 +1793,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 0 4px 8px;
+  padding: 4px 6px 4px 12px;
   border-bottom: 1px solid var(--line);
   background: #242426;
   font-size: 14px;
@@ -1817,8 +1810,16 @@
 .menu__card-head button:hover {
   background: var(--fill-hover);
 }
-.menu--card .menu__item {
-  padding: 8px 6px;
+.menu__popover--card .menu__sep {
+  margin-inline: 0;
+}
+.menu__popover--card .menu__section {
+  margin-inline: 0;
+  padding-inline: 12px;
+}
+.menu__popover--card .menu__item {
+  border-radius: 0;
+  padding: 8px 12px;
   gap: 8px;
   font-size: 13px;
   line-height: 1.3;
@@ -1826,7 +1827,7 @@
   overflow-wrap: anywhere;
   scroll-margin-top: 42px;
 }
-.menu--card .menu__item svg {
+.menu__popover--card .menu__item svg {
   flex: none;
 }
 @media (hover: none) {
@@ -1842,14 +1843,14 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .menu--card .menu__popover {
+  .menu__popover.menu__popover--card {
     animation: poster-menu 240ms ease-out;
   }
-  .menu--card .menu__popover.is-leaving {
+  .menu__popover.menu__popover--card.is-leaving {
     animation: poster-menu 150ms ease-in reverse forwards;
   }
 }
 @keyframes poster-menu {
-  from { clip-path: circle(0 at calc(100% - 20px) calc(100% - 22px)); }
-  to { clip-path: circle(145% at calc(100% - 20px) calc(100% - 22px)); }
+  from { clip-path: circle(0 at calc(100% - 20px) calc(150cqw - 22px)); }
+  to { clip-path: circle(145% at calc(100% - 20px) calc(150cqw - 22px)); }
 }
