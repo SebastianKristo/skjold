@@ -163,8 +163,22 @@ async function sessionViews() {
 
 // ───────────── library helpers
 
+/**
+ * Innloggingen for et internt kall på vegne av brukeren. Bak innloggingsporten i Skjold OS har brukeren ikke noe token:
+ * porten går god for hvert kall med X-Studio-headerne, og de må derfor følge med videre.
+ */
+export function innerHeaders(req: Pick<FastifyRequest, 'headers' | 'user'>): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (req.user.token) out.authorization = `Bearer ${req.user.token}`;
+  for (const h of ['x-studio-key', 'x-studio-sub', 'x-studio-role']) {
+    const v = req.headers[h];
+    if (typeof v === 'string') out[h] = v;
+  }
+  return out;
+}
+
 async function libraryList(app: FastifyInstance, req: FastifyRequest): Promise<any[]> {
-  const res = await app.inject({ method: 'GET', url: '/api/libraries', headers: { authorization: `Bearer ${req.user.token}` } });
+  const res = await app.inject({ method: 'GET', url: '/api/libraries', headers: innerHeaders(req) });
   if (res.statusCode >= 300) throw new HttpError(res.statusCode, (res.json() as any)?.error ?? 'Kunne ikke hente bibliotekene');
   return res.json() as any[];
 }

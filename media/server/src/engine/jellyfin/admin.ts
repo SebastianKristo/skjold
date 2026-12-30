@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { all, json } from '../../db.js';
 import { config } from '../../config.js';
+import { planFromEnv, rememberPlan } from '../../library/envLibraries.js';
 import { getSettings, updateSettings } from '../../settings.js';
 import { enqueue, jellyfinTaskInfo, listTasks, mergeTasks, type Progress, type Task } from '../../tasks.js';
 import { arrTasks } from '../../arr/queue.js';
@@ -199,20 +200,14 @@ export function registerAdmin() {
 
 // ---------- Migration from builtin ----------
 
-/** Create Jellyfin libraries for builtin libraries (same paths) – or from SKJOLD_LIBRARIES on a fresh install. */
+/** Create Jellyfin libraries for builtin libraries (same paths), then the ones in SKJOLD_LIBRARIES that are missing. */
 export async function migrateLibraries(): Promise<string[]> {
   const vfs = await virtualFolders(true);
   const known = new Set(vfs.flatMap((v) => v.Locations));
   const created: string[] = [];
-  let libs = all<{ name: string; type: 'movies' | 'shows'; paths: string }>('SELECT name, type, paths FROM libraries ORDER BY created_at').map((l) => ({
+  const libs = all<{ name: string; type: 'movies' | 'shows'; paths: string }>('SELECT name, type, paths FROM libraries ORDER BY created_at').map((l) => ({
     name: l.name, type: l.type, paths: json<string[]>(l.paths, []),
   }));
-  if (!libs.length && !vfs.length && config.initialLibraries) {
-    libs = config.initialLibraries.split(';').filter(Boolean).map((spec) => {
-      const [type, name, ...rest] = spec.split(':');
-      return { name: name ?? 'Bibliotek', type: (type === 'shows' ? 'shows' : 'movies') as 'movies' | 'shows', paths: [rest.join(':')] };
-    }).filter((l) => l.paths[0] && fs.existsSync(l.paths[0]));
-  }
   for (const l of libs) {
     const paths = l.paths.filter((p) => !known.has(p));
     if (!paths.length) continue;
@@ -220,7 +215,25 @@ export async function migrateLibraries(): Promise<string[]> {
     paths.forEach((p) => known.add(p));
     created.push(l.name);
   }
-  return created;
+  return [...created, ...(await syncEnvLibraries())];
+}
+
+/** Mapper i SKJOLD_LIBRARIES som ikke er behandlet før, blir bibliotek i Jellyfin (library/envLibraries.ts). */
+export async function syncEnvLibraries(): Promise<string[]> {
+  if (!config.initialLibraries) return [];
+  const libs = (await virtualFolders(true)).map((v) => ({
+    id: v.ItemId, name: v.Name, paths: v.Locations ?? [],
+    type: v.CollectionType === 'movies' ? ('movies' as const) : v.CollectionType === 'tvshows' ? ('shows' as const) : null,
+  }));
+  const plan = planFromEnv('jellyfin', libs);
+  if (!plan) return [];
+  for (const l of plan.create) await createLibrary(l.name, l.type, l.paths);
+  for (const e of plan.extend)
+    for (const Path of e.paths) await jf('POST', '/Library/VirtualFolders/Paths', { query: { refreshLibrary: true }, body: { Name: e.name, PathInfo: { Path } } });
+  if (plan.extend.length) forgetLibraries();
+  // Huskes først når alt gikk bra. Feiler noe, prøves resten ved neste oppstart (mapper som alt er med, hoppes over).
+  rememberPlan('jellyfin', plan);
+  return [...plan.create, ...plan.extend].map((l) => l.name);
 }
 
 async function waitForScanIdle(progress: Progress, maxMs = 4 * 3600_000) {

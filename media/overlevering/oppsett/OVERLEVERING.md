@@ -105,3 +105,20 @@ Detaljsidene – fjernet biblioteknavn, servernavn og bibliotekmeny over plakate
 Detaljsider – fjernet knappen for å gi eller endre vurdering. Eksisterende vurderinger beholdes. Kontrollert på fire innholdstyper med testdata i Chrome. Webbygg og 27 tester besto.
 
 Oppdatering – fjernet også SiblingStepper og plassen over sesonger og episoder i DetailPage.tsx og browse.css. Kontrollert i Chrome med eksempeldata. Webbygg og 27 tester besto.
+
+## Kontroll og rettelser 30.12.2026
+
+Kjørt på Linux mot ekte Media-server med genererte filmer og episoder. Skjold OS er prøvd med den ekte porten (entry.go fra claude/beta2-ferdig) foran en server bygd med media.py. Bare Cloud-svarene og innloggingssiden var etterlignet. Jellyfin er 10.11.11, samme versjon som i Dockerfile.
+
+Rettet:
+
+- Windows mot Skjold OS: tilkoblingen ble avvist, og endringer fikk 403 fordi Electron fjernet Origin. Nå kommer innlogging og grensesnitt rett fra serveren når den svarer som Skjold OS. Frittstående servere bruker fortsatt den pakkede klienten.
+- Windows: egen melding ved ukjent sertifikat, «Kopier» er tillatt på Medias egne sider, og Chromecast er skjult.
+- Oppsettet og Hjem venter på en motor som starter (503) i stedet for å stoppe med feil.
+- Enheter i Skjold OS viser ikke lenger kode og beholderens adresse. Porten slipper ikke inn enheter uten Skjold OS-innlogging.
+- 403 på /api/admin/libraries bak porten, og mapper lagt til etter første oppstart, er hentet fra skjold-os.
+- Demoen bruker bare eksempeldomener.
+
+Plattformforskjeller: Mac spiller av med AVPlayer og har AirPlay. Windows følger Chromium og har ingen casting. På Windows lagres nedlastinger som vanlige filer.
+
+Ikke prøvd: fysisk Windows-maskin, TestFlight på Mac, fysisk Chromecast eller AirPlay, og OpenSubtitles med ekte konto.

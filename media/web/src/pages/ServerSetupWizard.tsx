@@ -1,5 +1,5 @@
 // Administratorens oppsett etter innlogging. Kontoen er allerede opprettet, også via Skjold OS.
-import { ApiError } from '../api/client';
+import { ApiError, getToken } from '../api/client';
 import { Modal } from '../components/Modal';
 import { LinkDevicePage } from './LinkDevicePage';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthContext';
 import { BrandWordmark } from '../components/Onboarding';
 import { useToast } from '../components/Toast';
 import { errorMessage, useDocumentTitle } from '../utils/hooks';
+import { whenReady } from '../utils/whenReady';
 import { FolderBrowser } from './settings/FolderBrowser';
 import { LANGS } from './settings/langs';
 import {
@@ -54,13 +55,16 @@ export function ServerSetupWizard() {
   const [base, setBase] = useState<AdminSettings | null>(null);
   const [draft, setDraft] = useState<Partial<AdminSettings>>({});
   const [loadError, setLoadError] = useState<unknown>(null);
-  const [step, setStep] = useState<StepId>('server');
+  // Porten i Skjold OS setter studio-session. Serveren bekrefter det når oppsettet er hentet.
+  const viaGate = getToken() === 'studio-session';
+  const [step, setStep] = useState<StepId>(viaGate ? 'biblioteker' : 'server');
+  const [starting, setStarting] = useState(false);
   const [visited, setVisited] = useState<Set<StepId>>(() => new Set(['konto']));
   const [saving, setSaving] = useState(false);
   const [libs, setLibs] = useState<WizLib[]>([]);
   useDocumentTitle('Sett opp serveren');
 
-  const [studio, setStudio] = useState(false);
+  const [studio, setStudio] = useState(viaGate);
   const [retry, setRetry] = useState(0);
   const [track, setTrack] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -70,14 +74,19 @@ export function ServerSetupWizard() {
     let live = true;
     setLoadError(null);
     async function load() {
-      const [settings, libraries, progress] = await Promise.all([
-        loadSettings(true),
-        api.libraries(),
-        admin.setup().catch((e) => {
-          if (e instanceof ApiError && e.status === 404) return null;
-          throw e;
-        }),
-      ]);
+      const [settings, libraries, progress] = await whenReady(
+        () =>
+          Promise.all([
+            loadSettings(true),
+            api.libraries(),
+            admin.setup().catch((e) => {
+              if (e instanceof ApiError && e.status === 404) return null;
+              throw e;
+            }),
+          ]),
+        () => live,
+        () => live && setStarting(true),
+      );
       if (!live) return;
       const viaOS = !!progress?.studio;
       const initial = STEPS.find((x) => x.id === progress?.step)?.id ?? (viaOS ? 'biblioteker' : 'server');
@@ -160,7 +169,7 @@ export function ServerSetupWizard() {
 
   let body: ReactNode = null;
   if (loadError) body = <p className="swz__error">Fikk ikke hentet innstillingene: {errorMessage(loadError)}</p>;
-  else if (!s) body = <p className="swz__muted">Henter innstillingene …</p>;
+  else if (!s) body = <p className="swz__muted">{starting ? 'Serveren starter. Oppsettet fortsetter av seg selv …' : 'Henter innstillingene …'}</p>;
   else if (step === 'server')
     body = (
       <>
@@ -438,7 +447,11 @@ export function ServerSetupWizard() {
         </Disclosure>
       </>
     );
-  } else if (step === 'tilgang') body = <Access n={index} s={s} onLinked={() => setLinked(true)} />;
+  } else if (step === 'tilgang') body = studio ? (
+    <AccessViaOS n={index} />
+  ) : (
+    <Access n={index} s={s} onLinked={() => setLinked(true)} />
+  );
   else if (step === 'funksjoner')
     body = (
       <>
@@ -517,7 +530,7 @@ export function ServerSetupWizard() {
           }
         />
         <div className="swz__finalCard">
-          {s && <ServerCard s={s} libs={libs} user={user?.username} visited={visited} current={step} onOpen={open} done />}
+          {s && <ServerCard s={s} libs={libs} user={user?.displayName || user?.username} studio={studio} visited={visited} current={step} onOpen={open} done />}
         </div>
       </>
     );
@@ -544,7 +557,7 @@ export function ServerSetupWizard() {
         : HW_LABEL[s?.hwAccel ?? ''] || 'Automatisk',
     metadata: subtitles ? 'OpenSubtitles' : 'Lokale tekster',
     funksjoner: flags.filter(Boolean).length + ' av 6 på',
-    tilgang: linked ? 'Enhet godkjent' : 'Koble til med kode',
+    tilgang: studio ? 'Logg inn med Skjold OS' : linked ? 'Enhet godkjent' : 'Koble til med kode',
     ferdig: 'Se over valgene',
   };
   const next = steps[index + 1]?.id ?? 'fullfort';
@@ -658,6 +671,7 @@ function ServerCard({
   s,
   libs,
   user,
+  studio,
   visited,
   current,
   onOpen,
@@ -666,6 +680,7 @@ function ServerCard({
   s: AdminSettings;
   libs: WizLib[];
   user?: string;
+  studio: boolean;
   visited: Set<StepId>;
   current: StepId;
   onOpen: (id: StepId) => void;
@@ -711,7 +726,7 @@ function ServerCard({
       id: 'tilgang',
       icon: 'globe',
       label: 'Utenfra',
-      value: s.remoteUrl ? s.remoteUrl.replace(/^https?:\/\//, '') : s.cloudPairedAt ? 'Skjold Cloud' : 'Bare hjemme',
+      value: studio ? 'Styres i Skjold OS' : s.remoteUrl ? s.remoteUrl.replace(/^https?:\/\//, '') : s.cloudPairedAt ? 'Skjold Cloud' : 'Bare hjemme',
     },
     { id: 'funksjoner', icon: 'sliders', label: 'Funksjoner', value: features.length ? features.join(' · ') : 'Ingen' },
   ];
@@ -727,7 +742,7 @@ function ServerCard({
         >
           {s.serverName || 'Skjold'}
         </button>
-        <code>{s.remoteUrl ? s.remoteUrl.replace(/^https?:\/\//, '') : 'bare på hjemmenettet'}</code>
+        <code>{studio ? window.location.host : s.remoteUrl ? s.remoteUrl.replace(/^https?:\/\//, '') : 'bare på hjemmenettet'}</code>
         {done && <span className="swz__stamp">Klar</span>}
       </div>
       <ul>
@@ -989,12 +1004,35 @@ function OpenSubtitles({
   );
 }
 
+/**
+ * Bak Skjold OS slipper porten bare inn enheter som er logget inn der. Koden og adressene fra Media selv virker ikke,
+ * for Media står i en privat beholder.
+ */
+function AccessViaOS({ n }: { n: number }) {
+  return (
+    <>
+      <img src="/oppsett/devices.svg" alt="" style={{ float: 'right', width: 'min(16%, 82px)', marginLeft: 12 }} />
+      <Head n={n} title="Koble til enheter" text="Åpne Media på enheten og logg inn med Skjold OS-kontoen din. Tilgang styres i Skjold OS." />
+      <div className="swz__routes">
+        <div className="swz__route">
+          <span className="swz__choiceIcon">
+            <AIcon name="globe" size={18} />
+          </span>
+          <b>Adressen til Media</b>
+          <span>Den samme adressen som du bruker nå.</span>
+          <code className="swz__addr">{window.location.origin}</code>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Access({ n, s, onLinked }: { n: number; s: AdminSettings; onLinked: () => void }) {
-  const [local, setLocal] = useState<LocalAddressInfo | null>(null);
+  const [local, setLocal] = useState<LocalAddressInfo | 'ukjent' | null>(null);
   useEffect(() => {
-    admin.localAddress().then(setLocal, () => {});
+    admin.localAddress().then(setLocal, () => setLocal('ukjent'));
   }, []);
-  const lan = local?.url ?? local?.urls[0] ?? null;
+  const lan = local === 'ukjent' ? null : local?.url ?? local?.urls[0] ?? null;
   return (
     <>
       <img src="/oppsett/devices.svg" alt="" style={{ float: 'right', width: 'min(16%, 82px)', marginLeft: 12 }} />
@@ -1010,7 +1048,7 @@ function Access({ n, s, onLinked }: { n: number; s: AdminSettings; onLinked: () 
           </span>
           <b>Hjemme</b>
           <span>Den lokale adressen. Brukes også til casting.</span>
-          <code className="swz__addr">{lan ?? 'Finner adressen …'}</code>
+          <code className="swz__addr">{lan ?? (local ? 'Fant ingen lokal adresse' : 'Finner adressen …')}</code>
         </div>
         <div className="swz__route">
           <span className="swz__choiceIcon">

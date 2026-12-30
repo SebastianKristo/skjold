@@ -5,6 +5,7 @@ import { api } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/client';
 import { ErrorState, PageLoader } from '../components/Feedback';
+import { whenReady } from '../utils/whenReady';
 
 /** Sjekk bare ved inngang på Hjem. En motor som starter er ikke et tomt bibliotek. */
 export function SetupEntry() {
@@ -20,24 +21,18 @@ export function SetupEntry() {
       if (status.step !== 'sjekk') return status.step !== 'fullfort';
       return (await api.libraries()).length === 0;
     }
-    let timer: ReturnType<typeof setTimeout>;
-    function run(retries: number) {
-      check().then(
-        (needed) => {
-          if (!cancelled) setDecision(needed ? 'setup' : 'home');
-        },
-        (error) => {
-          if (cancelled) return;
-          if (error instanceof ApiError && error.status === 404) setDecision('home');
-          else if (error instanceof ApiError && error.status === 503 && retries > 0) timer = setTimeout(() => run(retries - 1), 1500);
-          else setFailure(error);
-        },
-      );
-    }
-    run(3);
+    whenReady(check, () => !cancelled).then(
+      (needed) => {
+        if (!cancelled) setDecision(needed ? 'setup' : 'home');
+      },
+      (error) => {
+        if (cancelled) return;
+        if (error instanceof ApiError && error.status === 404) setDecision('home');
+        else setFailure(error);
+      },
+    );
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
   }, [user?.id, user?.isAdmin, attempt]);
   if (!user?.isAdmin || decision === 'home') return <Outlet />;

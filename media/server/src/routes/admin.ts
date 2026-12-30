@@ -8,6 +8,9 @@ import { maskedSettings, updateSettings, type Settings } from '../settings.js';
 import { scanLibraryTask } from '../library/scanner.js';
 import { listTasks, mergeTasks } from '../tasks.js';
 import { arrTasks } from '../arr/queue.js';
+import { config } from '../config.js';
+import { inContainer, readMounts } from '../engine/jellyfin/partialScan.js';
+import { startFolder } from '../library/startFolder.js';
 import { newId, now, notFound, badRequest, HttpError } from '../util/misc.js';
 
 function libraryView(l: any) {
@@ -73,7 +76,9 @@ export default async function adminRoutes(app: FastifyInstance) {
   });
 
   app.get<{ Querystring: { path?: string } }>('/api/fs', admin, async (req) => {
-    const p = path.resolve(req.query.path || (process.platform === 'win32' ? 'C:\\' : '/'));
+    const isDir = (d: string) => fs.statSync(d, { throwIfNoEntry: false })?.isDirectory() ?? false;
+    const start = () => (process.platform === 'win32' ? 'C:\\' : inContainer() ? startFolder(readMounts(), isDir, [config.dataDir]) : '/');
+    const p = path.resolve(req.query.path || start());
     let dirs: string[] = [];
     try {
       dirs = fs

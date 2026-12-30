@@ -15,6 +15,7 @@ import { libraryHref, useShellData } from '../components/ShellData';
 import { Shelf } from '../components/Shelf';
 import { episodeCode, formatRelative, itemHref } from '../utils/format';
 import { useAsync, useDocumentTitle } from '../utils/hooks';
+import { whenReady } from '../utils/whenReady';
 
 type Tab = 'home' | 'activity';
 const TABS: { id: Tab; label: string }[] = [
@@ -208,7 +209,7 @@ function HomeHubs({ header, onSummary }: { header: ReactNode; onSummary: (s: Hom
   const { user, system } = useAuth();
   const { libraries, libraryVersion } = useShellData();
   // libraryVersion: en skanning fant noe nytt – Hjem lastes på nytt uten å tømme siden
-  const { data, error, loading, reload } = useAsync(() => api.home(), [libraryVersion]);
+  const { data, error, loading, reload } = useAsync((signal) => whenReady(() => api.home(), () => !signal.aborted, undefined, 1500, 30_000), [libraryVersion]);
   const [libRows, setLibRows] = useState<Hub[] | null>(null);
   const [tmdbMissing, setTmdbMissing] = useState(false);
   const jellyfin = system?.engine?.mode === 'jellyfin';

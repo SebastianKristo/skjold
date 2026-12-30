@@ -295,7 +295,7 @@ export function pollDecision(mount: MountInfo | null, inContainer: boolean, stat
 }
 
 let mountCache: { at: number; mounts: MountInfo[] } | null = null;
-function readMounts(): MountInfo[] {
+export function readMounts(): MountInfo[] {
   if (mountCache && Date.now() - mountCache.at < 60_000) return mountCache.mounts;
   let mounts: MountInfo[] = [];
   try {

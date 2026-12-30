@@ -5,6 +5,10 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 30.12.2026
+- Windows-appen kan logge inn på Media i Skjold OS. Den sier fra når Windows ikke stoler på sertifikatet, «Kopier» virker, og Chromecast vises ikke der det ikke støttes.
+- På nett fortsetter oppsettet og Hjem av seg selv når serveren starter, også med Jellyfin. I Skjold OS viser steget Enheter innlogging med Skjold OS i stedet for en kode som ikke virker der.
+- Serveren: mapper som legges til i Skjold OS etter første oppstart, blir også bibliotek i Media. Et bibliotek du har slettet, kommer ikke tilbake.
+- Serveren: Innstillinger › Biblioteker virker for administratorer bak innloggingen i Skjold OS, og mappevelgeren starter i mappen som er montert.
 - Windows får en egen app med servervalg, manuelt oppsett og samme grensesnitt som på web.
 - Mac får en roterende topp på Hjem, enklere menyer og mappevalg med søk og flervalg.
 - På web veksler Hjem automatisk mellom utvalgte filmer og serier. Du kan sette karusellen på pause og spille av direkte.

@@ -30,7 +30,7 @@ export const config = {
   ffprobe: env('SKJOLD_FFPROBE', 'ffprobe'),
   /** Egen ffmpeg for omkoding (Docker-imaget: Silo FFmpeg i /opt/silo-ffmpeg). Tom = samme som SKJOLD_FFMPEG. */
   transcodeFfmpeg: env('SKJOLD_TRANSCODE_FFMPEG', ''),
-  /** Initial library folders created on first start, e.g. "movies:/media/movies;shows:/media/tv" */
+  /** Bibliotekmapper, "movies:Filmer:/media/movies;shows:Serier:/media/tv" – leses ved hver oppstart (library/envLibraries.ts) */
   initialLibraries: env('SKJOLD_LIBRARIES', ''),
   tmdbApiKey: env('TMDB_API_KEY', ''),
   scanIntervalHours: Number(env('SKJOLD_SCAN_INTERVAL_HOURS', '6')),

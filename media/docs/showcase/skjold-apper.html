@@ -4050,7 +4050,7 @@ function adminScreen(d) {
     <div><h3 style="margin:0 0 12px">Logg inn med Skjold</h3><div class="sec"><div class="rw"><div style="flex:1"><b>Logg inn med Skjold</b><small>Knappen vises på innloggingen. Kontoen din kobles under Konto.</small></div><span class="pill gold">På</span></div></div></div></div>`;
   // Fjerntilgang: «Lokal adresse (casting og Skjold Cloud)» – funnet automatisk fra forespørslene (Unraid-IP + port)
   const remote = `<div class="am"><div class="ah"><div><h1>Fjerntilgang</h1><p>Nå serveren utenfor hjemmenettet – med Skjold Cloud eller din egen adresse.</p></div></div>
-    <div><h3 style="margin:0 0 12px">Fjerntilgang med Skjold</h3><div class="sec"><div class="rw"><div style="flex:1"><b>Fjerntilgang</b><small>media-hjemme.skjold-lab.com · Cloudflare-tunnel, ingen portåpning</small></div><span class="pill gold">På</span></div></div></div>
+    <div><h3 style="margin:0 0 12px">Fjerntilgang med Skjold</h3><div class="sec"><div class="rw"><div style="flex:1"><b>Fjerntilgang</b><small>media.eksempel.no · Cloudflare-tunnel, ingen portåpning</small></div><span class="pill gold">På</span></div></div></div>
     <div><h3 style="margin:0 0 4px">Lokal adresse (casting og Skjold Cloud)</h3><p class="muted" style="margin:0 0 12px">Adressen TV-er og andre enheter på hjemmenettet bruker for å nå serveren.</p>
     <div class="sec">
       <div class="rw"><div style="flex:1"><b>Lokal adresse</b><small>Sist sett nå nettopp. Chromecast og AirPlay henter strømmen herfra – også når telefonen er koblet til via Tailscale.</small></div><span class="mono" style="font:500 13px 'IBM Plex Mono'">http://192.168.1.20:7979</span><span class="pill" style="background:rgba(34,197,94,.16);color:#6fd08c">Funnet automatisk</span></div>
@@ -4345,9 +4345,9 @@ function cloudScreen(d) {
     <div class="ob-top"><button class="ob-back" data-go="admin" aria-label="Tilbake">${ic('back')}</button></div>
     <div class="ob-spacer"></div>
     <h1 class="ob-title">Sett opp med Skjold</h1>
-    <p class="ob-sub">Skann med Skjold-appen, eller gå til hjem.skjold-lab.com/koble og skriv inn koden.</p>
+    <p class="ob-sub">Skann med Skjold-appen, eller gå til media.eksempel.no/koble og skriv inn koden.</p>
     <div style="display:flex;gap:28px;align-items:center;flex-wrap:wrap"><div class="qrbox">${qr}</div><div><div class="qrcode">WDJB‑MJHT</div><div class="muted" style="margin-top:6px">Utløper om 9:42 · venter på godkjenning …</div>
-      <div style="margin-top:14px;display:grid;gap:6px;font-size:.95em"><span>${ic('check')} Innlogging med Skjold settes opp automatisk</span><span>${ic('check')} Fjerntilgang: media-hjemme.skjold-lab.com</span><span>${ic('check')} Brukere og profilbilder fra Skjold Cloud</span></div></div></div>
+      <div style="margin-top:14px;display:grid;gap:6px;font-size:.95em"><span>${ic('check')} Innlogging med Skjold settes opp automatisk</span><span>${ic('check')} Fjerntilgang: media.eksempel.no</span><span>${ic('check')} Brukere og profilbilder fra Skjold Cloud</span></div></div></div>
     <button class="btn ob-cta" data-go="home">Lag ny kode</button>
     <p class="ob-foot">Eller <u>sett opp manuelt</u> med brukernavn og passord.</p>
   </div></div>`;
