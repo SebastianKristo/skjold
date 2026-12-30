@@ -1,20 +1,18 @@
 // Detail pages for movies, shows, seasons and episodes, laid out like Plex Web:
-// header row (library + server, ⋮ · image toggle, size slider, grid, ‹ list ›), artwork left, info right,
+// artwork left, info right,
 // then cast, seasons / episodes and «Lignende». The whole content area is tinted with the artwork's colours.
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/endpoints';
-import type { Credit, ItemDetail, ItemSummary, Library, MediaSource, UserData } from '../../api/types';
+import type { Credit, ItemDetail, ItemSummary, MediaSource, UserData } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { ErrorState, PageLoader, Spinner } from '../../components/Feedback';
 import { Icon, type IconName } from '../../components/Icon';
 import { Img } from '../../components/Img';
-import { LibraryMenu } from '../../components/LibraryMenu';
 import { MediaCard, PersonCard } from '../../components/MediaCard';
 import { Menu, type MenuEntry } from '../../components/Menu';
-import { PageHeader, posterVars, usePosterSize } from '../../components/PageHeader';
+import { posterVars, usePosterSize } from '../../components/PageHeader';
 import { playHref, resumePosition } from '../../components/PlayContext';
-import { libraryHref, useShellData } from '../../components/ShellData';
 import { Shelf } from '../../components/Shelf';
 import { useToast } from '../../components/Toast';
 import { UserAvatar } from '../../components/UserAvatar';
@@ -84,7 +82,6 @@ function genreLine(genres: string[]): string | null {
   return `${genres.slice(0, 2).join(', ')} og mer`;
 }
 
-/** The library an item lives in (ItemSummary has no libraryId): the only library of its kind, or looked up by title. */
 /** «Tillat sletting av media» hentes én gang i minuttet, ikke på hver detaljside. */
 let deletionSetting: { at: number; p: Promise<boolean> } | null = null;
 function allowsMediaDeletion(): Promise<boolean> {
@@ -96,37 +93,8 @@ function allowsMediaDeletion(): Promise<boolean> {
   return deletionSetting.p;
 }
 
-function useItemLibrary(item: ItemDetail): Library | null {
-  const { libraries } = useShellData();
-  const [found, setFound] = useState<Library | null>(null);
-  const kind = item.type === 'movie' ? 'movies' : 'shows';
-  const rootId = item.type === 'movie' || item.type === 'show' ? item.id : item.showId;
-  const rootTitle = item.type === 'movie' || item.type === 'show' ? item.title : item.showTitle;
-  const candidates = useMemo(() => (libraries ?? []).filter((l) => l.type === kind), [libraries, kind]);
-  // Serveren vet biblioteket (Jellyfin-motoren): ingen søk trengs
-  const known = item.libraryId ? candidates.find((l) => l.id === item.libraryId) ?? null : null;
-  useEffect(() => {
-    if (known || candidates.length <= 1 || !rootId || !rootTitle) return;
-    let alive = true;
-    // Alle bibliotekene søkes samtidig (før: ett og ett)
-    void Promise.all(
-      candidates.map((lib) =>
-        api
-          .items({ libraryId: lib.id, type: kind === 'movies' ? 'movie' : 'show', search: rootTitle, limit: 50 })
-          .then((res) => (res.items.some((i) => i.id === rootId) ? lib : null), () => null),
-      ),
-    ).then((hits) => {
-      if (alive) setFound(hits.find(Boolean) ?? null);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [known, candidates, rootId, rootTitle, kind]);
-  return known ?? (candidates.length === 1 ? candidates[0] : found);
-}
-
 function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () => void; setItem: (d: ItemDetail) => void }) {
-  const { user, system } = useAuth();
+  const { user } = useAuth();
   const notify = useToast();
   const startParty = useStartParty();
   const navigate = useNavigate();
@@ -159,7 +127,6 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const isSeason = item.type === 'season';
   const isEpisode = item.type === 'episode';
   const isMovie = item.type === 'movie';
-  const library = useItemLibrary(item);
   const cast = useCast();
   const extras = useExtras(item);
   // «Versjon»: valgt utgave (huskes per tittel i nettleseren, spilleren sender den som mediaSourceId)
@@ -390,18 +357,11 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
       </div>
 
       <div className="detail__content">
-        <PageHeader
-          className="page"
-          title={library ? <Link to={libraryHref(library)}>{library.name}</Link> : isMovie ? 'Filmer' : 'Serier'}
-          subtitle={system?.name || 'Skjold'}
-          menu={<LibraryMenu library={library} />}
-          extra={
-            <>
-              {(isEpisode || isSeason) && <SiblingStepper item={item} />}
-            </>
-          }
-        />
-
+        {(isEpisode || isSeason) && (
+          <div className="detail__siblings page">
+            <SiblingStepper item={item} />
+          </div>
+        )}
         <div className="detail__top page">
           <div className={`detail__art ${isEpisode ? 'detail__art--wide' : ''}`}>
             <div className="detail__poster">

@@ -99,3 +99,5 @@ Web – MediaCard.tsx, delt Menu.tsx og browse.css. Plakatkort viser valg i selv
 Oppdatert plakatmeny – dekker hele kortet, inkludert tittel og årstall. Menyrader og skillelinjer går kant til kant. Målt i Chrome ved 1440 og 390 px med eksempeldata. Rulling, lukking, plassering og navigasjon besto.
 
 Web – AppShell.tsx viser Favoritter, Samlinger, For deg og Se sammen under Mer, i tillegg til eventuelle løsnede biblioteker. Fjernet fire snarveier og automatisk åpning for de aktuelle sidene. Testet ved 1440 og 390 px i Chrome. Bygg og 27 tester besto.
+
+Detaljsidene – fjernet biblioteknavn, servernavn og bibliotekmeny over plakaten samt tilhørende oppslag i DetailPage.tsx. browse.css beholder plass til sesong- og episodevalg bare når de vises. Testet alle fire innholdstyper med eksempeldata i Chrome. Webbygg og 27 tester besto.

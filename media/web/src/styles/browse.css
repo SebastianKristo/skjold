@@ -892,11 +892,19 @@
   position: relative;
   z-index: 1;
 }
+.detail__siblings:not(:empty) {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+.detail__siblings:empty {
+  display: none;
+}
 .detail__top {
   display: flex;
   gap: clamp(24px, 2.4vw, 40px);
   align-items: flex-start;
-  padding-top: 8px;
+  padding-top: 20px;
 }
 .detail__art {
   width: clamp(200px, 20vw, 340px);
