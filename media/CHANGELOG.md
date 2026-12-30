@@ -5,6 +5,8 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 31.12.2026
+- Se serveradressen ved innlogging på Mac, Windows og web. Bytt server fra innloggingen i skrivebordsappene.
+- En egen Mac-pakke for Apple Silicon bruker samme klient som Windows. SwiftUI-appen har også fått ny innlogging.
 - Rapporter feil, del samlinger og flytt seerhistorikk på web og Windows.
 - Les EPUB og CBZ og lytt til lydbøker med egne bokmerker.
 - Finn kapitler, fremhev dialog og velg automatisk startkvalitet.

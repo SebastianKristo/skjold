@@ -42,7 +42,7 @@ export async function refreshStyle() {
   else root.style.removeProperty('--accent-rgb');
   root.classList.toggle('hide-quality', !data.badges);
   root.classList.toggle('right-quality', data.badgeLeft);
-  root.style.setProperty('--media-login', data.background ? 'url("' + data.background + '")' : 'none');
+  root.style.setProperty('--media-login', data.background ? 'url("' + data.background + '")' : 'url(/fjord.jpg)');
   document.getElementById('media-icon')?.remove();
   if (data.favicon) {
     const icon = document.createElement('link');

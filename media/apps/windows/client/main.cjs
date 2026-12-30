@@ -6,23 +6,27 @@ const { address, asset } = require('./address.cjs')
 const picker = pathToFileURL(path.join(__dirname, 'server.html')).href
 let win, prefs, active, media
 
+let attempt = 0
 function choose() {
+  attempt++
   active = null
   return win.loadURL(picker)
 }
 
 async function connect(value) {
-  const origin = address(value)
+  const current = ++attempt
+  let origin
+  try { origin = address(value) } catch { return 'Bruk en serveradresse uten brukernavn, passord eller sidesti.' }
   const res = await net.fetch(origin + '/api/system/info', { redirect: 'error', signal: AbortSignal.timeout(10000) })
-  if (!res.ok || typeof (await res.json()).setupRequired !== 'boolean') throw Error('Ingen Media-server')
-  if (win.webContents.getURL() !== picker) return
+  if (!res.ok || typeof (await res.json()).setupRequired !== 'boolean') return 'Adressen svarte, men ser ikke ut til å være en Media-server.'
+  if (current !== attempt || win.webContents.getURL() !== picker) return
   active = origin
   fs.writeFileSync(prefs, origin)
   await win.loadURL(origin + '/')
 }
 
 app.whenReady().then(async () => {
-  app.setAppUserModelId('no.skjold.media')
+  if (process.platform === 'win32') app.setAppUserModelId('no.skjold.media')
   prefs = path.join(app.getPath('userData'), 'server.txt')
   media = session.fromPartition('persist:media')
   media.setPermissionRequestHandler((_contents, permission, done) => done(permission === 'fullscreen'))
@@ -46,7 +50,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('saved', e => trusted(e) && fs.existsSync(prefs) ? fs.readFileSync(prefs, 'utf8') : '')
   ipcMain.handle('connect', async (e, value) => {
     if (!trusted(e)) return
-    try { await connect(value) } catch { return 'Fant ikke Media. Kontroller adressen, porten og tilkoblingen.' }
+    try { return await connect(value) } catch { return 'Fant ikke Media. Kontroller adressen, porten og tilkoblingen.' }
+  })
+  ipcMain.handle('choose', e => {
+    if (active && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame &&
+        new URL(e.senderFrame.url).origin === active) return choose()
   })
   const external = async url => {
     const dest = new URL(url)
@@ -77,6 +85,7 @@ app.whenReady().then(async () => {
     }
   })
   Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{role:'appMenu'}] : []),
     {label:'Media',submenu:[
       {label:'Bytt server …', accelerator:'CmdOrCtrl+Shift+S',click:choose},
       {label:'Last på nytt',accelerator:'CmdOrCtrl+R',click:()=>win.reload()},

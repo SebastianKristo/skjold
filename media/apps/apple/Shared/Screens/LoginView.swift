@@ -248,10 +248,17 @@ struct LoginView: View {
         } label: {
             HStack(spacing: 10) {
                 SkjoldAppIcon(size: 26)
+                #if os(macOS)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.serverInfo?.name ?? "Skjold Media").font(.headline)
+                    Text(model.serverURL?.absoluteString ?? "").font(.caption).foregroundStyle(.secondary)
+                }.lineLimit(1).truncationMode(.middle)
+                #else
                 Text(model.serverInfo?.name ?? model.serverURL?.host() ?? "Skjold")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
+                #endif
                 Image(systemName: "chevron.down")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(OnboardingPalette.secondary)

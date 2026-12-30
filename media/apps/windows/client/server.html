@@ -1,13 +1,31 @@
-<!doctype html><html lang="nb"><meta charset="utf-8">
+<!doctype html>
+<html lang="nb">
+<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'">
 <title>Skjold Media</title>
 <style>
 @font-face{font-family:Sora;src:url(web/fonts/sora-latin-400-normal.woff2)}
-*{box-sizing:border-box}body{margin:0;height:100vh;background:radial-gradient(ellipse at 5% -18%,#452c87,transparent 52%),radial-gradient(ellipse at 95% -25%,#715028,transparent 51%),#0b0b0c;color:#fff;font:16px Sora,Segoe UI,sans-serif;display:grid;align-items:center;justify-content:center}
-header{position:absolute;top:36px;left:42px;display:flex;gap:14px;align-items:center;letter-spacing:4px;font-weight:700}img{width:38px;border-radius:10px}form{width:480px}h1{font-size:44px;letter-spacing:-2px;margin:0 0 14px}p{color:#c8c5cf;line-height:1.6;margin:0 0 34px}input,button{font:inherit;width:100%;padding:16px 19px;border-radius:14px;border:1px solid #ffffff28;background:#ffffff0c;color:white;margin:10px 0}button{cursor:pointer;border-radius:32px;background:white;font-weight:bold;color:#131313}button:disabled{opacity:.6}output{display:block;font-size:14px;color:#ffa494;min-height:35px}input:focus-visible{outline:2px solid #f0c46a}
+@font-face{font-family:Sora;font-weight:600 800;src:url(web/fonts/sora-latin-600-normal.woff2)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(90deg,#05070b38,#090b104f 32%,#111114f7 72%,#101012),url(web/fjord.jpg) center 40%/cover fixed;color:white;font:16px Sora,system-ui,sans-serif;display:flex;align-items:center;justify-content:flex-end}
+header{position:absolute;left:44px;top:40px;display:flex;align-items:center;gap:12px;font-size:24px;letter-spacing:-.9px;font-weight:600;text-shadow:0 2px 14px #0009}
+img{width:40px;border-radius:10px}b{color:#f0c46a}
+form{width:min(440px,44vw);margin:40px 8vw 40px 0}
+h1{font-size:clamp(36px,3.6vw,48px);letter-spacing:-.05em;margin:0 0 12px}
+p{color:#d1ced6;line-height:1.55;margin:0 0 30px}
+input,button{font:inherit;width:100%;padding:16px 19px;border-radius:16px;border:1px solid #ffffff28;background:#ffffff0e;color:white;margin:10px 0}
+button{cursor:pointer;border-radius:32px;background:#f0c46a;font-weight:600;color:#131313}
+button:hover{background:#ffda91}button:disabled{opacity:.6}
+output{display:block;color:#ffa494;margin-top:10px}
+output,small,label{font-size:14px;line-height:1.6}small{display:block;color:#b1aeb9;margin:4px 0 16px}
+:focus-visible{outline:2px solid #f0c46a;outline-offset:2px}
 </style>
-<header><img src="web/icon-192.png" alt="">SKJOLD</header>
-<form><h1>Koble til Media</h1><p>Skriv inn adressen til Media-serveren din. Du kan bytte server senere med Ctrl + Shift + S.</p>
-<label>Serveradresse<input required autofocus spellcheck="false" placeholder="https://media.eksempel.no"></label>
-<button>Koble til</button><output role="alert"></output></form>
+<header><img src="web/icon-192.png" alt=""><span>Skjold <b>Media</b></span></header>
+<form>
+<h1>Koble til Media</h1>
+<p>Skriv inn adressen til Media-serveren din.</p>
+<label>Serveradresse<input required autofocus autocapitalize="off" spellcheck="false" aria-describedby="help" placeholder="https://media.eksempel.no"></label>
+<small id="help">Bruk hele adressen med port hvis serveren er lokal, for eksempel http://192.168.1.20:7979.</small>
+<button>Koble til</button><output role="alert"></output>
+</form>
 <script src="server.js"></script></html>

@@ -5,3 +5,7 @@ if (location.protocol === 'file:' && process.isMainFrame) {
     connect: value => ipcRenderer.invoke('connect',value)
   })
 }
+
+if (process.isMainFrame && ['http:', 'https:'].includes(location.protocol)) {
+  contextBridge.exposeInMainWorld('mediaDesktop', { choose: () => ipcRenderer.invoke('choose') })
+}

@@ -31,10 +31,14 @@ struct ConnectView: View {
                 .padding(.top, 8)
         } bottom: {
             VStack(alignment: .leading, spacing: 12) {
+                #if os(macOS)
+                OnboardingTitle(title: "Koble til Media", subtitle: "Skriv inn adressen til Media-serveren din.")
+                #else
                 OnboardingTitle(title: "Koble til\nserveren din",
                                 subtitle: "Skriv inn adressen du bruker for Skjold.")
                     .padding(.bottom, 6)
 
+                #endif
                 if !browser.servers.isEmpty { discovered }
 
                 OnboardingFieldBox(isError: errorMessage != nil) {

@@ -20,3 +20,7 @@ node smoke.cjs
 På Windows kjører testen den pakkede appen i dist/Skjold Media-win32-x64. Den kontrollerer at servervalg og manuelt oppsett åpnes med en lokal testserver. På Mac kreves npm ci med installasjonsskript for å kjøre testen med lokal Electron.
 
 Electron inkluderer webklienten fra dette bygget. Serveren leverer data og video. Avspilling, nedlastinger og casting følger webklientens støtte. Mac-appen bruker SwiftUI og Apples egne avspillingskomponenter.
+
+## Felles skrivebordsklient på Apple Silicon
+
+Kjør `node build.cjs --mac` på Mac etter webbygget. Pakken bruker samme grensesnitt og servervalg som Windows og har egen app-ID. Den installeres separat fra SwiftUI-appen. Bruk ⌘⇧S eller Bytt server ved innlogging. En lokal testpakke trenger ad hoc-signering før du kjører `MEDIA_PACKAGED_MAC=1 node smoke.cjs`. Distribusjon krever egen signering og notarisering.

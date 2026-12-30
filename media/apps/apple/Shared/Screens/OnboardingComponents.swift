@@ -159,7 +159,20 @@ struct OnboardingScaffold<Top: View, Bottom: View>: View {
 
     var body: some View {
         ZStack {
-            #if os(tvOS)
+            #if os(macOS)
+            GeometryReader { geo in
+                Image("FjordInnlogging").resizable().scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .overlay(LinearGradient(stops: [
+                        .init(color: .black.opacity(0.24), location: 0),
+                        .init(color: .black.opacity(0.32), location: 0.32),
+                        .init(color: Brand.background.opacity(0.95), location: 0.72),
+                        .init(color: Brand.background, location: 1)
+                    ], startPoint: .leading, endPoint: .trailing))
+                    .overlay(Color.black.opacity(geo.size.width < 820 ? 0.5 : 0))
+            }.ignoresSafeArea().allowsHitTesting(false)
+            #elseif os(tvOS)
             OnboardingBackground(warm: warm)
             #else
             Color.black.overlay {
@@ -169,7 +182,30 @@ struct OnboardingScaffold<Top: View, Bottom: View>: View {
             #endif
             GeometryReader { geo in
                 ScrollView {
-                    #if os(iOS)
+                    #if os(macOS)
+                    if geo.size.width >= 820 {
+                        HStack(alignment: .top) {
+                            HStack(spacing: 12) {
+                                SkjoldAppIcon(size: 40)
+                                Text("Skjold").foregroundStyle(.white) + Text(" Media").foregroundStyle(Brand.goldLight)
+                            }
+                            .font(.custom("Sora-SemiBold", size: 24))
+                            .shadow(radius: 10)
+                            Spacer(minLength: 32)
+                            VStack(alignment: .leading, spacing: 26) {
+                                if warm { top }
+                                bottom
+                            }
+                            .frame(width: min(440, geo.size.width * 0.44))
+                            .frame(minHeight: max(0, geo.size.height - 80), alignment: .center)
+                        }
+                        .padding(.leading, 44)
+                        .padding(.trailing, geo.size.width * 0.08)
+                        .padding(.vertical, 40)
+                    } else {
+                        kompakt(geo)
+                    }
+                    #elseif os(iOS)
                     if UIDevice.current.userInterfaceIdiom == .pad && geo.size.width >= 800 {
                         HStack(spacing: 44) {
                             VStack(alignment: .leading, spacing: 32) {
@@ -321,7 +357,11 @@ struct OnboardingPrimaryButton: View {
             .font(.system(size: 17, weight: .bold))
             .foregroundStyle(.black)
             .frame(maxWidth: .infinity, minHeight: 50)
+            #if os(macOS)
+            .background(Capsule().fill(Brand.goldLight))
+            #else
             .background(Capsule().fill(Color.white))
+            #endif
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())

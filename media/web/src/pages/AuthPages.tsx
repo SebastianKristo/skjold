@@ -67,7 +67,7 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
   // Skjold-passkeyen (login_hint=passkey): er du alt logget inn hos Skjold Cloud, kommer du rett inn; ellers spør
   // Skjold Cloud om passkeyen (og viser passord og e-postkode der). Under den: den lokale innloggingen, dempet.
   const deviceLogin = !appRedirect && system?.auth?.deviceLogin !== false;
-  const home: View = skjold ? 'password' : passkeys ? 'main' : 'password';
+  const home: View = skjold || window.matchMedia('(min-width: 820px)').matches ? 'password' : passkeys ? 'main' : 'password';
   const [view, setView] = useState<View>(home);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -140,6 +140,7 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
 
   const signInWithPasskey = () => signInWithLocalPasskey();
 
+  const desktop = (window as Window & { mediaDesktop?: { choose: () => void } }).mediaDesktop;
   const top = (
     <>
       {view !== home ? (
@@ -147,9 +148,9 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
       ) : onBack ? (
         <BackButton onClick={onBack} label="Avbryt" />
       ) : (
-        <BrandMark height={30} />
+        desktop ? <button className="onb-switch" type="button" onClick={() => desktop.choose()}>Bytt server</button> : <BrandMark height={30} />
       )}
-      <ServerChip name={system?.name || 'Skjold'} address={window.location.host} />
+      <ServerChip name={system?.name || 'Skjold'} address={window.location.origin} />
     </>
   );
 
@@ -213,13 +214,13 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
       <OnboardingScaffold warm top={top}>
         <OnboardingTitle title="Logg inn" subtitle={subtitle} />
         <SkjoldLoginButton laster={busy === 'skjold'} deaktivert={!!busy && busy !== 'skjold'} onClick={() => void signInWithSkjold()} />
-        <div className="fjord-valg"><button type="button" onClick={() => void signInWithSkjold(true, 'passkey')}>Passkey</button><button type="button" onClick={() => void signInWithSkjold(false, 'qr')}>QR-kode</button><button type="button" onClick={() => void signInWithSkjold(false, 'passord')}>Passord</button><button type="button" onClick={() => void signInWithSkjold(false, 'reset')}>Glemt Skjold-passordet?</button></div>
+        <details className="onb-cloud"><summary>Flere valg for Skjold-kontoen</summary><div className="fjord-valg"><button type="button" onClick={() => void signInWithSkjold(true, 'passkey')}>Passkey</button><button type="button" onClick={() => void signInWithSkjold(false, 'qr')}>QR-kode</button><button type="button" onClick={() => void signInWithSkjold(false, 'passord')}>Passord</button><button type="button" onClick={() => void signInWithSkjold(false, 'reset')}>Glemt Skjold-passordet?</button></div></details>
         <SkjoldOrDivider />
         <form className="onb-stack" onSubmit={submitPassword} noValidate style={{ gap: 18 }}>
           {fields}
           {error && <ErrorRow message={error} />}
           <SecondaryButton type="submit" loading={busy === 'password'}>
-            Logg inn
+            Logg inn lokalt
           </SecondaryButton>
         </form>
         {(passkeys || deviceLogin) && (
@@ -410,7 +411,7 @@ export function AppAuthPage() {
   const top = (
     <>
       <BackButton onClick={cancel} label="Avbryt" />
-      <ServerChip name={system?.name || 'Skjold'} address={window.location.host} />
+      <ServerChip name={system?.name || 'Skjold'} address={window.location.origin} />
     </>
   );
 

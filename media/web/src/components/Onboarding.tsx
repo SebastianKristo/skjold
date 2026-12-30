@@ -85,6 +85,7 @@ export function OnboardingScaffold({ warm, top, children }: { warm?: boolean; to
         {warm && <div className="onb__glow onb__glow--ember" />}
         <div className="onb__fade" />
       </div>
+      <div className="onb-desktop-brand"><AppIcon size={40} /><span>Skjold <b>Media</b></span></div>
       <main className="onb__inner">
         <div className="onb__top">{top}</div>
         <div className="onb__bottom">{children}</div>
@@ -209,7 +210,7 @@ export function ServerChip({ name, address }: { name: string; address?: string }
   return (
     <span className="onb-chip onb-glass" title={address} aria-label={`Server: ${name}`}>
       <AppIcon size={30} />
-      <span className="onb-chip__name">{name}</span>
+      <span className="onb-chip__name">{name}{address && <small>{address}</small>}</span>
     </span>
   );
 }
