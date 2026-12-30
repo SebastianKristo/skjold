@@ -7,7 +7,28 @@ Skjold Media kan holde visningsstatusen lik i Plex og Skjold – begge veier. De
 - **sist sett** (Plex `lastViewedAt` ↔ Jellyfin `LastPlayedDate`)
 - **antall visninger** (Jellyfin får antallet; Plex får én ny avspilling når du har sett noe på nytt i Skjold)
 
-Synken krever Jellyfin-motoren, som eier visningsstatusen i Skjold. Plex-logoen og Plex' grafikk brukes ikke.
+Plex-synk fungerer med begge motorene. Skjolds egen motor lagrer historikk i Skjold. Med Jellyfin som motor brukes motorens interne bruker for hver Skjold-profil.
+
+## Skjolds egen motor og separat Jellyfin-server
+
+Åpne **Innstillinger › Server › Tillegg › Plex- og Jellyfin-synk** i nettklienten som administrator. Velg én eller begge tjenestene.
+
+1. For Jellyfin oppretter du en egen API-nøkkel i Jellyfins kontrollpanel. Oppgi serveradressen og nøkkelen i Skjold og trykk **Hent brukere**. Bruk HTTPS over usikre nett.
+2. Velg Skjold-profil og tilhørende Jellyfin-bruker. Kontroller begge navn før du velger **Koble til og synk**. Første kjøring skriver til begge bibliotekene og kan ta tid. API-nøkkelen lagres i serverdatabasen. Beskytt også sikkerhetskopiene.
+3. For Plex følger du oppsettet under. Koble samme Skjold-profil og velg **Begge veier** og **Synk automatisk**.
+4. Sjekk antallet koblede titler før du prøver en film eller episode. Start med en tittel du har på alle serverne. Sett på pause etter minst 30 sekunder og åpne Hjem. Skjolds rad følger også innstillingene for alder og antall titler.
+
+Jellyfin synker separat ved tilkobling, etter oppstart, hvert tiende minutt og med **Synk nå**. Hjem sjekker inntil 30 nylige stoppunkter fra Jellyfin og 30 lokale. Pause, stopp og endret settstatus utløser oppdatering for matchede titler. En endring som kommer fra én server, kan sendes videre til den andre via Skjold. Ingen mediefiler kopieres. Begge tjenester bruker samme regler for matching og konflikter per par. Unngå samtidig avspilling av samme episode på flere servere.
+
+**Koble fra** sletter kobling, lagret nøkkel og sammenligningsdata for profilen i Skjold. Allerede overført historikk beholdes. Tilbakekall nøkkelen i Jellyfin hvis den ikke lenger skal brukes. Bytte til Jellyfin som motor setter den eksterne Jellyfin-synken på pause. Ved motorbytte matches Plex-titlene på nytt.
+
+## Fortsett fra en annen spiller
+
+Koble riktig Plex-bruker til hver Skjold-profil, slå på **Synk automatisk** og velg **Begge veier**. Vent til første matching er ferdig. Sett en episode på pause i Plex og åpne **Hjem › Fortsett å se** i Skjold. Når webfanen med Hjem får fokus igjen, hentes raden på nytt.
+
+Hjem sjekker opptil 20 titler fra Plex og 20 tidligere stoppunkter per profil, inkludert episoder som kan ha blitt ferdigspilt. Bare allerede koblede titler sjekkes. Hjem venter opptil 900 ms. Hvis Plex bruker lengre tid, åpne Hjem på nytt etter noen sekunder. Samtidige forespørsler deler sjekken. Det er minst fem sekunder mellom oppstarter og 30 sekunders ventetid ved tilkoblingsfeil.
+
+Et nytt stoppunkt over ti sekunder kan gjelde en tidligere sett episode. Ved pause i en aktiv Skjold-økt sendes en endring etter bekreftet fremdrift i Jellyfin hvis tittelen fortsatt er underveis og retningen tillater eksport. Gjentatte meldinger om samme pause sender ingen ny hendelse. Vanlig periodisk synk og webhooks fortsetter som før.
 
 ## Koble til
 

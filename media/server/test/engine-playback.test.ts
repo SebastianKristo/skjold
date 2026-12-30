@@ -267,6 +267,21 @@ test('PlaybackInfo, media segments and the next episode are fetched at the same 
   }
 });
 
+test('Pause varsler synk én gang per overgang, ikke for hver statusmelding', async () => {
+  const { onWatchChange } = await import('../src/watchEvents.js');
+  const events: string[] = [];
+  const off = onWatchChange((_, id, reason) => { if (id === MP4) events.push(reason); });
+  try {
+    const r = await play(MP4);
+    for (const paused of [false, true, true, false, true]) {
+      await req('POST', '/api/playback/progress', { itemId: MP4, sessionId: r.body.sessionId, position: 35, paused });
+    }
+    assert.deepEqual(events, ['progress', 'progress']);
+  } finally {
+    off();
+  }
+});
+
 test('progress reuses the segments from the playback answer (no MediaSegments call every 10 s)', async () => {
   const r = await play(MP4);
   const n = mediaSegmentCalls;

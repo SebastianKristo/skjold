@@ -3,7 +3,7 @@
  * Plex-synken (plex/sync.ts) lytter og sender endringen til Plex med en gang. Lytterne må aldri stoppe avspillingen:
  * feil fanges her.
  */
-export type WatchReason = 'stop' | 'played' | 'unplayed' | 'progress';
+export type WatchReason = 'stop' | 'played' | 'unplayed' | 'progress' | 'plex-import' | 'jf-import';
 type Listener = (userId: string, itemId: string, reason: WatchReason) => void;
 
 const listeners = new Set<Listener>();

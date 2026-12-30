@@ -207,6 +207,13 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
   const jellyfin = system?.engine?.mode === 'jellyfin';
 
   useEffect(() => {
+    // Brukeren kan ha satt en episode på pause i en annen fane.
+    const refresh = () => { if (!document.hidden) reload(); };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [reload]);
+
+  useEffect(() => {
     // Jellyfin fetches metadata itself – the TMDB key only matters for the builtin engine.
     if (!user?.isAdmin || jellyfin) return setTmdbMissing(false);
     api

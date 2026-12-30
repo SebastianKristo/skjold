@@ -1,3 +1,5 @@
+import { syncResumeOnHome } from '../plex/sync.js';
+import { syncExternal } from '../plex/externalJellyfin.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { all, get, run, json, searchNorm } from '../db.js';
@@ -85,7 +87,17 @@ function itemsFilter(q: Record<string, string | undefined>, userId: string) {
 }
 
 export default async function libraryRoutes(app: FastifyInstance) {
-  app.get('/api/home', async (req) => home(req.user.id));
+  app.get('/api/home', async (req) => {
+    const user = req.user.id;
+    const checks = Promise.allSettled([syncResumeOnHome(user), syncExternal(user, 'home')]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([checks, new Promise<void>(resolve => { timer = setTimeout(resolve, 900); })]);
+    } finally {
+      clearTimeout(timer);
+    }
+    return home(user);
+  });
 
   // Teller for «noe nytt er lagt til» (libraryChanges.ts) – klientene laster Hjem og biblioteket på nytt når den endres
   app.get('/api/libraries/changes', async () => {

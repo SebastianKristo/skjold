@@ -4,6 +4,10 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 28.12.2026
+- Med Skjolds egen motor kan hver profil nå synkronisere settstatus og stoppunkter begge veier med Plex, en egen Jellyfin-server eller begge samtidig.
+- Med Jellyfin som motor og Plex-synk aktivert henter Hjem nylige stoppunkter fra Plex, også når du ser en episode på nytt. Med toveis synk sendes pauser i Skjold tilbake til Plex.
+
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.

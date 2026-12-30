@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requireAdmin } from '../auth.js';
 import { all } from '../db.js';
+import { externalStatus, externalUsers, startExternal, connectExternal, disconnectExternal, connection, syncExternal } from '../plex/externalJellyfin.js';
 import { engineActive } from '../engine/state.js';
 import { getTarget } from '../engine/jellyfin/client.js';
 import { getSettings, updateSettings, type Settings } from '../settings.js';
@@ -90,7 +91,7 @@ function ensureDefaultLink() {
 /** Start en synk i bakgrunnen når alt er klart (full første gang). Pågår en synk, kjøres en ny etter den. */
 function kick() {
   const s = getSettings();
-  if (!s.plexSyncEnabled || !plexConfigured() || !s.plexServer || !engineActive() || !getTarget() || !linkedUsers().length) return;
+  if (!s.plexSyncEnabled || !plexConfigured() || !s.plexServer || (engineActive() && !getTarget()) || !linkedUsers().length) return;
   void syncNow({ again: true }).catch(() => undefined);
 }
 
@@ -111,7 +112,9 @@ function overview() {
   const log = (kind: 'changes' | 'errors', n: number) =>
     recentLog(n, kind).map((r) => ({ at: r.at, user: r.user_id ? names.get(r.user_id) ?? null : null, title: r.title, change: r.change, direction: r.direction }));
   return {
-    engineReady: engineActive() && !!getTarget(),
+    engineReady: !engineActive() || !!getTarget(),
+    builtin: !engineActive(),
+    externalJellyfin: externalStatus(),
     url: s.plexUrl,
     hasToken: !!s.plexToken,
     account: s.plexAccount,
@@ -160,12 +163,28 @@ const SYNC_EVENTS = new Set(['media.scrobble', 'media.stop', 'media.pause']);
 
 export default async function plexRoutes(app: FastifyInstance) {
   startPlexSync();
+  startExternal();
   // Plex sender webhooken som multipart (payload + et lite bilde)
   app.addContentTypeParser(/^multipart\/form-data/i, { parseAs: 'buffer', bodyLimit: 20 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 
   const admin = { preHandler: async (req: FastifyRequest) => requireAdmin(req) };
 
   app.get('/api/admin/plex', admin, async () => overview());
+  type Server = { url: string; key: string };
+  app.post<{ Body: Server }>('/api/admin/jellyfin-sync/users', admin, async (req) => externalUsers(connection(req.body)));
+  app.put<{ Body: Server & { userId: string; remoteId: string } }>('/api/admin/jellyfin-sync', admin, async (req) => {
+    const s = connection(req.body);
+    await connectExternal(String(req.body.userId), String(req.body.remoteId), s);
+    return overview();
+  });
+  app.delete<{ Params: { id: string } }>('/api/admin/jellyfin-sync/:id', admin, async (req) => {
+    disconnectExternal(req.params.id);
+    return overview();
+  });
+  app.post<{ Params: { id: string } }>('/api/admin/jellyfin-sync/:id', admin, async (req) => {
+    await syncExternal(req.params.id);
+    return overview();
+  });
 
   app.put<{ Body: { url?: string; token?: string; direction?: string; enabled?: boolean } }>('/api/admin/plex', admin, async (req) => {
     const b = req.body ?? {};
@@ -288,7 +307,7 @@ export default async function plexRoutes(app: FastifyInstance) {
   // «Sammenlign med Plex»: Plex' egen «Fortsett å se» for profilen, element for element mot Skjold
   app.get<{ Querystring: { userId?: string; limit?: string } }>('/api/admin/plex/compare', admin, async (req) => {
     if (!plexConfigured()) throw new HttpError(409, 'Plex er ikke koblet til ennå');
-    if (!engineActive() || !getTarget()) throw new HttpError(409, 'Plex-synk krever Jellyfin-motoren');
+    if (engineActive() && !getTarget()) throw new HttpError(409, 'Jellyfin-motoren er ikke klar');
     const userId = String(req.query.userId ?? '');
     if (!userId) throw badRequest('Velg en profil');
     const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 30));
