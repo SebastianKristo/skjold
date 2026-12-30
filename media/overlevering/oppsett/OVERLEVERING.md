@@ -75,3 +75,7 @@ OS-sjekkens kjente 403 på /api/admin/libraries er uendret. Oppsettet bruker /ap
 ## Det Claude bør se særlig på
 
 Kontroller portinnsetting og monteringer, også ved tom samling i OS. Bevar særendringer i mobil-start/media og rettelsen for biblioteklisten. Prøv faktisk enhetskobling gjennom porten, OpenSubtitles og mediemapper uten skrivetilgang. Kontroller testfeilene på nytt før fletting.
+
+## Tillegg 30.12.2026 – Hjem i OS
+
+Sebastian ba om å fjerne Hjem og Aktivitet fra toppen og beholde hilsenen og tallene. web/src/pages/HomePage.tsx bruker OS-portens eksisterende studio-session til å skjule fanene og vise Hjem også ved gamle aktivitetslenker. Ingen endring i innlogging. Ta med denne filen i mobil-start/media. Webbygget og 27 tester besto. Lokal Chrome med simulert OS-port viste null faner og frittstående Media viste begge. Hilsen og felt for episodetall var til stede i begge visninger.

@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { getToken } from '../api/client';
 import { api } from '../api/endpoints';
 import type { HomeRow, ItemSummary, Library, PlaybackSession } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -115,7 +116,9 @@ function calmTint(r: number, g: number, b: number): string {
 
 export function HomePage() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'activity' ? 'activity' : 'home';
+  // OS-porten setter studio-session. Vanlig Skjold-innlogging i frittstående Media beholder fanene.
+  const viaOS = getToken() === 'studio-session';
+  const tab: Tab = !viaOS && params.get('tab') === 'activity' ? 'activity' : 'home';
   // Kortstørrelsen følger valget i bibliotekene; Hjem har ikke egen glidebryter eller rutenettknapp (eierens ønske 13.12.2026)
   const [size] = usePosterSize();
   const { user } = useAuth();
@@ -145,7 +148,7 @@ export function HomePage() {
         }
         // Linjen tar alltid plass, så fanene Hjem / Aktivitet står i samme høyde på begge fanene.
         subtitle={<span className="home__facts">{facts || '\u00a0'}</span>}
-        tabs={TABS}
+        tabs={viaOS ? undefined : TABS}
         tab={tab}
         onTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })}
       />
