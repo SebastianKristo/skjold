@@ -31,3 +31,5 @@ Alle ikonene (web, Apple, Android, Unraid og produktsidene) lages fra samme kild
     node media/brand/lag-ikoner.mjs
 
 Skriptet trenger Playwright med Chromium. Endre tegningen i skriptet, ikke PNG-ene.
+
+Etter felles generering av hvite ikoner kjøres `node media/brand/lag-ikoner.mjs --apple-standard` for å gjenopprette lilla Vifte på iPhone, iPad og Mac. Dette berører ingen av de to alternative ikonene eller den monokrome varianten for fargetoning.
