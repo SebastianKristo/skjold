@@ -11,7 +11,7 @@ import { paths } from '../../config.js';
 import { badRequest, notFound, now, sleep, HttpError } from '../../util/misc.js';
 import { normalizeLang } from '../../util/lang.js';
 import { parseCues, toSrt, toVtt, sanitizeCues, decodeSubtitle, type Cue } from '../../subtitles/format.js';
-import { searchOpenSubtitles, downloadOpenSubtitles } from '../../subtitles/opensubtitles.js';
+import { searchLanguages, searchOpenSubtitles, downloadOpenSubtitles } from '../../subtitles/opensubtitles.js';
 import { getSettings } from '../../settings.js';
 import { requireAdmin } from '../../auth.js';
 import { on, PASS } from '../router.js';
@@ -66,10 +66,16 @@ async function loadCues(r: Resolved, original = false): Promise<Cue[]> {
   let p = inflight.get(r.id);
   if (!p) {
     p = (async () => {
-      const res = await jfFetch('GET', `/Videos/${r.itemId}/${r.ms.Id}/Subtitles/${r.stream.Index}/0/Stream.srt`, { timeoutMs: 10 * 60_000 });
-      if (!res.ok) throw new HttpError(502, `Kunne ikke hente undertekst fra Jellyfin (${res.status})`);
-      const cues = parseCues(decodeSubtitle(Buffer.from(await res.arrayBuffer())));
-      fs.writeFileSync(cache, toSrt(cues), 'utf8');
+      const read = async () => {
+        const res = await jfFetch('GET', `/Videos/${r.itemId}/${r.ms.Id}/Subtitles/${r.stream.Index}/0/Stream.srt`, { timeoutMs: 10 * 60_000 });
+        if (!res.ok) throw new HttpError(502, `Kunne ikke hente undertekst fra Jellyfin (${res.status})`);
+        const cues = parseCues(decodeSubtitle(Buffer.from(await res.arrayBuffer())));
+        if (!cues.length) throw new HttpError(502, 'Underteksten har ingen lesbare linjer.');
+        return cues;
+      };
+      const cues = await read().catch(() => read());
+      fs.writeFileSync(cache + '.part', toSrt(cues), 'utf8');
+      fs.renameSync(cache + '.part', cache);
       return cues;
     })().finally(() => inflight.delete(r.id));
     inflight.set(r.id, p);
@@ -195,12 +201,12 @@ export function registerSubtitles() {
 
   on('GET', '/api/items/:id/subtitles/search', async (req, _r, p) => {
     const d = await getDto(req.user.id, p.id!);
-    const languages = String((req.query as any).language || getSettings().subtitleLanguages || 'nor,eng')
-      .split(',').map((s) => normalizeLang(s.trim())).filter(Boolean) as string[];
+    const languages = searchLanguages((req.query as any).language);
+    let failures = 0;
     const results: any[] = [];
     const jfResults = await Promise.all(
       languages.map((lang) =>
-        jf<Dto[]>('GET', `/Items/${d.Id}/RemoteSearch/Subtitles/${lang}`, { query: { isPerfectMatch: false }, timeoutMs: 60_000 }).catch(() => [] as Dto[]),
+        jf<Dto[]>('GET', `/Items/${d.Id}/RemoteSearch/Subtitles/${lang}`, { query: { isPerfectMatch: false }, timeoutMs: 10_000 }).catch(() => { failures++; return [] as Dto[]; }),
       ),
     );
     jfResults.forEach((list, i) => {
@@ -222,13 +228,14 @@ export function registerSubtitles() {
       }
     });
     // Fallback: Skjold's own OpenSubtitles integration (no Jellyfin subtitle plugin installed)
-    if (!results.length && getSettings().openSubtitlesApiKey) {
+    const missing = languages.filter(lang => !results.some(r => r.language === lang));
+    if (missing.length && getSettings().openSubtitlesApiKey) {
       const ms = d.MediaSources?.[0];
       const series = d.Type === 'Episode' && d.SeriesId ? await getDto(req.user.id, d.SeriesId).catch(() => null) : null;
       const os = await searchOpenSubtitles(
         d.Type === 'Episode'
           ? {
-              languages,
+              languages: missing,
               parentTmdbId: series?.ProviderIds?.Tmdb ? Number(series.ProviderIds.Tmdb) : null,
               season: d.ParentIndexNumber,
               episode: d.IndexNumber,
@@ -236,19 +243,22 @@ export function registerSubtitles() {
               file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
             }
           : {
-              languages,
+              languages: missing,
               tmdbId: d.ProviderIds?.Tmdb ? Number(d.ProviderIds.Tmdb) : null,
               imdbId: d.ProviderIds?.Imdb ?? null,
               query: `${d.Name} ${d.ProductionYear ?? ''}`.trim(),
               file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
             },
-      ).catch(() => []);
+      ).catch(error => { if (!results.length) throw error; return []; });
       results.push(...os);
+    } else if (!results.length && failures) {
+      throw new HttpError(502, 'Søket hos Jellyfin feilet. Kontroller undertekstleverandøren eller sett opp OpenSubtitles i serverinnstillingene.');
     }
     return results;
   });
 
   on('POST', '/api/items/:id/subtitles/download', async (req, _r, p) => {
+    requireAdmin(req);
     const b = (req.body ?? {}) as { provider: string; id: string; language?: string; hearingImpaired?: boolean; forced?: boolean; release?: string };
     const { d, ids } = await currentIds(req.user.id, p.id!);
     if (b.provider === 'jellyfin') {
@@ -261,6 +271,7 @@ export function registerSubtitles() {
   });
 
   on('POST', '/api/items/:id/subtitles', async (req, _r, p) => {
+    requireAdmin(req);
     const b = (req.body ?? {}) as { fileName: string; language?: string; content: string; title?: string; forced?: boolean };
     if (!b.content) throw badRequest('Innhold mangler');
     const { d, ids } = await currentIds(req.user.id, p.id!);

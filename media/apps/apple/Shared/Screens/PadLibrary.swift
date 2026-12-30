@@ -626,11 +626,12 @@ private struct PadLibraryBrowse: View {
     let genre: String?
 
     private enum Filter: Hashable {
-        case all, unplayed, favorites, genre(String)
+        case all, unplayed, missing, favorites, genre(String)
 
         var title: String {
             switch self {
             case .all: "Alle"
+            case .missing: "Mangler norsk tekst"
             case .unplayed: "Usette"
             case .favorites: "Favoritter"
             case .genre(let name): name
@@ -685,6 +686,7 @@ private struct PadLibraryBrowse: View {
                             Picker("Filter", selection: $filter) {
                                 Text("Alle").tag(Filter.all)
                                 Text("Usette").tag(Filter.unplayed)
+                                Text("Mangler norsk tekst").tag(Filter.missing)
                                 Text("Favoritter").tag(Filter.favorites)
                             }
                             if !genres.isEmpty {
@@ -776,6 +778,7 @@ private struct PadLibraryBrowse: View {
         q.genre = genre
         switch filter {
         case .all: break
+        case .missing: q.missingText = true
         case .unplayed: q.unplayedOnly = true
         case .favorites: q.favoritesOnly = true
         case .genre(let name): q.genre = name

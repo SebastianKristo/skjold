@@ -207,6 +207,7 @@ export function LibrariesPage() {
 
       {jf && l.data?.autoScanStatus && <AutoScanSection st={l.data.autoScanStatus} />}
 
+      <MediaCheck />
       <Section title="Helse">
         <HealthRow n={h.data?.unmatched.count} label="Uten treff" help="Elementer som mangler metadata – velg riktig tittel." onOpen={() => setDrawer('umatchede')} />
         <HealthRow n={h.data?.pending.count} label="Venter på metadata" help={h.data?.pending.tmdb === false ? 'TMDB-nøkkelen mangler.' : 'Hentes ved neste skanning.'} onOpen={() => setDrawer('matcher')} />
@@ -407,3 +408,26 @@ function LibrarySheet({ lib, onClose, onSaved }: { lib: AdminLibrary | null; onC
   );
 }
 
+
+function MediaCheck() {
+  const [data,set] = useState<Awaited<ReturnType<typeof admin.mediaCheck>>>();
+  const [error,fail] = useState('');
+  useEffect(() => {
+    if (data && !data.running) return;
+    let active = true;
+    const id = setTimeout(() => admin.mediaCheck().then(value => { if (active) set(value); })
+      .catch(err => { if (active) fail(errorMessage(err)); }), data ? 2000 : 0);
+    return () => { active = false; clearTimeout(id); };
+  },[data]);
+  if (!data) return null;
+  return <Section title="Filkontroll" description="Kontrollerer varighet, videospor og slutten av hver fil. Ingen filer endres.">
+    <Row label={`${data.checked} kontrollert · ${data.healthy} i orden · ${data.checked-data.healthy} merknader`}>
+      <button className="btn btn--secondary" onClick={() => {fail(''); void admin.mediaCheck(data.running).then(set).catch(err => fail(errorMessage(err)));}}>
+        {data.running ? 'Stopp etter denne filen' : data.checked ? 'Kontroller på nytt' : 'Start kontroll'}
+      </button>
+    </Row>
+    {(error || data.error) && <p role="alert">{error || data.error}</p>}
+    {data.issues.length > 0 && <details><summary>Vis merknader (inntil 500)</summary>
+      {data.issues.map((r,i)=><Row key={r.id+i} label={r.title}><span>{r.reason}</span></Row>)}</details>}
+  </Section>;
+}

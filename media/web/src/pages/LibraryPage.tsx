@@ -44,7 +44,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 /** Kategorier (sjangerflisene) nås fortsatt med ?tab=categories (sidemenyen › Sjangre). */
 const ALL_TABS: Tab[] = ['recommended', 'library', 'collections', 'categories'];
-const FILTER_KEYS = ['genre', 'sort', 'order', 'unplayed', 'favorite'];
+const FILTER_KEYS = ['genre', 'sort', 'order', 'unplayed', 'favorite', 'missingText'];
 
 /** `/library/:id` */
 export function LibraryRoute() {
@@ -290,6 +290,7 @@ function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: 
 
 function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libraryId?: string; title: string }) {
   const [params, setParams] = useSearchParams();
+  const missingText = params.get('missingText') || undefined;
   const { genre, sort, sortDef, order, unplayed, favorite } = useLibraryFilters();
 
   const [genres, setGenres] = useState<Genre[]>([]);
@@ -315,7 +316,7 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
       setLoading(true);
       setError(null);
       try {
-        const res = await api.items({ type, genre: genre || undefined, sort, order, unplayed, favorite, libraryId, limit, offset });
+        const res = await api.items({ missingText, type: missingText && type === 'show' ? 'episode' : type, genre: genre || undefined, sort, order, unplayed, favorite, libraryId, limit, offset });
         if (id !== reqId.current) return null;
         itemsRef.current = offset === 0 ? res.items : [...itemsRef.current.slice(0, offset), ...res.items];
         setItems(itemsRef.current);
@@ -329,7 +330,7 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
         if (id === reqId.current) setLoading(false);
       }
     },
-    [type, genre, sort, order, unplayed, favorite, libraryId],
+    [type, genre, sort, order, unplayed, favorite, libraryId, missingText],
   );
 
   useEffect(() => {
@@ -353,14 +354,14 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
   // A–Å-skinnen gjelder bare når listen er sortert på tittel
   useEffect(() => {
     setLetters(null);
-    if (sort !== 'title') return;
+    if (sort !== 'title' || missingText) return;
     const ctrl = new AbortController();
     api
       .letters({ type, genre: genre || undefined, order, unplayed, favorite, libraryId }, ctrl.signal)
       .then((r) => !ctrl.signal.aborted && setLetters(r.letters))
       .catch(() => undefined);
     return () => ctrl.abort();
-  }, [sort, type, genre, order, unplayed, favorite, libraryId]);
+  }, [sort, type, genre, order, unplayed, favorite, libraryId, missingText]);
 
   const hasMore = total != null && items.length < total;
   const sentinel = useIntersection(() => {
@@ -399,7 +400,7 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
     setParams(next, { replace: true });
   };
 
-  const activeFilters = (genre ? 1 : 0) + (unplayed || favorite ? 1 : 0);
+  const activeFilters = (missingText ? 1 : 0) + (genre ? 1 : 0) + (unplayed || favorite ? 1 : 0);
 
   return (
     <div className="page lib-grid">
@@ -446,7 +447,7 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
           {activeFilters > 0 && <span className="lib-select__badge">{activeFilters}</span>}
         </button>
         {activeFilters > 0 && (
-          <button className="lib-toolbar__clear" onClick={() => update({ genre: null, unplayed: null, favorite: null })} data-nav>
+          <button className="lib-toolbar__clear" onClick={() => update({ genre: null, unplayed: null, favorite: null, missingText: null })} data-nav>
             Nullstill
           </button>
         )}
@@ -459,6 +460,10 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
           <div className="lib-filters__group">
             <span className="lib-filters__label">Vis</span>
             <div className="chips chips--wrap">
+              <select className="chip chip--sm" aria-label="Mangler tekst" value={missingText ?? ''} onChange={e=>update({missingText:e.target.value || null})}>
+                <option value="">Alle tekstspor</option>
+                {Object.entries({nor:'norsk',eng:'engelsk',swe:'svensk',dan:'dansk'}).map(([code,label])=><option key={code} value={code}>Mangler tekst · {label}</option>)}
+              </select>
               <button className={`chip chip--sm ${!unplayed && !favorite ? 'is-active' : ''}`} onClick={() => update({ unplayed: null, favorite: null })} data-nav>
                 Alle
               </button>

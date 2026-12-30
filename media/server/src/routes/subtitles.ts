@@ -4,7 +4,7 @@ import { requireAdmin } from '../auth.js';
 import { getItem, subtitleTrack, type MediaSourceRow } from '../items.js';
 import { getSubtitle, loadCues, saveEditedCues, revertEdits, addSubtitleFile, deleteSubtitle } from '../subtitles/manager.js';
 import { toVtt, toSrt, sanitizeCues } from '../subtitles/format.js';
-import { searchOpenSubtitles, downloadOpenSubtitles } from '../subtitles/opensubtitles.js';
+import { searchLanguages, searchOpenSubtitles, downloadOpenSubtitles } from '../subtitles/opensubtitles.js';
 import { getSettings } from '../settings.js';
 import { notFound, badRequest } from '../util/misc.js';
 import { normalizeLang } from '../util/lang.js';
@@ -71,7 +71,7 @@ export default async function subtitleRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string }; Querystring: { language?: string } }>('/api/items/:id/subtitles/search', async (req) => {
     const item = getItem(req.params.id);
     if (!item) throw notFound();
-    const languages = (req.query.language || getSettings().subtitleLanguages || 'nor,eng').split(',').map((s) => s.trim()).filter(Boolean);
+    const languages = searchLanguages(req.query.language);
     const src = get<MediaSourceRow>('SELECT * FROM media_sources WHERE item_id = ? ORDER BY size DESC LIMIT 1', item.id);
     const show = item.show_id ? getItem(item.show_id) : undefined;
     if (item.type === 'episode') {
@@ -90,6 +90,7 @@ export default async function subtitleRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string }; Body: { provider: string; id: string; language?: string; hearingImpaired?: boolean; forced?: boolean; release?: string } }>(
     '/api/items/:id/subtitles/download',
     async (req) => {
+      requireAdmin(req);
       const item = getItem(req.params.id);
       if (!item) throw notFound();
       const b = req.body ?? ({} as any);
@@ -109,6 +110,7 @@ export default async function subtitleRoutes(app: FastifyInstance) {
     '/api/items/:id/subtitles',
     { bodyLimit: 10 * 1024 * 1024 },
     async (req) => {
+      requireAdmin(req);
       const item = getItem(req.params.id);
       if (!item) throw notFound();
       const b = req.body ?? ({} as any);

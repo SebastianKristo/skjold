@@ -1750,3 +1750,11 @@ Jellyfin 10.10 og 10.11 gjelder elementets metadata, ikke brukerdataene), `POST 
 (svaret lest tilbake før tilstanden lagres), og for «Sammenlign med Plex» `GET /UserItems/Resume` og `GET /Shows/NextUp`.
 
 Tabeller (`server/src/plex/store.ts`): `plex_users`, `plex_links`, `plex_state`, `plex_log`.
+
+## Undertekster og kontroll av medier (28.12.2026)
+
+GET /api/items støtter missingText=nor|eng|swe|dan for type=movie eller episode. Tvungne spor teller ikke. Jellyfin leser spor sidevis. Ved flere treff er total et nedre anslag fram til siste side.
+GET /api/items/:id/subtitles/search?language=nor,eng tar 1–10 språk. Ved tomt treff prøves tittelen hos OpenSubtitles. Mislykkede leverandørkall kan gi 502. Søket er åpent for innloggede. POST /api/items/:id/subtitles med {fileName,content,language} (tekst) og POST /api/items/:id/subtitles/download krever administrator siden spor deles. Eldre klienter får 403 uten denne rollen.
+Profilfeltet subtitleFallbacks er en valgfri ordnet liste med opptil tre språk på tre bokstaver. Standard er tom liste.
+
+GET /api/admin/media-check viser siste kontroll i minnet. POST samme sted med {} starter eller viser pågående kontroll. {stop:true} stanser etter gjeldende fil. Begge krever administrator og gir {running,checked,healthy,stopped,error,issues:[{id,title,reason}]}. De første 500 avvikene vises. Kontrollen endrer ingen filer og krever lokal lesetilgang også med Jellyfin.

@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 
 /// Custom caption renderer for side-loaded WebVTT (AVPlayer cannot side-load VTT into non-HLS assets),
@@ -200,6 +201,7 @@ struct SubtitleSearchView: View {
     @Environment(\.dismiss) private var dismiss
     let controller: PlayerController
 
+    @State private var importingText = false
     @State private var languages = ""
     @State private var results: [SubtitleSearchResult] = []
     @State private var isSearching = false
@@ -209,6 +211,12 @@ struct SubtitleSearchView: View {
     var body: some View {
         List {
             Section {
+                #if !os(tvOS)
+                if model.isAdmin && !model.isDemo {
+                    Button("Last opp undertekst …") { importingText = true }
+                    Text("SRT, VTT, ASS eller SSA · maks 5 MB. Første språk under brukes for filen.").font(.caption)
+                }
+                #endif
                 TextField("Språk", text: $languages, prompt: Text("nor,eng"))
                     .autocorrectionDisabled()
                     .onSubmit { Task { await search() } }
@@ -254,6 +262,27 @@ struct SubtitleSearchView: View {
                 }
             }
         }
+        #if !os(tvOS)
+        .fileImporter(isPresented: $importingText, allowedContentTypes: ["srt","vtt","ass","ssa"].compactMap { UTType(filenameExtension: $0) }) { result in
+            Task { @MainActor in
+                do {
+                    let url = try result.get()
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let handle = try FileHandle(forReadingFrom: url)
+                    defer { try? handle.close() }
+                    let bytes = try handle.read(upToCount: 5_000_001) ?? Data()
+                    guard !bytes.isEmpty, bytes.count <= 5_000_000,
+                          let text = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .isoLatin1)
+                    else { errorMessage = "Velg en tekstfil på inntil 5 MB."; return }
+                    let language = languages.split(separator: ",").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? "nor"
+                    let track = try await model.api.uploadSubtitle(controller.itemId, fileName: url.lastPathComponent, language: language, content: text)
+                    controller.applyNewTrack(track)
+                    dismiss()
+                } catch { errorMessage = error.localizedDescription }
+            }
+        }
+        #endif
         .navigationTitle("Søk etter undertekster")
         .inlineNavigationTitle()
         .task {
@@ -273,6 +302,7 @@ struct SubtitleSearchView: View {
 
     private func search() async {
         let list = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        results = []
         isSearching = true
         errorMessage = nil
         defer { isSearching = false }

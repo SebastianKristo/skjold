@@ -17,6 +17,7 @@ type AccountPrefs = Pick<
   Preferences,
   | 'autoPlayNext'
   | 'audioLanguage'
+  | 'subtitleFallbacks'
   | 'subtitleLanguage'
   | 'subtitleMode'
   | 'skipIntro'
@@ -34,7 +35,7 @@ function useWebForm() {
   const initialAccount: AccountPrefs = useMemo(() => {
     const p = user!.preferences;
     // comfortPrefs: standardverdier (og den gamle «Hopp over intro automatisk») også mot en eldre server
-    return { autoPlayNext: p.autoPlayNext, audioLanguage: p.audioLanguage, subtitleLanguage: p.subtitleLanguage, subtitleMode: p.subtitleMode, ...comfortPrefs(p) };
+    return { autoPlayNext: p.autoPlayNext, audioLanguage: p.audioLanguage, subtitleLanguage: p.subtitleLanguage, subtitleFallbacks: p.subtitleFallbacks ?? [], subtitleMode: p.subtitleMode, ...comfortPrefs(p) };
   }, [user]);
   const [base, setBase] = useState({ web: getWebPrefs(), acc: initialAccount });
   const [web, setWeb] = useState<WebPrefs>(base.web);
@@ -309,6 +310,10 @@ export function WebSubtitlesPage() {
           <Select label="Vis undertekster" value={f.acc.subtitleMode} onChange={(v) => f.a('subtitleMode', v)} options={SUB_MODES} />
         </Row>
         <Row label={<>Undertekstspråk {ACCOUNT}</>} help="Språket som velges først.">
+          {Array.from({length: Math.min(3, (f.acc.subtitleFallbacks?.length ?? 0) + 1)}, (_, i) =>
+            <Select key={i} label={`Reservespråk ${i + 1}`} value={f.acc.subtitleFallbacks?.[i] ?? ''} onChange={v => {
+              const next = [...(f.acc.subtitleFallbacks ?? [])]; if (v) next[i] = v; else next.splice(i,1); f.a('subtitleFallbacks', next);
+            }} options={[{value:'',label:'Ingen'}, ...LANGUAGE_CHOICES.filter(l => l.code === f.acc.subtitleFallbacks?.[i] || (l.code !== f.acc.subtitleLanguage && !f.acc.subtitleFallbacks?.includes(l.code))).map(l => ({value:l.code,label:l.name}))]} />)}
           <Select label="Undertekstspråk" value={f.acc.subtitleLanguage ?? ''} onChange={(v) => f.a('subtitleLanguage', v || null)} options={[{ value: '', label: 'Ingen' }, ...LANGUAGE_CHOICES.map((l) => ({ value: l.code, label: l.name }))]} />
         </Row>
       </Section>

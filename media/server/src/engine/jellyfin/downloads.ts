@@ -1,3 +1,4 @@
+import { verifyVideo, readError } from '../../library/integrity.js';
 /**
  * Offline downloads in engine mode. «Original» (and files that already play everywhere) is the file itself. Smaller
  * qualities are transcoded by **Jellyfin** (progressive stream, H.264/AAC in MKV at the chosen height and bitrate);
@@ -109,7 +110,7 @@ function schedule(d: Row, ms: Dto) {
     run("UPDATE jf_downloads SET status = 'ready', progress = 1, file_key = ?, size = ? WHERE id = ?", `source:${ms.Id}`, ms.Size ?? null, d.id);
     return;
   }
-  const key = `jf-${ms.Id}-${quality.id}-a${p.audioIndex}`;
+  const key = `verified-jf-${ms.Id}-${quality.id}-a${p.audioIndex}`;
   const target = fileFor(key);
   if (fs.existsSync(target)) {
     run("UPDATE jf_downloads SET status = 'ready', progress = 1, file_key = ?, size = ? WHERE id = ?", key, fs.statSync(target).size, d.id);
@@ -128,7 +129,7 @@ function schedule(d: Row, ms: Dto) {
       const venc = p.videoCopy ? null : videoEncoderArgs(p, {});
       localToneMap = venc?.toneMap ?? null;
       if (venc) args.push(...venc.pre);
-      args.push(...input(ms).args, '-map_metadata', '-1', '-map', '0:v:0');
+      args.push(...input(ms).args, '-map_metadata', '-1', '-map', '0:V:0');
       if (venc) {
         if (venc.filters.length) args.push('-vf', venc.filters.join(','));
         args.push(...venc.enc);
@@ -140,7 +141,7 @@ function schedule(d: Row, ms: Dto) {
     const jellyfinArgs = () => {
       const t = getTarget();
       const url = jellyfinTranscodeUrl(d.item_id, ms.Id, quality, audio[p.audioIndex]?.index ?? null);
-      return ['-headers', `Authorization: ${authHeader(t?.apiKey)}\r\n`, '-i', url, '-map_metadata', '-1', '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy'];
+      return ['-headers', `Authorization: ${authHeader(t?.apiKey)}\r\n`, '-i', url, '-map_metadata', '-1', '-map', '0:V:0', '-map', '0:a:0?', '-c', 'copy'];
     };
     // Skjolds egen omkoding bruker omkodings-ffmpeg (Silo FFmpeg i Docker-imaget); kopien fra Jellyfin bruker den vanlige.
     const runFfmpeg = (inputArgs: string[], bin = config.ffmpeg) =>
@@ -148,7 +149,8 @@ function schedule(d: Row, ms: Dto) {
         const args = ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-progress', 'pipe:1', ...inputArgs, '-sn', '-movflags', '+faststart', '-f', 'mp4', tmp];
         const proc = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
         let err = '';
-        proc.stderr.on('data', (x) => (err += x.toString()).length > 4000 && (err = err.slice(-4000)));
+        let broken = false;
+        proc.stderr.on('data', x => { err = (err + x.toString()).slice(-4000); broken ||= readError(err); });
         let lastWrite = 0;
         proc.stdout.on('data', (buf: Buffer) => {
           const m = buf.toString().match(/out_time_us=(\d+)/g);
@@ -161,8 +163,9 @@ function schedule(d: Row, ms: Dto) {
             if (!get<{ c: number }>("SELECT COUNT(*) AS c FROM jf_downloads WHERE file_key = ? AND status = 'processing'", key)!.c) proc.kill('SIGKILL');
           }
         });
-        proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.slice(-500) || `ffmpeg ${code}`))));
-      });
+        proc.once('error', reject);
+        proc.on('close', code => code === 0 && !broken ? resolve() : reject(new Error('Kunne ikke lese eller konvertere hele videoen.')));
+      }).then(() => verifyVideo(tmp, duration ?? 0));
     const stillWanted = () => !!get<{ c: number }>("SELECT COUNT(*) AS c FROM jf_downloads WHERE file_key = ? AND status = 'processing'", key)!.c;
     await (async () => {
       if (!p.videoCopy) {
@@ -178,18 +181,20 @@ function schedule(d: Row, ms: Dto) {
         await runFfmpeg(localArgs(), transcodeFfmpeg());
       } catch (e) {
         // Tonemapping på grafikkortet feilet: prøv én gang til på prosessoren.
-        if (localToneMap !== 'gpu' || !stillWanted()) throw e;
-        markGpuToneMapFailed();
+        if (!stillWanted() || (localToneMap !== 'gpu' && !p.videoCopy)) throw e;
+        if (localToneMap === 'gpu') markGpuToneMapFailed();
         fs.rmSync(tmp, { force: true });
         await runFfmpeg(localArgs(), transcodeFfmpeg());
       }
-    })().catch((e) => {
+    })().then(() => {
+      if (!stillWanted()) throw new Error('Avbrutt');
+      fs.renameSync(tmp, target);
+    }).catch((e) => {
       fs.rmSync(tmp, { force: true });
       run("UPDATE jf_downloads SET status = 'failed', error = ? WHERE file_key = ? AND status = 'processing'", String(e.message).slice(0, 500), key);
       if (String(e?.message) !== 'Avbrutt') recordAlert('error', 'ffmpeg', `Nedlastingen feilet: ${String(e?.message ?? e).trim().split('\n').pop()?.slice(0, 200) ?? ''}`, { action: 'download' });
       throw e;
     });
-    fs.renameSync(tmp, target);
     run("UPDATE jf_downloads SET status = 'ready', progress = 1, size = ? WHERE file_key = ?", fs.statSync(target).size, key);
   }, undefined, { item: ms.Name ?? null });
 }

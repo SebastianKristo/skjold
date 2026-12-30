@@ -437,9 +437,27 @@ private fun SubtitleSearchRows(state: PlayerUiState, controller: PlayerControlle
     var busy by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf(false) }
     val itemId = state.itemId ?: return
-    LaunchedEffect(itemId) {
+    var retry by remember(itemId) { mutableStateOf(0) }
+    var language by remember(itemId) { mutableStateOf(graph.session.current.user?.preferences?.subtitleLanguage ?: "nor") }
+    val upload = no.skjold.player.rememberSubtitlePicker({ name, content ->
+        controller.onSubtitleAdded(graph.repo.uploadSubtitle(itemId, name, language, content).id)
+        error = null
+        done = true
+    }, { error = it })
+    Row {
+        listOf("nor","eng","swe","dan").forEach { code ->
+            Text(languageName(code), color = if (language == code) Skj.colors.accent else Color.White,
+                modifier = Modifier.clickable { language = code; retry++ }.padding(10.dp))
+        }
+    }
+    if (graph.session.current.user?.isAdmin == true)
+        NavRow("Last opp undertekst", languageName(language), rowHeight, chevron = false) { upload() }
+    NavRow("Søk på nytt", null, rowHeight, chevron = false) { retry++ }
+    LaunchedEffect(itemId, retry) {
+        error = null
+        results = null
         val prefs = graph.session.current.user?.preferences
-        val langs = listOfNotNull(prefs?.subtitleLanguage, "nor", "eng").distinct()
+        val langs = if (retry > 0) listOf(language) else listOfNotNull(prefs?.subtitleLanguage, "nor", "eng").distinct()
         try {
             results = graph.repo.searchSubtitles(itemId, langs)
         } catch (e: Throwable) {

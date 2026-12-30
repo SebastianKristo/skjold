@@ -90,6 +90,7 @@ export function run(cmd: string, args: string[], opts: { timeoutMs?: number; max
     p.on('error', reject);
     p.on('close', (code) => {
       if (timer) clearTimeout(timer);
+      if (outLen > max) return reject(new Error('Svaret ble for stort og ble avbrutt'));
       resolve({ stdout: Buffer.concat(out), stderr: err, code });
     });
   });
@@ -118,7 +119,7 @@ export async function probe(filePath: string): Promise<ProbeResult> {
   const data = JSON.parse(stdout.toString());
   const streams: any[] = data.streams ?? [];
   const fmt = data.format ?? {};
-  const duration = Number(fmt.duration) || Number(streams.find((s) => s.codec_type === 'video')?.duration) || 0;
+  const duration = Number(fmt.duration) || Number(streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)?.duration) || 0;
 
   let video: VideoInfo | null = null;
   const v = streams.find((s) => s.codec_type === 'video' && !(s.disposition?.attached_pic));

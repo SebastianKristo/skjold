@@ -233,10 +233,14 @@ export function jellyfinProfile(device: DeviceProfile, quality: Quality, opts: {
 type Track = ReturnType<typeof subtitleTracks>[number];
 
 /** Same rules as builtin pickSubtitle (routes/playback.ts). */
-function pickSubtitle(subs: Track[], prefs: { subtitleMode: string; subtitleLanguage: string | null }, audioLang: string | null): Track | null {
+function pickSubtitle(subs: Track[], prefs: { subtitleMode: string; subtitleLanguage: string | null; subtitleFallbacks?: string[] }, audioLang: string | null): Track | null {
   const lang = prefs.subtitleLanguage;
   if (prefs.subtitleMode === 'off' || !lang) return null;
-  const inLang = subs.filter((s) => s.language === lang);
+  const onlyForced = prefs.subtitleMode === 'forcedOnly' || (prefs.subtitleMode === 'auto' && audioLang === lang);
+  const languages = [lang, ...(prefs.subtitleFallbacks ?? [])];
+  const chosen = languages.find(code => subs.some(s => s.language === code && !!s.forced === onlyForced))
+    ?? languages.find(code => subs.some(s => s.language === code));
+  const inLang = subs.filter(s => s.language === chosen);
   const score = (s: Track) => (s.textBased ? 2 : 0) + (s.source === 'embedded' ? 0 : 1) + (s.hearingImpaired ? -1 : 0);
   const full = inLang.filter((s) => !s.forced).sort((a, b) => score(b) - score(a));
   const forced = inLang.filter((s) => s.forced).sort((a, b) => score(b) - score(a));

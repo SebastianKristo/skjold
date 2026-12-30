@@ -1500,13 +1500,14 @@ private struct LibraryBrowseSection: View {
     @State private var total = 0
     @State private var sort: ItemSort = .title
     @State private var ascending = true
+    @State private var missingText = false
     @State private var unplayedOnly = false
     @State private var isLoading = false
     /// Når rutenettet sist ble lastet, og for hvilket filter (LoadStamp): tilbake fra en underside beholder listen
     /// (og alle sidene som alt er hentet) i stedet for å starte på side 1 igjen.
     @State private var stamp = LoadStamp()
 
-    private var loadKey: String { "\(sort.rawValue)-\(ascending)-\(unplayedOnly)" }
+    private var loadKey: String { "\(sort.rawValue)-\(ascending)-\(unplayedOnly)-\(missingText)" }
 
     private let columns = [GridItem(.flexible(), spacing: 12, alignment: .top),
                            GridItem(.flexible(), spacing: 12, alignment: .top),
@@ -1526,6 +1527,11 @@ private struct LibraryBrowseSection: View {
                 } label: {
                     chip(sort.label, systemImage: "arrow.up.arrow.down", isOn: false)
                 }
+                .skjoldPlainButton()
+                Button { missingText.toggle() } label: {
+                    chip("Mangler tekst", systemImage: "captions.bubble", isOn: missingText)
+                }
+                .accessibilityLabel("Mangler norsk tekst")
                 .skjoldPlainButton()
                 Button { unplayedOnly.toggle() } label: {
                     chip("Usett", systemImage: "eye.slash", isOn: unplayedOnly)
@@ -1568,6 +1574,7 @@ private struct LibraryBrowseSection: View {
 
     private func query(offset: Int) -> ItemQuery {
         var q = itemQuery(kind, sort: sort, ascending: ascending, unplayed: unplayedOnly, limit: 60)
+        q.missingText = missingText
         q.offset = offset
         return q
     }

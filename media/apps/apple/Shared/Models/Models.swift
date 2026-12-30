@@ -1072,6 +1072,7 @@ enum FlexibleID: Codable, Hashable, Sendable {
 
 struct SubtitleSearchResult: Decodable, Hashable, Sendable, Identifiable {
     var provider: String
+    var forced: Bool
     var remoteId: FlexibleID
     var language: String?
     var release: String?
@@ -1083,12 +1084,13 @@ struct SubtitleSearchResult: Decodable, Hashable, Sendable, Identifiable {
     var id: String { provider + ":" + remoteId.stringValue }
 
     enum CodingKeys: String, CodingKey {
-        case provider, remoteId = "id", language, release, downloads, rating, hearingImpaired, fileName
+        case forced, provider, remoteId = "id", language, release, downloads, rating, hearingImpaired, fileName
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = c.value(.provider, "")
+        forced = c.value(.forced, false)
         remoteId = try c.decode(FlexibleID.self, forKey: .remoteId)
         language = c.optional(.language)
         release = c.optional(.release)

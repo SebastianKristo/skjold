@@ -46,6 +46,7 @@ struct MacLibraryFilters: Hashable {
     var genre: String?
     var sort: String?
     var order: String?
+    var missingText = false
     var unplayed = false
     var favorite = false
 

@@ -424,6 +424,8 @@ export const admin = {
   jellyfinSync: () => request<SystemInfoAdmin['jellyfinSync']>('/api/admin/jellyfin/sync', { method: 'POST' }),
   scanAll: () => request<{ taskIds: string[] }>('/api/libraries/scan', { method: 'POST' }),
   libraries: () => request<{ engine: string; autoScan: boolean; autoScanStatus?: AutoScanStatus | null; trash: number; libraries: AdminLibrary[] }>('/api/admin/libraries'),
+  mediaCheck: (stop?: boolean) => request<{running:boolean;checked:number;healthy:number;issues:{id:string;title:string;reason:string}[];stopped:boolean;error:string}>('/api/admin/media-check',
+    stop === undefined ? {} : {method:'POST',body:{stop}}),
   libraryHealth: () => request<LibraryHealth>('/api/admin/library-health'),
   refreshLibraryMetadata: (lid: string) => request<unknown>(`/api/admin/libraries/${id(lid)}/refresh-metadata`, { method: 'POST' }),
   analyzeLibrary: (lid: string) => request<unknown>(`/api/admin/libraries/${id(lid)}/analyze`, { method: 'POST' }),
