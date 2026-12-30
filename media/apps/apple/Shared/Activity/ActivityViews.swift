@@ -292,7 +292,7 @@ struct LibraryScanMenuItems: View {
     }
 }
 
-/// iPad-bibliotekene (LibraryView) har ingen egen meny: en rund glassknapp «⋯» i filterraden med de samme valgene.
+/// Administrasjon i filterraden på iPhone.
 struct LibraryAdminChip: View {
     @Environment(AppModel.self) private var model
     let kind: LibraryKind
@@ -303,11 +303,8 @@ struct LibraryAdminChip: View {
                 LibraryScanMenuItems(kind: kind)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.primary)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Circle())
-                    .skjoldGlass(in: Circle(), interactive: true)
+                    .frame(width: 18)
+                    .libraryControl()
             }
             .skjoldPlainButton()
             .accessibilityLabel("Flere valg for \(kind.title)")

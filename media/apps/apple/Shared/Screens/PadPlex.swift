@@ -263,12 +263,6 @@ private struct PadSeeAllGrid: View {
 
 // MARK: - Søkearket
 
-enum PadSearchScope: String, CaseIterable, Identifiable {
-    case media, people
-    var id: String { rawValue }
-    var title: String { self == .media ? "Media" : "Personer" }
-}
-
 enum PadSearchFilter: String, CaseIterable, Identifiable {
     case all, movies, shows, episodes
     var id: String { rawValue }
@@ -282,9 +276,7 @@ enum PadSearchFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// Søk som fullskjermsark (Plex på iPad): ✕ og «Søk» øverst, fanene Media/Personer, søkefeltet i full bredde med
-/// filterknapp, «Nylige søk» som brikker med «Slett historikk» i gull, «Populære søk» som plakatrad, og treffene i
-/// det samme rutenettet som «Se alle».
+/// iPhone og iPad deler mediesøk og historikkvisning.
 struct PadSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -342,7 +334,6 @@ struct PadSearchContent: View {
     init(historyKey: String = PadSearchHistory.key) {
         _recentRaw = AppStorage(wrappedValue: "", historyKey)
     }
-    @State private var scope: PadSearchScope = .media
     @State private var filter: PadSearchFilter = .all
     @State private var query = ""
     @State private var results: SearchResults?
@@ -356,14 +347,9 @@ struct PadSearchContent: View {
     private var recent: [String] { PadSearchHistory.decode(recentRaw) }
 
     private var searchControls: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PadSearchTabs(scope: $scope)
-                .padding(.horizontal, PhoneMetrics.gutter)
-                .padding(.top, phone ? 6 : PadGrid.top)
-            PadSearchField(text: $query, filter: $filter, scope: scope, focused: $focused) { remember(trimmed) }
-                .padding(.horizontal, PhoneMetrics.gutter)
-                .padding(.top, 16)
-        }
+        PadSearchField(text: $query, filter: $filter, focused: $focused) { remember(trimmed) }
+            .padding(.horizontal, inset)
+            .padding(.top, phone ? 6 : PadGrid.top)
     }
 
     var body: some View {
@@ -396,76 +382,42 @@ struct PadSearchContent: View {
 
     // MARK: Forslag (tomt søkefelt)
 
-    /// Plex: «Nylige søk» 36 under feltet (overskriften 40 fra kanten), brikkene 15 under, «Populære søk» 28 under
-    /// brikkene og plakatene 7 under overskriften.
     @ViewBuilder
     private var suggestions: some View {
         let history = recent
         VStack(alignment: .leading, spacing: 0) {
             if !history.isEmpty {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Nylige søk")
-                        .font(heading)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 12)
-                    Button("Slett historikk") { recentRaw = "" }
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(PadPlexColor.yellow)
-                        .skjoldPlainButton()
+                RecentMediaSearches(history: history, heading: heading) { text in
+                    query = text
+                    focused = false
+                    remember(text)
+                } update: { entries in
+                    recentRaw = PadSearchHistory.encode(entries)
                 }
-                .padding(.leading, inset)
-                .padding(.trailing, inset)
-                .padding(.top, phone ? 20 : 36)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    GlassGroup(spacing: 8.5) {
-                        HStack(spacing: 8.5) {
-                            ForEach(history, id: \.self) { text in
-                                Button { query = text; focused = false } label: {
-                                    Text(text)
-                                        .font(.system(size: 13.5, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                        .lineLimit(1)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 25.5)
-                                        .skjoldGlass(.clear, in: Capsule(), tint: Color.white.opacity(0.10), interactive: true)
-                                }
-                                .skjoldPlainButton()
-                                .accessibilityLabel("Søk etter \(text)")
-                            }
-                        }
-                        .padding(.horizontal, inset)
-                    }
-                }
-                .scrollClipDisabled()
-                .padding(.top, 15)
+                .padding(.horizontal, inset)
             }
-            if scope == .media {
-                if !popular.isEmpty {
-                    gridSection("Populære søk") {
-                        ForEach(popular) { item in
-                            PadPosterCard(item: item, width: nil, subtitle: subtitle(for: item))
-                        }
+            if !popular.isEmpty {
+                gridSection("Populære søk") {
+                    ForEach(popular) { item in
+                        PadPosterCard(item: item, width: nil, subtitle: subtitle(for: item))
                     }
-                    .padding(.top, history.isEmpty ? 16 : 28)
                 }
-                if !genres.isEmpty {
-                    Text("Utforsk sjangre").font(heading).padding(.horizontal, inset).padding(.top, 28)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 8)], spacing: 8) {
-                        ForEach(genres) { genre in
-                            NavigationLink(value: Route.library(.movies, genre: genre.name)) {
-                                ArtworkView(url: model.api.imageURL(genre.backdropUrl, width: ImageWidth.thumb),
-                                            aspectRatio: 16.0 / 9.0, placeholderSymbol: "film.stack")
-                                    .overlay(alignment: .bottomLeading) {
-                                        Text(genre.name).font(.headline).foregroundStyle(.white)
-                                            .shadow(color: .black, radius: 3).padding(10)
-                                    }
-                            }.skjoldCardPress()
-                        }
-                    }.padding(.horizontal, inset).padding(.top, 12)
-                }
-            } else if scope == .people {
-                Text("Søk etter skuespillere og andre medvirkende.")
-                    .foregroundStyle(.secondary).padding(.horizontal, PhoneMetrics.gutter).padding(.top, 28)
+                .padding(.top, history.isEmpty ? 16 : 28)
+            }
+            if !genres.isEmpty {
+                Text("Utforsk sjangre").font(heading).padding(.horizontal, inset).padding(.top, 28)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 8)], spacing: 8) {
+                    ForEach(genres) { genre in
+                        NavigationLink(value: Route.library(.movies, genre: genre.name)) {
+                            ArtworkView(url: model.api.imageURL(genre.backdropUrl, width: ImageWidth.thumb),
+                                        aspectRatio: 16.0 / 9.0, placeholderSymbol: "film.stack")
+                                .overlay(alignment: .bottomLeading) {
+                                    Text(genre.name).font(.headline).foregroundStyle(.white)
+                                        .shadow(color: .black, radius: 3).padding(10)
+                                }
+                        }.skjoldCardPress()
+                    }
+                }.padding(.horizontal, inset).padding(.top, 12)
             }
         }
     }
@@ -476,39 +428,23 @@ struct PadSearchContent: View {
     private var resultsView: some View {
         if let results {
             VStack(alignment: .leading, spacing: 36) {
-                switch scope {
-                case .media:
-                    let sections = mediaSections(results)
-                    ForEach(sections, id: \.title) { section in
-                        gridSection(section.title) {
-                            ForEach(section.items) { item in
-                                PadPosterCard(item: item, width: phone ? nil : PhoneMetrics.posterWidth, subtitle: subtitle(for: item))
-                            }
+                let sections = mediaSections(results)
+                ForEach(sections, id: \.title) { section in
+                    gridSection(section.title) {
+                        ForEach(section.items) { item in
+                            PadPosterCard(item: item, width: phone ? nil : PhoneMetrics.posterWidth, subtitle: subtitle(for: item))
                         }
                     }
-                    let catalog = model.arrEnabled && filter != .episodes
-                    if catalog {
-                        NotInLibrarySection(query: trimmed, includeMovies: filter != .shows, includeShows: filter != .movies) {
-                            catalogEmpty = $0 ? nil : trimmed
-                        }
-                        .id(filter)
+                }
+                let catalog = model.arrEnabled && filter != .episodes
+                if catalog {
+                    NotInLibrarySection(query: trimmed, includeMovies: filter != .shows, includeShows: filter != .movies) {
+                        catalogEmpty = $0 ? nil : trimmed
                     }
-                    if sections.isEmpty && !searching && (!catalog || catalogEmpty == trimmed) {
-                        ContentUnavailableView.search(text: trimmed).padding(.top, 40)
-                    }
-                case .people:
-                    if results.people.isEmpty {
-                        if !searching { ContentUnavailableView.search(text: trimmed).padding(.top, 40) }
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 135, maximum: 135), spacing: 16, alignment: .top)],
-                                  alignment: .leading, spacing: 24) {
-                            ForEach(results.people) { person in
-                                PadPersonCircle(personId: person.id, name: person.name, role: person.knownFor,
-                                                profileUrl: person.profileUrl)
-                            }
-                        }
-                        .padding(.horizontal, PhoneMetrics.gutter)
-                    }
+                    .id(filter)
+                }
+                if sections.isEmpty && !searching && (!catalog || catalogEmpty == trimmed) {
+                    ContentUnavailableView.search(text: trimmed).padding(.top, 40)
                 }
             }
             .padding(.top, 36)
@@ -576,7 +512,7 @@ struct PadSearchContent: View {
             errorMessage = nil
             searching = false
             // Som hos Plex huskes det du har søkt på (også halve ord) når du stopper opp og får treff.
-            if !found.isEmpty {
+            if !mediaSections(found).isEmpty {
                 try? await Task.sleep(for: .milliseconds(1200))
                 if !Task.isCancelled { remember(text) }
             }
@@ -607,32 +543,60 @@ struct PadSearchContent: View {
     }
 }
 
-/// «Media» og «Personer»: tekst 15 pt med 22 på hver side, den valgte i en kapsel (37,5 høy).
-private struct PadSearchTabs: View {
-    @Binding var scope: PadSearchScope
+private struct RecentMediaSearches: View {
+    let history: [String]
+    let heading: Font
+    let search: (String) -> Void
+    let update: ([String]) -> Void
+    @State private var expanded = false
+    @State private var confirmClear = false
 
     var body: some View {
-        GlassGroup(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(PadSearchScope.allCases) { option in
-                    let selected = option == scope
-                    Button { scope = option } label: {
-                        Text(option.title)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.white.opacity(selected ? 1 : 0.85))
-                            .padding(.horizontal, 22)
-                            .frame(height: 37.5)
-                            .background {
-                                if selected {
-                                    Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
-                                }
-                            }
-                            .contentShape(Capsule())
-                    }
-                    .skjoldPlainButton()
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Text("Nylige søk").font(heading).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if history.count > 3 {
+                    Button(expanded ? "Vis færre" : "Vis alle") { expanded.toggle() }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                }
+                Menu {
+                    Button("Slett historikk", systemImage: "trash", role: .destructive) { confirmClear = true }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Valg for nylige søk")
+                .confirmationDialog("Vil du slette alle nylige søk?", isPresented: $confirmClear, titleVisibility: .visible) {
+                    Button("Slett historikk", role: .destructive) { update([]) }
+                    Button("Avbryt", role: .cancel) {}
                 }
             }
+            VStack(spacing: 0) {
+                ForEach(history.prefix(expanded ? history.count : 3), id: \.self) { text in
+                    HStack(spacing: 0) {
+                        Button { search(text) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                                Text(text).lineLimit(1)
+                            }
+                            .font(.body)
+                            .padding(.leading, 14)
+                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Søk etter \(text)")
+                        Button { update(history.filter { $0 != text }) } label: {
+                            Image(systemName: "xmark").font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary).frame(width: 44, height: 46).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Fjern \(text) fra nylige søk")
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 15))
         }
     }
 }
@@ -641,7 +605,6 @@ private struct PadSearchTabs: View {
 private struct PadSearchField: View {
     @Binding var text: String
     @Binding var filter: PadSearchFilter
-    let scope: PadSearchScope
     var focused: FocusState<Bool>.Binding
     var onSubmit: () -> Void
 
@@ -653,7 +616,7 @@ private struct PadSearchField: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(placeholder)
                 .padding(.leading, 13)
-            TextField("", text: $text, prompt: Text(scope == .people ? "Søk etter personer" : "Filmer, serier og episoder").foregroundStyle(placeholder))
+            TextField("", text: $text, prompt: Text("Filmer, serier og episoder").foregroundStyle(placeholder))
                 .font(.system(size: 15))
                 .foregroundStyle(.white)
                 .tint(PadPlexColor.yellow)
@@ -673,21 +636,19 @@ private struct PadSearchField: View {
                 .skjoldPlainButton()
                 .accessibilityLabel("Tøm søket")
             }
-            if scope == .media {
-                Menu {
-                    Picker("Vis", selection: $filter) {
-                        ForEach(PadSearchFilter.allCases) { Text($0.title).tag($0) }
-                    }
-                } label: {
-                    Image(systemName: filter == .all ? "slider.horizontal.3" : "line.3.horizontal.decrease")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(filter == .all ? Color.white : PadPlexColor.yellow)
-                        .frame(width: 40, height: 39)
-                        .contentShape(Rectangle())
+            Menu {
+                Picker("Vis", selection: $filter) {
+                    ForEach(PadSearchFilter.allCases) { Text($0.title).tag($0) }
                 }
-                .skjoldPlainButton()
-                .accessibilityLabel("Filter, \(filter.title)")
-            } else { Spacer().frame(width: 12) }
+            } label: {
+                Image(systemName: filter == .all ? "slider.horizontal.3" : "line.3.horizontal.decrease")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(filter == .all ? Color.white : PadPlexColor.yellow)
+                    .frame(width: 40, height: 39)
+                    .contentShape(Rectangle())
+            }
+            .skjoldPlainButton()
+            .accessibilityLabel("Filter, \(filter.title)")
         }
         .frame(minHeight: 40)
         .background(Capsule().fill(Color.white.opacity(0.12)))

@@ -18,10 +18,8 @@
 //   media/apps/apple/Resources/Assets.xcassets   AppIcon, AppIcon-StorOgLiten, AppIcon-Skjermstabel: mørk og tonet
 //                                                utgave for iOS 18+ og Contents.json
 //
-// Appikonene på Hjem-skjermen har hvit bakgrunn (bestemt av eieren 14.12.2026). Den lyse utgaven for iOS, Mac-ikonene,
-// forhåndsvisningene (Appikon-*), Dock-ikonene (Dokkikon-*) og forgrunnene i de adaptive Android-ikonene (app) lages av
-// docs/produkter/logo/lag-hvite-ikoner.mjs fra ikon-N-merke-lys.svg, med samme hvite flis som de andre Skjold-appene.
-// Kjør det etter dette skriptet. Apple TV og Android TV har fortsatt lilla flate.
+// Etter lag-hvite-ikoner.mjs kjøres dette skriptet med --apple-standard for å beholde lilla Vifte på Apple.
+// De to alternative ikonene beholder sine egne lyse, mørke og tonede varianter.
 //   media/apps/apple/Resources/TVAssets.xcassets lagdelt tvOS-ikon (tre lag), Top Shelf og Appikon-Vifte
 //   media/apps/android/{app,tv}/src/main/res     adaptive ikoner (bakgrunn, monokrom; forgrunn bare på TV), logo og TV-banner
 //   install/unraid/skjold-media.png              512 × 512
@@ -302,13 +300,23 @@ async function web() {
 // Apple: navnet på ikonsettet, forhåndsvisningen i Innstillinger og Dock-ikonet på Mac.
 const APPLE = { 1: { sett: 'AppIcon', vis: 'Appikon-Vifte' }, 5: { sett: 'AppIcon-StorOgLiten', vis: 'Appikon-StorOgLiten', dokk: 'Dokkikon-StorOgLiten' }, 6: { sett: 'AppIcon-Skjermstabel', vis: 'Appikon-Skjermstabel', dokk: 'Dokkikon-Skjermstabel' } };
 
+async function appleStandard() {
+  const kat = p('apps/apple/Resources/Assets.xcassets');
+  const app = path.join(kat, 'AppIcon.appiconset');
+  const standard = fs.readFileSync(p('brand/appikon/ikon-1-full.png'));
+  for (const suffix of ['', '-dark']) skriv(path.join(app, `icon-ios-1024${suffix}.png`), standard);
+  skriv(path.join(kat, 'Appikon-Vifte.imageset/appikon.png'), standard);
+  const mac = svg(`<g transform="translate(100 100) scale(.8046875)">${innhold(1, { rx: 230 })}</g>`);
+  for (const size of [16, 32, 64, 128, 256, 512, 1024]) {
+    skriv(path.join(app, `icon-mac-${size}.png`), await png(mac, size, size));
+  }
+}
+
 async function apple() {
   const kat = p('apps/apple/Resources/Assets.xcassets');
-  // Standardikonet: iOS 1024 (full flate, uten alfa) + alle macOS-størrelsene. De lyse bildene (hvit flis) lages av
-  // docs/produkter/logo/lag-hvite-ikoner.mjs; her lages mørk og tonet utgave og Contents.json.
   const app = path.join(kat, 'AppIcon.appiconset');
-  // iOS 18+: mørk og tonet utgave (bare iPhone og iPad; Mac og Apple TV har ikke disse).
-  await iosVarianter(app, 1);
+  await appleStandard();
+  skriv(path.join(app, 'icon-ios-1024-tinted.png'), await png(tonetSvg(1), 1024, 1024, { alfa: false }));
   const mac = [[16, 1, 16], [16, 2, 32], [32, 1, 32], [32, 2, 64], [128, 1, 128], [128, 2, 256], [256, 1, 256], [256, 2, 512], [512, 1, 512], [512, 2, 1024]];
   json(path.join(app, 'Contents.json'), {
     images: [...iosBilder(), ...mac.map(([s, k, f]) => ({ filename: `icon-mac-${f}.png`, idiom: 'mac', scale: `${k}x`, size: `${s}x${s}` }))],
@@ -471,11 +479,15 @@ fonter.SoraLett = ttf('sora_light.ttf');
 const nettleser = await chromium.launch();
 try {
   side = await nettleser.newPage();
-  await merkevare();
-  await web();
-  await apple();
-  await android();
-  await andre();
+  if (process.argv.includes('--apple-standard')) {
+    await appleStandard();
+  } else {
+    await merkevare();
+    await web();
+    await apple();
+    await android();
+    await andre();
+  }
 } finally {
   await nettleser.close();
 }

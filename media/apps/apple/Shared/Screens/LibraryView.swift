@@ -7,6 +7,7 @@ struct LibraryView: View {
     let kind: LibraryKind
     /// Åpnet fra en annen side (iPad: ‹ i toppfeltet).
     var pushed = false
+    let embedded: Bool
 
     @State private var items: [ItemSummary] = []
     @State private var total = 0
@@ -22,9 +23,10 @@ struct LibraryView: View {
     /// (og alle sidene som alt er hentet) i stedet for å starte på side 1 igjen. Dra for å oppdatere laster alltid.
     @State private var stamp = LoadStamp()
 
-    init(kind: LibraryKind, initialGenre: String? = nil, pushed: Bool = false) {
+    init(kind: LibraryKind, initialGenre: String? = nil, pushed: Bool = false, embedded: Bool = false) {
         self.kind = kind
         self.pushed = pushed
+        self.embedded = embedded
         _genre = State(initialValue: initialGenre)
     }
 
@@ -44,6 +46,7 @@ struct LibraryView: View {
 
     private var columns: [GridItem] {
         #if os(iOS)
+        if PhoneMetrics.isPhone { return Array(repeating: GridItem(.flexible(minimum: 0), spacing: 9, alignment: .top), count: 3) }
         // iPad: samme rutenett som «Se alle»-arket (Plex: 157 pt brede plakater, 28 mellom kolonnene, 17 mellom radene)
         if PhoneMetrics.regular {
             return PadGrid.columns
@@ -128,7 +131,7 @@ struct LibraryView: View {
         }
         .scrollClipDisabled()
         #if os(iOS)
-        .background { PhoneCanvas() }
+        .background { if !embedded { PhoneCanvas() } }
         #else
         .background(Theme.background.ignoresSafeArea())
         #endif
@@ -181,8 +184,7 @@ struct LibraryView: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            GlassGroup(spacing: 10) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 #if os(tvOS)
                 sortMenu
                 #elseif os(iOS)
@@ -192,7 +194,9 @@ struct LibraryView: View {
                 FilterChip(title: "Usett", systemImage: "eye.slash", isOn: unplayedOnly) { unplayedOnly.toggle() }
                 FilterChip(title: "Favoritter", systemImage: "heart", isOn: favoritesOnly) { favoritesOnly.toggle() }
                 if !genres.isEmpty {
+                    #if !os(iOS)
                     Divider().frame(height: 22)
+                    #endif
                     FilterChip(title: "Alle sjangre", systemImage: nil, isOn: genre == nil) { genre = nil }
                     ForEach(genres) { item in
                         FilterChip(title: item.name, systemImage: nil, isOn: genre == item.name) {
@@ -205,7 +209,6 @@ struct LibraryView: View {
             #if os(tvOS)
             .padding(.vertical, 20)
             #endif
-            }
         }
         .scrollClipDisabled()
         #if os(tvOS)
@@ -220,15 +223,11 @@ struct LibraryView: View {
             sortOptions
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.up.arrow.down")
+                Image(systemName: ascending ? "arrow.up" : "arrow.down")
                 Text(sort.label).lineLimit(1).fixedSize()
             }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .foregroundStyle(Color.primary)
-            .contentShape(Capsule())
-            .skjoldGlass(in: Capsule(), interactive: true)
+            .libraryControl()
+
         }
         .skjoldPlainButton()
         .accessibilityLabel("Sorter: \(sort.label)")
@@ -333,7 +332,9 @@ struct FilterChip: View {
                 Text(title).lineLimit(1).fixedSize()
             }
             .font(.subheadline.weight(.medium))
-            #if !os(tvOS)
+            #if os(iOS)
+            .libraryControl(active: isOn)
+            #elseif !os(tvOS)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .foregroundStyle(isOn ? Color.black : Color.primary)
@@ -351,3 +352,18 @@ struct FilterChip: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
+
+#if os(iOS)
+extension View {
+    func libraryControl(active: Bool = false) -> some View {
+        font(.subheadline.weight(.medium))
+            .foregroundStyle(active ? Color.black : Color.primary)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .frame(minHeight: 34)
+            .background(active ? Theme.accent : Color.primary.opacity(0.085), in: RoundedRectangle(cornerRadius: 11))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+#endif

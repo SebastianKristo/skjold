@@ -4,6 +4,10 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 30.12.2026
+- iPhone og iPad søker direkte i filmer, serier og episoder. Gjenta og fjern enkeltsøk i Nylige søk. På iPhone har Bla tre kolonner, Kategorier brede bilderader og Favoritter en liste med år og vurdering.
+- Vifte bruker det lilla standardikonet i lys og mørk modus på iPhone og iPad. Fargetoning beholdes. Mac har samme lilla motiv.
+
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.
