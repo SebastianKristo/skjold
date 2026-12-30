@@ -1,6 +1,7 @@
+import { lagStil, useFarger } from '../tema';
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 import { Pressable } from './Trykk';
 import { Icon, type IconName } from './Icon';
 import { T } from './ui';
@@ -34,6 +35,8 @@ export function WebInnstillinger({ sider, aktiv, velg, profil, navn, rolle, kild
   sider: Side[]; aktiv: string; velg: (id: string) => void; profil: ReactNode;
   navn: string; rolle: string; kilder: string; antall?: number;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   const [sok, settSok] = useState('');
   const q = sok.trim().toLowerCase();
   const side = sider.find(p => p.id === aktiv) ?? sider[0];
@@ -88,23 +91,26 @@ export function WebInnstillinger({ sider, aktiv, velg, profil, navn, rolle, kild
   </View>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   layout: { flexDirection: 'row', flex: 1, backgroundColor: colors.bgDeep },
   meny: { width: '29%', minWidth: 222, maxWidth: 282, flexGrow: 0, backgroundColor: colors.bg, borderRightWidth: 1, borderColor: colors.surface2 },
   sok: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: colors.surface2, paddingHorizontal: 11, marginVertical: 14, borderRadius: 12 },
   input: { flex: 1, minWidth: 0, height: 40, fontFamily: fonts.regular, fontSize: 13, color: colors.text },
   rad: { flexDirection: 'row', alignItems: 'center', minHeight: 42, paddingHorizontal: 9, paddingVertical: 6, gap: 10, borderRadius: 12 },
   over: { backgroundColor: colors.surface2 },
-  valgt: { backgroundColor: '#492B28' },
+  valgt: { backgroundColor: colors.lys ? colors.faneValgt : '#492B28' },
   profil: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, paddingVertical: 12 },
   ikon: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   gruppe: { marginTop: 22, marginBottom: 6, marginLeft: 9, letterSpacing: 1.4 },
   innhold: { alignSelf: 'center', width: '100%', maxWidth: 950, paddingHorizontal: '3%', paddingTop: 32, paddingBottom: 88, gap: 4 },
   topp: { marginHorizontal: 16, gap: 6, marginBottom: 20 },
-});
+}));
 
 type Prioritet = 'quality' | 'priority';
 export function Duplikatvalg({ verdi, lagre }: { verdi?: Prioritet; lagre: (valg: Prioritet) => Promise<unknown> }) {
+  const s = useStil();
+  const d = useDStil();
+  const colors = useFarger();
   const [venter, settVenter] = useState(false);
   const [feil, settFeil] = useState(false);
   async function endre(valg: Prioritet) {
@@ -141,8 +147,8 @@ export function Duplikatvalg({ verdi, lagre }: { verdi?: Prioritet; lagre: (valg
     {feil && <T accessibilityRole="alert" color={colors.danger}>Kunne ikke lagre valget. Prøv igjen.</T>}
   </View>;
 }
-const d = StyleSheet.create({
+const useDStil = lagStil(colors => StyleSheet.create({
   kort: { flexGrow: 1, flexBasis: 215, borderRadius: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 20, gap: 10 },
-  valgt: { borderColor: colors.accent, backgroundColor: '#291B19' },
+  valgt: { borderColor: colors.accent, backgroundColor: colors.lys ? colors.faneValgt : '#291B19' },
   ring: { width: 21, height: 21, borderRadius: 11, borderWidth: 1, borderColor: colors.textFaint, alignItems: 'center', justifyContent: 'center' },
-});
+}));

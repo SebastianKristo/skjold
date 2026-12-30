@@ -1,16 +1,18 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { Cover, T } from '../../../src/components/ui';
 import { pickPlaylist } from '../../../src/pickPlaylist';
-import { colors } from '../../../src/theme';
 import { addToWatch, removeFromWatch, syncWatch, useWatchItems, useWatchStatus } from '../../../src/watch';
 import { tap } from '../../../src/haptics';
 
 // Innstillinger → Apple Watch: hva som ligger på klokka (for lytting uten iPhonen).
 
 export default function WatchScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const items = useWatchItems();
   const st = useWatchStatus();
   const busy = (st.downloading ?? 0) + (st.transferring ?? 0);
@@ -62,11 +64,11 @@ export default function WatchScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 14, margin: 16, padding: 16, borderRadius: 16, backgroundColor: colors.surface2 },
   watchIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   help: { paddingHorizontal: 20, lineHeight: 18 },
   h: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 8 },
-  add: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginHorizontal: 20, marginVertical: 12, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)' },
-});
+  add: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginHorizontal: 20, marginVertical: 12, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: `rgba(${colors.blekk},0.1)` },
+}));

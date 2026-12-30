@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { registrerMini } from './miniMaal';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -5,15 +6,16 @@ import { FJERN_BREDDE, miniSveip } from '../brettLayout';
 import { select, tap } from '../haptics';
 import { reduceMotion } from '../motion';
 import { player } from '../player';
-import { colors } from '../theme';
 import { Icon } from './Icon';
 import { Pressable } from './Trykk';
 import { T } from './ui';
 
 const android = Platform.OS === 'android';
-const fjernTekst = android ? colors.paaFjern : colors.bgDeep;
 
 export function SveipbarMini({ children, style }: { children: (avbryt: (() => void) | undefined) => ReactNode; style: StyleProp<ViewStyle> }) {
+  const colors = useFarger();
+  const fjernTekst = android ? colors.paaFjern : colors.bgDeep;
+  const s = useStil();
   const x = useRef(new Animated.Value(0)).current;
   const bredde = useRef(360);
   const aapen = useRef(false);
@@ -97,11 +99,11 @@ export function SveipbarMini({ children, style }: { children: (avbryt: (() => vo
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   felt: { position: 'absolute', top: 0, bottom: 0, right: 0, width: FJERN_BREDDE + 24,
     borderTopRightRadius: 32, borderBottomRightRadius: 32, backgroundColor: colors.accent, paddingLeft: 24 },
   materialFelt: { width: FJERN_BREDDE - 4, paddingLeft: 0, borderTopLeftRadius: 8, borderBottomLeftRadius: 8,
     backgroundColor: colors.fjernFlate },
   materialKant: { backgroundColor: colors.surface2, borderRadius: 24, borderTopRightRadius: 8, borderBottomRightRadius: 8 },
   knapp: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
-});
+}));

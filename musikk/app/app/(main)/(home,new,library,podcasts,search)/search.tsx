@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { bekreft } from '../../../src/prov';
 import { useContentWidth } from '../../../src/components/Shell';
 import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
@@ -17,6 +18,10 @@ import { openAddToPlaylist } from '../../../src/addToPlaylist';
 import { typedQuery, syncRecent, clearRecent, forgetItem, forgetQuery, rememberItem, rememberQuery, useRecentSearches, type RecentItem } from '../../../src/recentSearches';
 import { Glass } from '../../../src/components/Glass';
 import { SearchField } from '../../../src/components/SearchField';
+import { Topptreff, type Sang } from '../../../src/components/YtForside';
+import { playFromYouTube } from '../../../src/downloads';
+import { sok } from '../../../src/sok';
+import { useForhaand } from '../../../src/useForhaand';
 import { YUBAL_ENABLED } from '../../../src/features';
 import { Screen } from '../../../src/components/Screen';
 import { AlbumCard, TrackRow } from '../../../src/components/media';
@@ -25,7 +30,7 @@ import { DiscAlbumCard, DiscSongRow } from '../../../src/components/Download';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Chip, Cover, Loading, SectionHeader, T } from '../../../src/components/ui';
-import { colors, fonts, radius } from '../../../src/theme';
+import { fonts, radius } from '../../../src/theme';
 import type { ArtistDiscography, DiscItem, Track } from '../../../src/types';
 
 // Søk i alle kildene samtidig. Med Yubal på viser søket også det du ikke har (fra YouTube Music)
@@ -34,11 +39,14 @@ import type { ArtistDiscography, DiscItem, Track } from '../../../src/types';
 type Scope = 'alt' | 'bibliotek' | 'podkaster';
 
 export default function Search() {
+  const s = useStil();
+  const colors = useFarger();
   const [q, setQ] = useState('');
   // Web og Mac: søkefeltet ligger i toppen (Shell) og sender teksten hit som ?q=.
   const wideScreen = useIsWide();
   const topBar = wideScreen && !NATIVE_TABS;
   const iphone = Platform.OS === 'ios' && !Platform.isPad;
+  const mobil = iphone || Platform.OS === 'android';
   const inNav = false;
   const params = useLocalSearchParams<{ q?: string; addTo?: string }>();
   // «Legg til sanger» fra en spilleliste: trykk på en sang for å legge den i lista.
@@ -76,7 +84,7 @@ export default function Search() {
   const active = topBar ? q.length > 0 : focused || q.length > 0;
   const libVersion = useLibraryVersion();
   // Mens du skriver videre på samme ord, står treffene til de nye kommer. Et helt nytt ord starter tomt.
-  const res = useSvar(`${scope}|${query}`, () => api.search(query, remote), [libVersion], query.length > 0 && scope !== 'podkaster');
+  const res = useSvar(`${scope}|${query}`, () => sok(query, remote), [libVersion], query.length > 0 && scope !== 'podkaster');
   // Podkaster (Podme og Apple Podcasts) søkes samtidig, i «Alt» og «Podkaster».
   const pods = useSvar(query, () => api.podcastSearch(query), [], query.length > 1 && scope !== 'bibliotek');
   const shows = scope === 'bibliotek' ? [] : pods.data?.shows ?? [];
@@ -88,6 +96,7 @@ export default function Search() {
   // Sanger som allerede vises under artisten, skal ikke vises to ganger.
   const shown = new Set(artist?.songs.map((x) => x.track?.id).filter(Boolean));
   const tracks = (d?.tracks ?? []).filter((t) => !shown.has(t.id));
+  useForhaand([...(artist?.songs ?? []), ...remoteSongs], remote && !addTo);
   const remoteAlbums = remote ? (d?.remote ?? []).filter((r) => r.kind === 'album') : [];
 
   /** Husk både det du åpnet og hva du søkte på. */
@@ -95,6 +104,16 @@ export default function Search() {
     rememberItem(it);
     rememberQuery(q);
   };
+  const spillEgen = (i: number) => {
+    const t = tracks[i]!;
+    opened({ kind: 'song', id: t.id, title: t.title, subtitle: t.artist, coverId: t.coverId, seed: t.albumId ?? t.id, track: t });
+    player.playList(tracks, i);
+  };
+  // Beste treff som stort kort. Har du sangen selv, er det din egen kopi som vises.
+  const egenTopp = !artist && !addTo && tracks[0];
+  const topp: Sang | undefined = artist || addTo ? undefined : egenTopp
+    ? { kind: 'song', title: egenTopp.title, artist: egenTopp.artist, url: egenTopp.id, have: true, track: egenTopp }
+    : remoteSongs[0];
   const fieldEl = (
     <SearchField
       value={q}
@@ -102,17 +121,21 @@ export default function Search() {
       autoFocus
       onFocus={() => { setFocused(true); void syncRecent(); }}
       onSubmit={() => rememberQuery(q)}
-      placeholder="Hva vil du høre på?"
-      onRecognize={iphone ? undefined : () => router.push('/recognize')}
-      // Krysset vises bare når det står noe i feltet.
-      onCancel={iphone && q ? () => { setQ(''); typedQuery(''); Keyboard.dismiss(); } : undefined}
-      ring={!iphone}
+      placeholder={mobil ? 'Skriv for å søke' : 'Hva vil du høre på?'}
+      onRecognize={() => router.push('/recognize')}
+      onBack={mobil ? () => {
+        Keyboard.dismiss();
+        if (router.canGoBack()) router.back();
+        else goTab('home');
+      } : undefined}
+      ring={!mobil}
       height={iphone || inNav ? 44 : 52}
     />
   );
 
   return (
     <Screen
+      omslagslys
       title={active ? undefined : 'Søk'}
       hideHeader={active}
       headerField={active && inNav ? fieldEl : undefined}
@@ -137,13 +160,6 @@ export default function Search() {
         </Pressable>
       )}
 
-      {iphone && active && !q && (
-        <Pressable onPress={() => router.push('/recognize')} accessibilityRole="button"
-          style={{ alignSelf: 'flex-start', minHeight: 44, marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Icon name="waves" size={20} color={colors.accent} />
-          <T weight="semibold" size={14}>Hvilken sang er dette?</T>
-        </Pressable>
-      )}
       {addTo ? (
         <View style={s.addBanner}>
           <Icon name="plusCircle" size={20} color={colors.accent} />
@@ -164,6 +180,9 @@ export default function Search() {
           <Chip label="Bare det jeg har" active={scope === 'bibliotek'} onPress={() => setScope('bibliotek')} />
           <Chip label="Podkaster" active={scope === 'podkaster'} onPress={() => setScope('podkaster')} />
         </View>
+      ) : null}
+      {active && query && d && api.utenServer && scope !== 'podkaster' ? (
+        <T size={13} color={colors.textDim} style={{ paddingHorizontal: 16, paddingTop: 14, lineHeight: 19 }}>Serveren svarer ikke. Du ser det du har lastet ned{YUBAL_ENABLED && remote ? ', og sanger rett fra YouTube Music' : ''}.</T>
       ) : null}
       {active && query && res.loading && !d ? <Loading /> : null}
       {active && query && res.error ? <T color={colors.danger} style={{ padding: 16 }}>{res.error}</T> : null}
@@ -201,20 +220,17 @@ export default function Search() {
             </View>
           ) : null}
 
-          {tracks.length || remoteSongs.length ? <SectionHeader title="Sanger" kicker={artist ? 'Andre treff' : undefined} /> : null}
-          {tracks.slice(0, 10).map((t, i) => (
+          {topp ? <Topptreff sang={topp} onPress={egenTopp ? () => spillEgen(0) : api.utenServer ? () => void playFromYouTube(topp, remoteSongs) : undefined} /> : null}
+          {tracks.length + remoteSongs.length > (topp ? 1 : 0) ? <SectionHeader title="Sanger" kicker={artist ? 'Andre treff' : undefined} /> : null}
+          {tracks.slice(0, 10).map((t, i) => (i === 0 && egenTopp ? null :
             <TrackRow
               key={t.id}
               track={t}
-              onPress={() => {
-                if (addTo) return addSong(t);
-                opened({ kind: 'song', id: t.id, title: t.title, subtitle: t.artist, coverId: t.coverId, seed: t.albumId ?? t.id, track: t });
-                player.playList(tracks, i);
-              }}
+              onPress={() => (addTo ? addSong(t) : spillEgen(i))}
               select={addTo ? { checked: addedIds.has(t.id), active: true, onToggle: () => addSong(t) } : undefined}
             />
           ))}
-          {remoteSongs.map((r) => <DiscSongRow key={r.url} item={r} />)}
+          {(topp && !egenTopp ? remoteSongs.slice(1) : remoteSongs).map((r) => <DiscSongRow key={r.url} item={r} onPlayAny={api.utenServer && !('have' in r && r.have) ? () => void playFromYouTube(r, remoteSongs) : undefined} />)}
 
           {d.albums.length || remoteAlbums.length ? <SectionHeader title="Album" /> : null}
           {d.albums.length || remoteAlbums.length ? (
@@ -263,6 +279,8 @@ export default function Search() {
 
 /** Vis søkeord og åpne treff før snarveier og sjangre. */
 function Recent({ onPick, leggTil }: { onPick: (text: string) => void; leggTil?: (t: Track) => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const history = useRecentSearches();
   const items = history.items.filter(it => YUBAL_ENABLED || it.kind !== 'ytplaylist');
   const [expanded, setExpanded] = useState(false);
@@ -288,7 +306,7 @@ function Recent({ onPick, leggTil }: { onPick: (text: string) => void; leggTil?:
       {queries.length ? (
         <View style={{ paddingBottom: 12 }}>
           {(expanded ? queries : queries.slice(0, 4)).map((text) => (
-            <Pressable key={text} onPress={() => onPick(text)} onLongPress={() => forgetQuery(text)} style={({ pressed }) => [s.queryRow, pressed && { backgroundColor: 'rgba(255,255,255,0.04)' }]} accessibilityRole="button" accessibilityHint="Hold for å fjerne">
+            <Pressable key={text} onPress={() => onPick(text)} onLongPress={() => forgetQuery(text)} style={({ pressed }) => [s.queryRow, pressed && { backgroundColor: `rgba(${colors.blekk},0.04)` }]} accessibilityRole="button" accessibilityHint="Hold for å fjerne">
               <Icon name="history" size={22} color={colors.textDim} />
               <T size={16} weight="semibold" numberOfLines={1} style={{ flex: 1 }}>{text}</T>
               <Pressable onPress={e => { e.stopPropagation(); forgetQuery(text); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Fjern «${text}»`}>
@@ -302,7 +320,7 @@ function Recent({ onPick, leggTil }: { onPick: (text: string) => void; leggTil?:
         <>
           <View style={s.recentHead}><T weight="bold" size={18}>Tidligere treff</T></View>
           {(expanded ? items : items.slice(0, 4)).map((it) => (
-            <Pressable key={it.kind + it.id} onPress={() => open(it)} style={({ pressed }) => [s.recentRow, pressed && { backgroundColor: 'rgba(255,255,255,0.04)' }]} accessibilityRole="button">
+            <Pressable key={it.kind + it.id} onPress={() => open(it)} style={({ pressed }) => [s.recentRow, pressed && { backgroundColor: `rgba(${colors.blekk},0.04)` }]} accessibilityRole="button">
               <Cover coverId={it.coverId} seed={it.seed ?? it.id} size={56} rounded={it.kind === 'artist' ? 28 : 4} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T weight="bold" size={16} numberOfLines={1}>{it.title}</T>
@@ -331,6 +349,7 @@ function Recent({ onPick, leggTil }: { onPick: (text: string) => void; leggTil?:
 
 /** Bla gjennom (Apple Music): store fargefliser — snarveier først, så sjangrene i biblioteket. */
 function Browse() {
+  const s = useStil();
   const home = useLibraryPage('home', () => api.home());
   const genres = useQuery(() => api.genres(), []);
   const [w, setW] = useState(0);
@@ -381,6 +400,8 @@ function Browse() {
 
 /** Artisten du søkte på: populære sanger, album og singler, med det du mangler markert. */
 function ArtistSection({ artist, opened }: { artist: ArtistDiscography; opened: (item: RecentItem) => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const openArtist = () => {
     if (!artist.localId) return;
     opened({ kind: 'artist', id: artist.localId, title: artist.name });
@@ -457,8 +478,8 @@ function ArtistSection({ artist, opened }: { artist: ArtistDiscography; opened: 
   );
 }
 
-const s = StyleSheet.create({
-  addBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.07)' },
+const useStil = lagStil(colors => StyleSheet.create({
+  addBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, backgroundColor: `rgba(${colors.blekk},0.07)` },
   bigFieldWrap: { marginHorizontal: 16, marginTop: 8 },
   bigFieldRing: { borderRadius: 28, padding: 1.5 },
   bigField: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 52, paddingHorizontal: 18, backgroundColor: colors.bg },
@@ -479,4 +500,4 @@ const s = StyleSheet.create({
   artistImg: { width: 92, height: 92, borderRadius: 46 },
   podGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 16, paddingTop: 8 },
   shelf: { paddingHorizontal: 16, gap: 14 },
-});
+}));

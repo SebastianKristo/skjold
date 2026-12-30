@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../../src/tema';
 import { prov } from '../../../../src/prov';
 import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -15,11 +16,12 @@ import { ErrorView, Loading, T } from '../../../../src/components/ui';
 import { useQuery } from '../../../../src/hooks';
 import { OFFLINE_SUPPORTED, offline, useOffline } from '../../../../src/offline';
 import { player, usePlayerValue } from '../../../../src/player';
-import { colors } from '../../../../src/theme';
 import { toast } from '../../../../src/toast';
 
 /** Én lydbok: omslag, forfatter og oppleser, Spill/Fortsett, nedlasting og kapitlene. */
 export default function AudioBookScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   const bookId = decodeURIComponent(id);
   const q = useQuery(() => api.audiobook(bookId), [bookId]);
@@ -84,9 +86,9 @@ export default function AudioBookScreen() {
             <View style={{ gap: 4 }}>
               {b.series ? <T size={12} weight="semibold" color={colors.gold} style={{ letterSpacing: 0.5 }}>{b.series.toUpperCase()}{b.seriesIndex ? ` · BOK ${b.seriesIndex}` : ''}</T> : null}
               <T weight="extrabold" size={28} style={{ letterSpacing: -0.6 }}>{b.title}</T>
-              {b.author ? <T weight="semibold" color="rgba(255,255,255,0.8)">{b.author}</T> : null}
-              {b.narrator ? <T size={13} color="rgba(255,255,255,0.65)">Lest av {b.narrator}</T> : null}
-              <T size={12} color="rgba(255,255,255,0.55)">{facts}</T>
+              {b.author ? <T weight="semibold" color={`rgba(${colors.blekk},0.8)`}>{b.author}</T> : null}
+              {b.narrator ? <T size={13} color={`rgba(${colors.blekk},0.65)`}>Lest av {b.narrator}</T> : null}
+              <T size={12} color={`rgba(${colors.blekk},0.55)`}>{facts}</T>
             </View>
 
             {p && !p.completed && p.positionSec ? (
@@ -135,7 +137,7 @@ export default function AudioBookScreen() {
               <Pressable
                 key={`${i}-${c.startSec}`}
                 onPress={() => (playingThis ? player.seekBook(c.startSec) : void playBook(b.id, c.startSec))}
-                style={({ pressed }) => [s.chapter, pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }]}
+                style={({ pressed }) => [s.chapter, pressed && { backgroundColor: `rgba(${colors.blekk},0.05)` }]}
                 accessibilityRole="button"
                 accessibilityLabel={`Kapittel ${i + 1}: ${c.title}`}
               >
@@ -154,10 +156,10 @@ export default function AudioBookScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   playWide: { flex: 1, height: 50, borderRadius: 25, backgroundColor: colors.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  round: { width: 50, height: 50, borderRadius: 25, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center' },
-  track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' },
+  round: { width: 50, height: 50, borderRadius: 25, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.3)`, alignItems: 'center', justifyContent: 'center' },
+  track: { height: 4, borderRadius: 2, backgroundColor: `rgba(${colors.blekk},0.18)`, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.accent },
   chapter: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-});
+}));

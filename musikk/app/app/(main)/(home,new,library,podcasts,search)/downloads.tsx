@@ -1,3 +1,6 @@
+import { useFarger } from '../../../src/tema';
+import { useLocalSearchParams } from 'expo-router';
+import { lokaleLister } from '../../../src/utenServer';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
@@ -5,7 +8,6 @@ import { TrackListScreen } from '../../../src/components/TrackListScreen';
 import { OfflineStorage, ProgressRing } from '../../../src/components/OfflineButton';
 import { Chip, Cover, T } from '../../../src/components/ui';
 import { go } from '../../../src/nav';
-import { colors } from '../../../src/theme';
 import { formatBytes, useOffline } from '../../../src/offline';
 
 const filtre = [
@@ -14,9 +16,17 @@ const filtre = [
 
 /** Alt som ligger på telefonen: album og spillelister øverst, så alle nedlastede sanger. Virker uten nett. */
 export default function Downloads() {
+  const colors = useFarger();
   const off = useOffline();
+  const { liste } = useLocalSearchParams<{ liste?: string }>();
   const [valg, filtrer] = useState<typeof filtre[number][0]>('alle');
   const [visLagring, settLagring] = useState(false);
+  if (liste) {
+    const valgt = lokaleLister(off.tracks(), off.egneSpillelister()).find(p => p.id === liste);
+    return <TrackListScreen loading={false} seed={'nedlastet.' + liste} kicker="Nedlastet"
+      title={valgt?.name ?? 'Spilleliste'} tracks={valgt?.tracks ?? []} mosaic
+      subtitle={valgt ? 'Spilles uten nett' : 'Ingen nedlastede sanger'} />;
+  }
   const smart = off.smartSpor();
   const filter = valg === 'smart' && !smart.length ? 'alle' : valg;
   const tracks = filter === 'smart' ? smart : off.tracks(filter === 'alle' ? undefined : filter);

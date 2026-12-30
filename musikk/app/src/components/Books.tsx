@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -8,7 +9,7 @@ import { bookCover, formatHours, openReader, playBook, progressText } from '../b
 import { go } from '../nav';
 import { offline } from '../offline';
 import { player, usePlayerValue } from '../player';
-import { colors, placeholderColor } from '../theme';
+import { placeholderColor } from '../theme';
 import type { AudioBook, BookProgress, EBook } from '../types';
 import { Icon } from './Icon';
 import { T } from './ui';
@@ -20,6 +21,8 @@ export const bookPath = (b: { id: string; kind: 'lydbok' | 'ebok' }) => (b.kind 
  * tittel og forfatter på en farge fra tittelen, med en rygg langs venstre kant.
  */
 export function BookCover({ b, width, rounded = 8 }: { b: { id: string; title: string; author?: string; hasCover: boolean; kind: 'lydbok' | 'ebok' }; width: number; rounded?: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const [failed, setFailed] = useState(false);
   const height = b.kind === 'ebok' ? Math.round(width * 1.5) : width;
   const id = bookCover(b);
@@ -30,11 +33,11 @@ export function BookCover({ b, width, rounded = 8 }: { b: { id: string; title: s
         <Image source={{ uri, cacheKey: api.imageKey(uri) }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} recyclingKey={uri} cachePolicy="memory-disk" onError={() => setFailed(true)} />
       ) : (
         <>
-          <LinearGradient colors={['rgba(255,255,255,0.10)', 'rgba(0,0,0,0.35)']} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[`rgba(${colors.blekk},0.10)`, 'rgba(0,0,0,0.35)']} style={StyleSheet.absoluteFill} />
           <View style={[s.spine, { width: Math.max(4, width * 0.05) }]} />
           <View style={{ flex: 1, padding: Math.max(8, width * 0.09), paddingLeft: Math.max(12, width * 0.14), justifyContent: 'space-between' }}>
             <T weight="extrabold" size={Math.max(11, Math.min(22, width / 7))} numberOfLines={4} style={{ letterSpacing: -0.3, lineHeight: Math.max(14, Math.min(26, width / 5.6)) }}>{b.title}</T>
-            {b.author ? <T size={Math.max(9, Math.min(13, width / 12))} weight="semibold" color="rgba(255,255,255,0.75)" numberOfLines={2}>{b.author}</T> : null}
+            {b.author ? <T size={Math.max(9, Math.min(13, width / 12))} weight="semibold" color={`rgba(${colors.blekk},0.75)`} numberOfLines={2}>{b.author}</T> : null}
           </View>
         </>
       )}
@@ -47,6 +50,8 @@ export function BookCover({ b, width, rounded = 8 }: { b: { id: string; title: s
 
 /** Tynn fremdriftslinje under omslaget. */
 export function ProgressLine({ p, width }: { p?: BookProgress | null; width: number }) {
+  const s = useStil();
+  const colors = useFarger();
   if (!p || p.percent <= 0) return null;
   return (
     <View style={[s.line, { width }]}>
@@ -57,6 +62,7 @@ export function ProgressLine({ p, width }: { p?: BookProgress | null; width: num
 
 /** En bok i rutenettet: omslag, tittel og forfatter (eller hvor langt du har kommet). */
 export function BookTile({ b, width, progress }: { b: AudioBook | EBook; width: number; progress?: BookProgress | null }) {
+  const colors = useFarger();
   const sub = progress ? progressText(b as { durationSec?: number }, progress) : b.author ?? '';
   return (
     <Pressable onPress={() => go(bookPath(b))} style={({ pressed }) => [{ width }, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={`${b.title}${b.author ? ` av ${b.author}` : ''}`}>
@@ -70,6 +76,8 @@ export function BookTile({ b, width, progress }: { b: AudioBook | EBook; width: 
 
 /** «Fortsett å lytte / lese»: omslag, tittel, kapittel eller prosent, og spill/les-knapp. */
 export function ContinueBook({ b, p, width }: { b: AudioBook | EBook; p: BookProgress; width: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const playingId = usePlayerValue((st) => st.queue[st.index]?.book?.id);
   const playing = usePlayerValue((st) => st.playing);
   const thisPlaying = b.kind === 'lydbok' && playingId === b.id;
@@ -98,7 +106,7 @@ export function ContinueBook({ b, p, width }: { b: AudioBook | EBook; p: BookPro
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   cover: { overflow: 'hidden' },
   spine: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.28)' },
   kindBadge: { position: 'absolute', right: 6, bottom: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.bg + 'B8', alignItems: 'center', justifyContent: 'center' },
@@ -106,6 +114,6 @@ const s = StyleSheet.create({
   lineFill: { height: '100%' },
   cont: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,107,90,0.16)' },
-  pillTrack: { width: 28, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' },
+  pillTrack: { width: 28, height: 4, borderRadius: 2, backgroundColor: `rgba(${colors.blekk},0.22)`, overflow: 'hidden' },
   pillFill: { height: '100%', backgroundColor: colors.accent },
-});
+}));

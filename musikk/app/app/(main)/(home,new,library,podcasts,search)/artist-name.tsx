@@ -1,15 +1,16 @@
+import { useFarger } from '../../../src/tema';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
 import { ErrorView, Loading } from '../../../src/components/ui';
-import { colors } from '../../../src/theme';
 
 // Åpne en artist ut fra navnet (for sanger uten artist-id, som fra YouTube Music): finn artisten i
 // biblioteket og gå dit; finnes den ikke, vis søket på navnet (med treff fra YouTube Music).
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9æøå]+/g, ' ').trim();
 
 export default function ArtistByName() {
+  const colors = useFarger();
   const { name = '' } = useLocalSearchParams<{ name?: string }>();
   const [feil, setFeil] = useState('');
   const [forsok, setForsok] = useState(0);

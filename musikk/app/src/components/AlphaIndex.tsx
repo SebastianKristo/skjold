@@ -1,7 +1,7 @@
+import { useFarger } from '../tema';
 import { useRef, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { scrollTick } from '../haptics';
-import { colors } from '../theme';
 import { T } from './ui';
 
 // Bokstavlista langs høyre kant (som i Musikk-appen): trykk eller dra for å hoppe i lista.
@@ -17,6 +17,7 @@ export function letterOf(name: string) {
 }
 
 export function AlphaIndex({ letters, onLetter, top = 0, bottom = 0 }: { letters: Set<string>; onLetter: (l: string) => void; top?: number; bottom?: number }) {
+  const colors = useFarger();
   const box = useRef<ComponentRef<typeof View>>(null);
   const geo = useRef({ y: 0, h: 1 });
   const last = useRef('');

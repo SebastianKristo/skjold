@@ -1,3 +1,4 @@
+import { lagStil } from '../tema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, Linking, Modal, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -62,11 +63,16 @@ const STANDARD: AppvelgerApp[] = [
   ['huske', 'Huske'], ['cloud', 'Cloud'], ['konto', 'Konto'],
 ].map(([id, name]) => ({ id: id!, name: name!, url: null }));
 
-const C = {
+const mørk = {
   kort: '#141415', kort2: '#1b1b1d', kort3: '#232325', linje: '#2a2a2d', tekst: '#f2f2ee', dempet: '#8b8b86', her: 'rgba(240,196,106,0.16)',
   // Favorittene: varm flate med svak gullkant.
   fav: '#221e17', favLinje: 'rgba(217,164,65,0.34)', favTittel: '#f0c46a', favHover: 'rgba(240,196,106,0.12)', gull: '#f0c46a', rod: '#e0705a',
 };
+
+const usePalett = lagStil(f => f.lys ? {
+  ...mørk, kort: f.bgDeep, kort2: f.surface, kort3: f.surface3, linje: f.line,
+  tekst: f.text, dempet: f.textDim, fav: f.gold + '0D', favTittel: f.gold,
+} : mørk);
 
 // ---------- favorittene ----------
 
@@ -192,6 +198,8 @@ export function useApper(hent: () => Promise<AppvelgerSvar>, aktiv = true) {
 export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: {
   svar: AppvelgerSvar | null; feil?: boolean; onValgt?: (a: AppvelgerApp) => void; skrift?: Skrifter; ramme?: boolean;
 }) {
+  const C = usePalett();
+  const s = useStil();
   const apps = svar?.apps?.length ? svar.apps : STANDARD;
   const installert = useInstallerte();
   const { valgte, endre } = useFavoritter();
@@ -337,7 +345,9 @@ export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: 
 }
 
 /** Rutenettikonet (3 × 3 prikker). */
-export function RutenettIkon({ size = 22, color = C.tekst }: { size?: number; color?: string }) {
+export function RutenettIkon({ size = 22, color: valgtFarge }: { size?: number; color?: string }) {
+  const C = usePalett();
+  const color = valgtFarge ?? C.tekst;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" stroke={color} strokeWidth={2.6} strokeLinecap="round" fill="none" />
@@ -348,9 +358,12 @@ export function RutenettIkon({ size = 22, color = C.tekst }: { size?: number; co
 /**
  * Rutenettknappen med panelet under seg. Esc (web), klikk utenfor og tilbake-knappen (Android) lukker.
  */
-export function AppvelgerKnapp({ hent, skrift, farge = C.tekst, størrelse = 40 }: {
+export function AppvelgerKnapp({ hent, skrift, farge: valgtFarge, størrelse = 40 }: {
   hent: () => Promise<AppvelgerSvar>; skrift?: Skrifter; farge?: string; størrelse?: number;
 }) {
+  const C = usePalett();
+  const s = useStil();
+  const farge = valgtFarge ?? C.tekst;
   const [åpen, setÅpen] = useState(false);
   const [pos, setPos] = useState({ top: 64, right: 12 });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- typene til ref på Pressable skiller mellom RN-versjoner
@@ -398,7 +411,9 @@ export function AppvelgerKnapp({ hent, skrift, farge = C.tekst, størrelse = 40 
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(f => {
+  const C = usePalett.forTema(f);
+  return StyleSheet.create({
   plassering: { position: 'absolute' },
   panel: {
     padding: 10, borderRadius: 26, backgroundColor: C.kort, borderWidth: 1, borderColor: C.linje,
@@ -442,4 +457,5 @@ const s = StyleSheet.create({
   logo: { width: 44, height: 44, borderRadius: 12 },
   navn: { color: C.tekst, fontSize: 13, fontWeight: '500' },
   fot: { color: C.dempet, fontSize: 12.5, lineHeight: 19, marginHorizontal: 8, marginTop: 10, marginBottom: 4 },
+});
 });

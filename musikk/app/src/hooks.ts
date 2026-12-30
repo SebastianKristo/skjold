@@ -3,12 +3,13 @@ import { sideLager } from './sideLager';
 import { sideDisk } from './sideDisk';
 import { useLibraryVersion } from './libraryVersion';
 import { Platform, useWindowDimensions } from 'react-native';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { WIDE_BREAKPOINT } from './theme';
 
 export interface Query<T> {
   data: T | undefined;
   error: string | undefined;
+  errorStatus?: number;
   loading: boolean;
   reload: () => void;
 }
@@ -16,7 +17,7 @@ export interface Query<T> {
 /** Enkel datahenting med lasting, feil og «last på nytt». */
 export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = true): Query<T> {
   const [data, setData] = useState<T>();
-  const [error, setError] = useState<string>();
+  const [feil, setError] = useState<Error>();
   const [loading, setLoading] = useState(enabled);
   const [nonce, setNonce] = useState(0);
   const fnRef = useRef(fn);
@@ -33,7 +34,7 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
     fnRef
       .current()
       .then((d) => alive && setData(d))
-      .catch((e: Error) => alive && setError(e.message))
+      .catch((e: Error) => alive && setError(e))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
@@ -42,7 +43,7 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
   }, [...deps, nonce, enabled]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
-  return { data, error, loading, reload };
+  return { data, error: feil?.message, errorStatus: feil instanceof ApiError ? feil.status : undefined, loading, reload };
 }
 
 /**

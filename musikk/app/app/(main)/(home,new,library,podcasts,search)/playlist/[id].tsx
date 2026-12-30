@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../../src/tema';
 import { toast } from '../../../../src/toast';
 import { AndroidTopBarVisible } from '../../../../src/components/Shell';
 import { useContext, useEffect, useState } from 'react';
@@ -13,11 +14,11 @@ import { player, useCurrentId } from '../../../../src/player';
 import { Glass } from '../../../../src/components/Glass';
 import { Icon } from '../../../../src/components/Icon';
 import { Cover, T } from '../../../../src/components/ui';
-import { colors } from '../../../../src/theme';
 import { go } from '../../../../src/nav';
 import { playingFromPlaylist, useResume } from '../../../../src/resume';
 
 export default function PlaylistScreen() {
+  const s = useStil();
   const sideMeny = useContext(AndroidTopBarVisible);
   const { id, velg } = useLocalSearchParams<{ id: string; velg?: string }>();
   const q = useLibraryPage(`playlist:${id}`,
@@ -71,6 +72,8 @@ export default function PlaylistScreen() {
 
 /** «Fortsett spillelisten»: der du slapp sist (som i YouTube Music). */
 function ResumeCard({ id, tracks }: { id: string; tracks: Track[] }) {
+  const s = useStil();
+  const colors = useFarger();
   const saved = useResume(id);
   const currentId = useCurrentId();
   const i = saved ? tracks.findIndex((t) => t.id === saved.trackId) : -1;
@@ -96,6 +99,8 @@ function ResumeCard({ id, tracks }: { id: string; tracks: Track[] }) {
 
 /** Foreslåtte sanger (som i Apple Music): trykk for å forhåndslytte, ⊕ for å legge til, ↻ for nye forslag. */
 function Suggestions({ playlistId, onAdded }: { playlistId: string; onAdded: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [round, setRound] = useState(0);
   const q = useQuery(() => api.playlistSuggestions(playlistId), [playlistId, round]);
   const [added, setAdded] = useState<Set<string>>(new Set());
@@ -146,14 +151,14 @@ function Suggestions({ playlistId, onAdded }: { playlistId: string; onAdded: () 
   );
 }
 
-const s = StyleSheet.create({
-  resume: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 14, padding: 16, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.07)' },
+const useStil = lagStil(colors => StyleSheet.create({
+  resume: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 14, padding: 16, borderRadius: 14, backgroundColor: `rgba(${colors.blekk},0.07)` },
   resumeBtn: { height: 42, paddingHorizontal: 22, borderRadius: 21, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   addSong: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingTop: 14 },
-  addIcon: { width: 56, height: 56, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
+  addIcon: { width: 56, height: 56, borderRadius: 6, backgroundColor: `rgba(${colors.blekk},0.1)`, alignItems: 'center', justifyContent: 'center' },
   card: { marginHorizontal: 16, marginTop: 8, marginBottom: 24, paddingHorizontal: 16, paddingVertical: 14 },
   head: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   text: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.15)' },
-});
+  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: `rgba(${colors.blekk},0.15)` },
+}));

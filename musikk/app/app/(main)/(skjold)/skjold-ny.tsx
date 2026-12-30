@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { bliMed, forlat } from '../../../modules/klang-lan';
 import { Sokepuls } from '../../../src/skjold/Sokepuls';
 import { Hoyttaler } from '../../../src/skjold/Hoyttaler';
@@ -13,7 +14,7 @@ import { Chip, T } from '../../../src/components/ui';
 import { Pressable } from '../../../src/components/Trykk';
 import { success, warn } from '../../../src/haptics';
 import { produktNavn } from '../../../src/cast/lanLogikk';
-import { colors, fonts, radius } from '../../../src/theme';
+import { fonts, radius } from '../../../src/theme';
 import { LAN_SOK, enhet, huskEnhet, sokEtterEnheter } from '../../../src/skjold/enheter';
 import {
   sjekkOppsett, normVert, OPPSETT_PASSORD, OPPSETT_VERT, ROM_FORSLAG, erSattOpp, forrigeSteg, nesteSteg, rensNavn, riktigEnhet, tolkQr,
@@ -24,7 +25,7 @@ import { Produktbilde } from '../../../src/skjold/Produktbilde';
 import { useQuery } from '../../../src/hooks';
 import { finnPaNettet } from '../../../src/cast/lan';
 import { skjoldModell, modeller, type Modell } from '../../../src/skjold/modell';
-import { skjoldStil } from '../../../src/skjold/ui';
+import { useSkjoldStil } from '../../../src/skjold/ui';
 import { BluetoothOppsett } from '../../../src/skjold/BluetoothOppsett';
 import { WifiValg } from '../../../src/skjold/WifiValg';
 import { Programvare } from '../../../src/skjold/Programvare';
@@ -33,6 +34,9 @@ type Vei = 'nett' | 'ny' | 'adresse' | 'qr';
 type Kandidat = { vert: string; status: EnhetStatus; sattOpp: boolean };
 
 export default function LeggTilSkjold() {
+  const skjoldStil = useSkjoldStil();
+  const s = useStil();
+  const colors = useFarger();
   const { igjen } = useLocalSearchParams<{ igjen?: string }>();
   const omvalg = normVert(igjen ?? '');
   const [steg, setSteg] = useState<OppsettSteg>('finn');
@@ -237,6 +241,7 @@ export default function LeggTilSkjold() {
 }
 
 function Tittel({ tittel, tekst }: { tittel: string; tekst: string }) {
+  const colors = useFarger();
   return (
     <View style={{ marginHorizontal: 20, marginTop: 10, gap: 8 }}>
       <T accessibilityRole="header" size={31} weight="bold" style={{ textAlign: 'center', letterSpacing: -1 }}>{tittel}</T>
@@ -251,6 +256,9 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
   vei: Vei; settVei: (v: Vei) => void; modell?: Modell; velgModell: (m?: Modell) => void;
   romnavn: string; settRomnavn: (n: string) => void;
 }) {
+  const skjoldStil = useSkjoldStil();
+  const s = useStil();
+  const colors = useFarger();
   const lyrion = useQuery(finnPaNettet, [], LAN_SOK && vei === 'nett');
   const radioer = lyrion.data?.filter(o => o.connected && o.kind === 'skjold' && skjoldModell(o.product) === 'rost') ?? [];
   const [kandidater, setKandidater] = useState<Kandidat[] | null>(null);
@@ -351,7 +359,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
         </>}
       </View>}
       {vei === 'nett' && <View style={s.finn}>
-        <View style={[s.sok, Platform.OS === 'android' && { borderRadius: 26, minHeight: 50, backgroundColor: '#2b292a' }]}>
+        <View style={[s.sok, Platform.OS === 'android' && { borderRadius: 26, minHeight: 50, backgroundColor: colors.lys ? colors.surface2 : '#2b292a' }]}>
           <Icon name="search" color={colors.textDim} size={19} />
           <TextInput value={filter} onChangeText={settFilter} accessibilityLabel="Søk etter rom eller modell"
             placeholder="Søk etter rom eller modell" placeholderTextColor={colors.textFaint} autoCorrect={false}
@@ -475,7 +483,7 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
         <T weight="semibold" size={14}>Adresse eller QR-tekst</T>
         <TextInput value={tekst} onChangeText={setTekst} onSubmitEditing={fraTekst} placeholder="For eksempel 192.0.2.20"
           placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType={Platform.OS === 'ios' ? 'url' : 'default'}
-          keyboardAppearance="dark" style={s.felt} accessibilityLabel="Adressen til enheten" />
+          keyboardAppearance={colors.lys ? 'light' : 'dark'} style={s.felt} accessibilityLabel="Adressen til enheten" />
         <Pressable accessibilityRole="button" style={[s.gull, (!tekst.trim() || opptatt) && { opacity: 0.6 }]}
           onPress={fraTekst} disabled={!tekst.trim() || opptatt}>
           <T color={colors.bg} weight="bold">{opptatt ? 'Kobler til …' : 'Legg til enhet'}</T>
@@ -492,6 +500,9 @@ function Finn({ koble, vei, settVei, modell, velgModell, romnavn, settRomnavn }:
 
 /** Etter Wi-Fi fra oppsett-nettet: telefonen må tilbake på hjemmenettet. Vi leter til enheten dukker opp der. */
 function VentPaHjemmenett({ ssid, kabel, id, onFunnet }: { ssid: string; kabel: boolean; id?: string; onFunnet: (vert: string, st: EnhetStatus) => void }) {
+  const skjoldStil = useSkjoldStil();
+  const s = useStil();
+  const colors = useFarger();
   const [forsok, setForsok] = useState(0);
   const [andre, setAndre] = useState<Funnet[]>([]);
   const ferdig = useRef(false);
@@ -553,6 +564,8 @@ function VentPaHjemmenett({ ssid, kabel, id, onFunnet }: { ssid: string; kabel: 
 }
 
 function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLagret: (n: string) => void }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [navn, setNavn] = useState(start.slice(0, 20));
   const [eget, setEget] = useState(!!start && !ROM_FORSLAG.includes(start));
   const [lagrer, setLagrer] = useState(false);
@@ -580,7 +593,7 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
       </View>
       {eget ? (
         <View style={{ marginHorizontal: 16, marginTop: 12, gap: 6 }}>
-          <TextInput value={navn} onChangeText={setNavn} maxLength={20} autoFocus placeholder="For eksempel Hytta" placeholderTextColor={colors.textFaint} keyboardAppearance="dark" style={skjoldStil.input} accessibilityLabel="Eget navn" />
+          <TextInput value={navn} onChangeText={setNavn} maxLength={20} autoFocus placeholder="For eksempel Hytta" placeholderTextColor={colors.textFaint} keyboardAppearance={colors.lys ? 'light' : 'dark'} style={skjoldStil.input} accessibilityLabel="Eget navn" />
           <T size={12} color={colors.textDim}>Maks 20 tegn.</T>
         </View>
       ) : null}
@@ -590,15 +603,15 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   sok: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, borderRadius: 14, backgroundColor: colors.surface2, marginBottom: 8 },
   finn: { marginHorizontal: 18, marginTop: 12, gap: 12 },
   stortKort: { backgroundColor: colors.surface2, borderRadius: 26, padding: 18, gap: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.line },
   modellkort: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface2, padding: 12, paddingLeft: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line },
   gull: { alignSelf: 'stretch', backgroundColor: colors.gold, borderRadius: 24, minHeight: 48, marginTop: 8, justifyContent: 'center', alignItems: 'center' },
   lenke: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  felt: { ...skjoldStil.input, backgroundColor: colors.surface3, minHeight: 50, borderRadius: 14 },
+  felt: { ...useSkjoldStil.forTema(colors).input, backgroundColor: colors.surface3, minHeight: 50, borderRadius: 14 },
   kandidat: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
   test: { flexDirection: 'row', gap: 12, marginHorizontal: 16, marginTop: 16 },
   testKnapp: { flex: 1, minHeight: 150, paddingVertical: 10, borderRadius: radius.lg, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: colors.line },
-});
+}));

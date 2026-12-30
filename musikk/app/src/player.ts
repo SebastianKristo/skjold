@@ -1,4 +1,5 @@
 import { hentSpilleko } from './cast/lan';
+import { mp3Start } from './mp3Start';
 import { velgVarighet } from './varighet';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -17,6 +18,7 @@ import { RECOVER_DELAYS, parseSaved, resumeQueue, snapshot, type SavedPlayer } f
 import { clearSavedPlayer, readSavedPlayer, writeSavedPlayer } from './playerSessionStore';
 import { toast } from './toast';
 import { stedNa } from './lyttested';
+import { ytDirekte } from './ytDirekteValg';
 
 
 // Låseskjermen, Dynamic Island og Kontrollsenter: forrige/neste sang (iOS skjuler knappene uten disse),
@@ -181,6 +183,8 @@ class Player {
     const { index, positionSec } = this.state;
     if (Platform.OS === 'web' || !pl || !this.wantPlay || this.state.output || !this.current) return;
     const gen = this.playGen;
+    // Starter ikke lyden rett fra YouTube innen to og et halvt sekund, tar serveren over.
+    const vent = !positionSec && AppState.currentState === 'active' && this.viaYt.has(this.current.id) && !api.utenServer ? 2500 : 12000;
     this.stallTimer = setTimeout(() => {
       this.stallTimer = null;
       if (gen !== this.playGen || pl !== this.playlist || !this.wantPlay || this.state.output || index !== this.state.index) return;
@@ -196,7 +200,7 @@ class Player {
         return;
       }
       const end = status.duration > 0 && status.currentTime >= status.duration - 0.25;
-      logg('vakthund', `ingen framdrift på 12 s: spiller=${status.playing} bufrer=${status.isBuffering} tid=${Math.round(status.currentTime)}s forrige=${Math.round(positionSec)}s app=${AppState.currentState}`);
+      logg('vakthund', `ingen framdrift på ${vent / 1000} s: spiller=${status.playing} bufrer=${status.isBuffering} tid=${Math.round(status.currentTime)}s forrige=${Math.round(positionSec)}s app=${AppState.currentState}`);
       // I bakgrunnen kommer ikke alltid ny status fram. Sier spilleren at den spiller, lar vi den være:
       // en ny start fra bakgrunnen kan iOS nekte, og da stopper musikken.
       if (Platform.OS === 'ios' && AppState.currentState !== 'active' && status.playing && !status.isBuffering && !end) {
@@ -211,11 +215,14 @@ class Player {
         return;
       }
       void this.restartNative(next, end ? 0 : this.lastPos || positionSec);
-    }, 12000);
+    }, vent);
   }
 
   private async restartNative(index: number, pos: number) {
     this.stopWatch();
+    // Gikk sangen rett fra YouTube, tar serveren over nå.
+    const feilet = this.state.queue[index];
+    if (feilet && this.viaYt.has(feilet.id)) ytDirekte.meldFeil(feilet.id);
     logg('omstart', `forsøk ${this.recoverTries + 1} av 3, fra ${Math.round(pos)}s, app=${AppState.currentState}`);
     if (this.recoverTries++ >= 2) {
       logg('omstart', 'ga opp: «Fikk ikke startet avspillingen»');
@@ -289,7 +296,7 @@ class Player {
       return;
     }
     // Svarer ikke serveren ennå (omstart etter oppdatering tar 5–30 s), venter vi litt til.
-    const fromServer = !offline.localUri(t.id) && !t.url;
+    const fromServer = !offline.localUri(t.id) && !t.url && !(this.viaYt.has(t.id) && ytDirekte.adresse(t.id));
     if (fromServer && !(await api.health())) return this.scheduleRecover();
     // En YouTube-sang som ikke vil spille (yt-dlp-feil), mens serveren svarer: hopp til neste i stedet for å prøve igjen.
     const next = this.state.index + 1;
@@ -382,6 +389,11 @@ class Player {
     }
     const progressed = s.playing && s.currentTime > 0 && s.currentTime !== this.state.positionSec;
     if (s.playing && s.currentTime > 0) this.lastPos = s.currentTime;
+    if (this.ytStart && progressed) {
+      if (this.ytStart.id === this.current?.id) logg('youtube', `lyd ${((now - this.ytStart.t) / 1000).toFixed(1)} s etter ${this.ytStart.neste ? 'sporbyttet' : 'trykket'}, ${this.viaYt.has(this.ytStart.id) ? 'rett fra YouTube' : 'via serveren'}`);
+      if (this.viaYt.has(this.ytStart.id)) ytDirekte.meldLyd();
+      this.ytStart = null;
+    }
     if (s.playing) {
       if (!this.playingSince) this.playingSince = now;
       if (progressed && now - this.playingSince > 10_000 && (this.recoverTries || this.state.reconnecting)) {
@@ -594,14 +606,41 @@ class Player {
   private pinned: { index: number; until: number; fixed: boolean } | null = null;
 
   /** Slå opp de neste YouTube-sangene i køen på serveren, så de starter med en gang. */
-  private warmAhead(from: number) {
+  private warmAhead(from: number, tatt = 0) {
     const ids = this.state.queue.slice(from, from + 3)
       .filter((t) => t.id.startsWith('youtube:') && !offline.localUri(t.id))
       .map((t) => t.id.slice('youtube:'.length));
-    api.ytWarm(ids);
+    if (!api.utenServer) api.ytWarm(ids);
     // Den neste: sjekk at den faktisk kan spilles (serveren laster den ned hvis strømmen avvises).
     // Går det ikke, tas den ut av køen, så spilleren går videre i stedet for å stoppe.
     const neste = this.state.queue[from];
+    if (neste && !offline.localUri(neste.id) && !api.demo) {
+      const uten = api.utenServer;
+      void ytDirekte.finn(neste.id, uten).then((a) => {
+        if (a) { if (!this.viaYt.has(neste.id)) this.byttKilde(neste.id); }
+        // Uten server kan den ikke spilles: ta den ut og prøv den etter. Bare noen få, for uten nett er det ikke sangen som er feil.
+        else if (uten && neste.id.startsWith('youtube:')) {
+          if (tatt >= 3 || this.state.queue[from]?.id !== neste.id || this.state.index !== from - 1) return;
+          this.dropUpcoming(neste.id);
+          this.warmAhead(from, tatt + 1);
+        }
+        else this.sjekkNeste(neste);
+      });
+    }
+  }
+
+  /** Den neste sangen er slått opp på telefonen: bytt adressen i spilleren før den starter. */
+  private byttKilde(id: string) {
+    if (this.remoteId() || this.queueOnly || !this.playlist) return;
+    const i = this.state.index + 1;
+    const t = this.state.queue[i];
+    if (t?.id !== id || this.playlist.currentStatus.currentIndex !== this.state.index) return;
+    this.playlist.insert(this.source(t), i);
+    this.playlist.remove(i + 1);
+  }
+
+  /** Sjekk at serveren kan spille den neste sangen. */
+  private sjekkNeste(neste: Track) {
     if (neste?.id.startsWith('youtube:') && !offline.localUri(neste.id) && !this.ytSjekket.has(neste.id)) {
       this.ytSjekket.add(neste.id);
       api.ytPrepare(neste.id.slice('youtube:'.length)).catch(async () => {
@@ -661,6 +700,8 @@ class Player {
     if (!this.state.queue[next]) return;
     this.warmAhead(next + 1);
     this.lastPos = 0;
+    const ny = this.state.queue[next];
+    if (Platform.OS !== 'web' && ny.id.startsWith('youtube:') && !offline.localUri(ny.id) && this.ytStart?.id !== ny.id) this.ytStart = { id: ny.id, t: Date.now(), neste: true };
     // Køen ble bygget på nytt etter at strømmen falt ut: samme sang, ikke et ekte bytte.
     const rb = this.rebuilding;
     if (rb && Date.now() < rb.until && next === rb.index) {
@@ -743,7 +784,7 @@ class Player {
   }
 
   private loadQueue(pl: AudioPlaylist, queue: Track[], index: number, retry = 0) {
-    const native = pl as AudioPlaylist & { replaceTracks?: (sources: { uri: string; name: string }[], index: number) => void };
+    const native = pl as AudioPlaylist & { replaceTracks?: (sources: { uri: string; name: string; headers?: Record<string, string> }[], index: number) => void };
     if (Platform.OS !== 'web' && native.replaceTracks) {
       // Ett kall for hele køen. Android beholder lokale filer også ved nytt forsøk.
       const attempt = Platform.OS === 'ios' ? retry : 0;
@@ -755,15 +796,25 @@ class Player {
     pl.skipTo(index);
   }
 
+  /** Sangene spilleren sist fikk en adresse rett til YouTube for. */
+  private viaYt = new Set<string>();
   private source(t: Track, attempt = 0) {
     // Etter feil prøver vi en fersk strøm, så MP3 for kilder som støtter omkoding.
     if (attempt && !t.url && !t.book && !t.podcast && !api.demo) {
       const uri = attempt === 1 ? api.streamUrl(t.id) : api.streamUrl(t.id, 192) + '&format=mp3';
       return { uri, name: t.title };
     }
+    // YouTube rett til telefonen (prøve): bare når adressen alt er slått opp. Ellers går lyden via serveren.
+    const direkte = offline.localUri(t.id) || api.demo ? null : ytDirekte.adresse(t.id);
+    if (!direkte) this.viaYt.delete(t.id);
+    else this.viaYt.add(t.id);
+    if (direkte) return { uri: direkte.uri, name: t.title, headers: direkte.headers };
     // Nedlastet? Spill fra telefonen, så det virker uten nett og sparer data.
     // Lagrede adresser kan ha en gammel nøkkel eller peke på den andre adressen (lokal/ekstern): lag dem på nytt.
-    return { uri: offline.localUri(t.id) ?? (t.url ? api.fresh(t.url) : api.streamUrl(t.id)), name: t.title };
+    const local = offline.localUri(t.id);
+    const uri = local ?? (t.url ? api.fresh(t.url) : api.streamUrl(t.id));
+    const song = Platform.OS === 'ios' && !local && !t.url && !t.book && !t.radio && !t.podcast && !api.demo && !t.id.startsWith('youtube:');
+    return { uri: song ? mp3Start(uri, t.quality?.codec) : uri, name: t.title };
   }
 
   // ---------- spill på en annen enhet (Squeezebox, Skjold) ----------
@@ -984,10 +1035,13 @@ class Player {
 
   /** Øker for hver ny kø: trykker du raskt på flere sanger, er det bare det siste trykket som gjelder. */
   private playGen = 0;
+  /** Måler tiden fra trykk til lyd for YouTube-sanger (vises i «Feilsøking»). */
+  private ytStart: { id: string; t: number; neste?: boolean } | null = null;
 
   async playList(tracks: Track[], startIndex = 0, opts: { context?: string; startAt?: number; keepOrder?: boolean } = {}) {
     if (!tracks[startIndex]) return;
     this.overtatt = undefined;
+    const trykket = Date.now();
     const gen = ++this.playGen;
     this.pendingSeek = opts.startAt && opts.startAt > (this.queueOnly ? 0 : 3) ? opts.startAt : null;
     // Ny kø: ingen «Fortsett» lenger, og ingen gamle forsøk på å få strømmen tilbake.
@@ -1035,6 +1089,13 @@ class Player {
     }
     const pl = await this.ensure();
     if (gen !== this.playGen) return; // en nyere kø har tatt over mens vi ventet
+    const forst = tracks[startIndex];
+    const yt = Platform.OS !== 'web' && forst.id.startsWith('youtube:') && !offline.localUri(forst.id) && !api.demo;
+    if (yt) {
+      await ytDirekte.klar(forst.id);
+      if (gen !== this.playGen) return;
+    }
+    this.ytStart = yt ? { id: forst.id, t: trykket } : null;
     this.flushPlay(this.current);
     const queue = tracks;
     const index = startIndex;

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -8,7 +9,6 @@ import { Screen } from '../../../src/components/Screen';
 import { Button, Chip, ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
 import { ingenBoker } from '../../../src/ingenBoker';
 import { useIsWide, useQuery } from '../../../src/hooks';
-import { colors } from '../../../src/theme';
 import { toast } from '../../../src/toast';
 import type { AudioBook, EBook } from '../../../src/types';
 
@@ -16,6 +16,8 @@ type Tab = 'lyd' | 'les';
 
 /** Bøker: lydbøker og e-bøker, med «Fortsett å lytte/lese» øverst og hele biblioteket under. */
 export default function Books() {
+  const s = useStil();
+  const colors = useFarger();
   const params = useLocalSearchParams<{ fane?: string }>();
   const [tab, setTab] = useState<Tab>(params.fane === 'les' ? 'les' : 'lyd');
   const [sort, setSort] = useState<BookSort>('nylig');
@@ -120,10 +122,10 @@ export default function Books() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
   row: { paddingHorizontal: 16, gap: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingHorizontal: 16, paddingTop: 12 },
   group: { paddingHorizontal: 16, paddingTop: 18 },
   empty: { margin: 16, padding: 18, gap: 8, borderRadius: 16, backgroundColor: colors.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-});
+}));

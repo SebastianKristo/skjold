@@ -1,12 +1,13 @@
+import { useFarger } from '../tema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Button, T } from '../components/ui';
-import { colors } from '../theme';
 import { skannetEnhet, tolkQr, erOppsettNett, type Qr } from './logikk';
 
 export function QrSkanner({ funnet, hjem }: { hjem?: boolean; funnet: (qr: Qr) => void }) {
+  const colors = useFarger();
   const [tilgang, beOm, sjekk] = useCameraPermissions();
   const [synlig, settSynlig] = useState(false);
   const [aktiv, settAktiv] = useState(AppState.currentState === 'active');

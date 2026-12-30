@@ -1,5 +1,5 @@
 type Sang = { title: string; artist: string };
-export const sangnøkkel = (t: Sang) => t.title.toLowerCase() + '|' + (t.artist ?? '').toLowerCase();
+export const sangnøkkel = (t: Sang) => (t.title ?? '').toLowerCase() + '|' + (t.artist ?? '').toLowerCase();
 
 export function fyllRuter<T extends Sang & { id: string }>(spor: T[], reserve: T[], skjult: ReadonlySet<string>) {
   const id = new Set<string>();

@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { useId } from 'react';
 import Svg, { ClipPath, Defs, Image as SvgImage, Path } from 'react-native-svg';
 import { Image, View, type ImageSourcePropType } from 'react-native';
@@ -76,6 +77,7 @@ function Spillerikon({ modell, bredde, hoyde }: {
 export function Produktbilde({ produkt, type, navn, bredde, hoyde }: {
   produkt?: string; type?: string; navn?: string; bredde: number; hoyde: number;
 }) {
+  const colors = useFarger();
   const modell = type ? spillerModell(type, produkt, navn) : skjoldModell(produkt);
   if (modell && erUtsnitt(modell)) {
     return <Spillerikon modell={modell} bredde={bredde} hoyde={hoyde} />;

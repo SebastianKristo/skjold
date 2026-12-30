@@ -4,6 +4,7 @@
 // - Ett svar per spørsmål. Nei er alltid med. Å lukke arket svarer ikke; da går spørsmålet ut av seg selv.
 // - Skjold OS sender aldri det riktige tallet hit, bare de tre valgene.
 // Nettverket ligger i innloggingslaget (osSporsmal, osSvar), reglene i src/osGodkjenn.ts.
+import { lagStil, useFarger } from '../tema';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, AppState, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -93,6 +94,8 @@ function Lag({ lukk, children }: { lukk: () => void; children: ReactNode }) {
 
 /** Selve arket. Eget, så det kan vises uten nettverk. */
 export function OsSporsmalArk({ q, borte = false, svar, lukk }: { q: OsSporsmal; borte?: boolean; svar: (ja: boolean, verdi?: string) => Promise<OsUtfall>; lukk: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const kant = useSafeAreaInsets();
   const rolig = useReduceMotion();
   const vis = useRef(new Animated.Value(0)).current;
@@ -219,7 +222,7 @@ export function OsSporsmalArk({ q, borte = false, svar, lukk }: { q: OsSporsmal;
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   plass: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   ark: { width: '100%', maxWidth: 520, maxHeight: '92%', backgroundColor: colors.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 20 },
   topp: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -231,4 +234,4 @@ const s = StyleSheet.create({
   nei: { minHeight: 52, borderRadius: radius.pill, backgroundColor: colors.dangerSurface, alignItems: 'center', justifyContent: 'center' },
   neiStor: { minHeight: 84, borderRadius: radius.xl },
   stempel: { width: 76, height: 76, borderRadius: 38, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-});
+}));

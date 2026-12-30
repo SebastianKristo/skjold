@@ -1,8 +1,8 @@
+import { useFarger } from '../tema';
 import { ActivityIndicator, Platform, StyleSheet } from 'react-native';
 import { Glass } from './Glass';
 import { Icon } from './Icon';
 import { Pressable } from './Trykk';
-import { colors } from '../theme';
 
 export function SpillelisteKnapp({ label, onPress, ferdig = false, aktiv = false, lagrer = false }: {
   label: string;
@@ -11,6 +11,7 @@ export function SpillelisteKnapp({ label, onPress, ferdig = false, aktiv = false
   aktiv?: boolean;
   lagrer?: boolean;
 }) {
+  const colors = useFarger();
   const android = Platform.OS === 'android';
   const farge = android ? (ferdig ? '#390B05' : '#FFB4A8') : colors.text;
   const knapp = (

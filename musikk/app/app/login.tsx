@@ -1,3 +1,4 @@
+import { Kontoramme, skrivebord } from '../src/components/Kontoramme';
 import { FirstRun, Pil, Topp } from '../src/components/FirstRun';
 import { farger, feiltekst, type Farger } from '../src/inngang';
 import { innlogging, type Server } from '../src/innlogging';
@@ -61,7 +62,7 @@ function Field({ icon, ...rest }: React.ComponentProps<typeof TextInput> & { ico
 function PrimaryButton({ title, onPress, busy, disabled }: { title: string; onPress: () => void; busy?: boolean; disabled?: boolean }) {
   const f = useContext(Tema);
   return (
-    <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" style={({ pressed }) => [{ opacity: disabled ? 0.45 : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+    <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" style={({ pressed }) => [{ opacity: disabled ? (skrivebord ? 0.72 : 0.45) : 1 }, pressed && { transform: [{ scale: 0.98 }] }]}>
       <View style={[s.primary, { backgroundColor: f.knapp }]}>
         <T weight="extrabold" size={17} color={f.knappTekst}>{busy ? 'Et øyeblikk …' : title}</T>
       </View>
@@ -76,8 +77,8 @@ export default function Login() {
   const [demo, visDemo] = useState(false);
   const insets = useSafeAreaInsets();
   const rolig = useReducedMotion();
-  const mork = useColorScheme() !== 'light';
-  const f = farger(mork);
+  const mork = useColorScheme() !== 'light' || skrivebord;
+  const f = skrivebord ? { ...farger(true), ark: '#101012', knapp: '#ff7866', felt: '#1a1a1b', kant: '#494448', dempet: '#b3afb1' } : farger(mork);
   // Delene som bare finnes i mørk drakt, får en mørk flate i lyst tema, slik at teksten kan leses.
   const flate = mork ? undefined : { backgroundColor: '#202127', borderRadius: 22, paddingHorizontal: 6 };
   const { width, height, fontScale } = useWindowDimensions();
@@ -319,9 +320,9 @@ export default function Login() {
   // Nettversjonen står alt på Musikk-serveren. Der er dette siden «Bruk lokal server», uten adressefelt.
   const paaServeren = Platform.OS === 'web' && !!lagret.fast;
   const loginStep = (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: skrivebord ? 12 : 14 }}>
       <View style={{ marginBottom: 6 }}>
-        <T weight="extrabold" size={paaServeren ? 28 : 32} style={{ letterSpacing: -1 }}>{paaServeren ? 'Bruk lokal server' : 'Logg inn'}</T>
+        <T weight="extrabold" size={skrivebord ? 39 : paaServeren ? 28 : 32} style={{ letterSpacing: -1 }}>{paaServeren ? 'Bruk lokal server' : 'Logg inn'}</T>
         {paaServeren ? <T color={colors.textDim} size={16} style={{ marginTop: 8, lineHeight: 23 }}>Koble rett til {title}-serveren din, uten Skjold-konto.</T> : null}
         {server ? (
           <Pressable onPress={() => go('server')} style={[s.serverChip, { backgroundColor: f.pille }]} accessibilityRole="button" accessibilityLabel="Bytt server">
@@ -388,7 +389,7 @@ export default function Login() {
           ) : null}
         </>
       )}
-      {Platform.OS === 'web' && server ? <View style={[{ marginTop: 8 }, flate]}><QrLogin serverUrl={server.url} /></View> : null}
+      {Platform.OS === 'web' && server ? <View style={[{ marginTop: 8 }, flate]}><QrLogin size={skrivebord ? (width < 940 ? 96 : 116) : undefined} serverUrl={server.url} /></View> : null}
       <T size={12} color={colors.textFaint} style={{ textAlign: 'center', marginTop: 4 }}>
         Brukere lages av den som eier serveren, under Innstillinger → Brukere.
       </T>
@@ -478,18 +479,19 @@ export default function Login() {
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: (Platform.OS !== 'ios' && kb > 0 ? kb : insets.bottom) + 24 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: skrivebord ? 0 : (Platform.OS !== 'ios' && kb > 0 ? kb : insets.bottom) + 24 }}
         keyboardShouldPersistTaps="handled"
         bounces={false}
       >
-        {typing ? <View style={{ height: insets.top + 12 }} /> : (
+        {skrivebord ? null : typing ? <View style={{ height: insets.top + 12 }} /> : (
           <View style={wide ? { width: outerW, alignSelf: 'center', marginTop: insets.top + 24, borderRadius: 36, overflow: 'hidden' } : undefined}>
             <Topp hoyde={wide ? 190 : insets.top + (height < 620 ? 120 : 190)} bredde={wide ? outerW : width} topp={wide ? 0 : insets.top} lav rolig={rolig}
               // Demo står på velkomsten. Går nettversjonen rett hit (lagret server), står den her. iPhone og iPad har en lenke nederst.
               demo={known && Platform.OS === 'web' ? () => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); } : undefined} opptatt={busy || finner} />
           </View>
         )}
-        <Animated.View style={[{ width: outerW, alignSelf: 'center', paddingHorizontal: wide ? 0 : 4, paddingTop: 22, gap: 14 }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
+        <Kontoramme demo={known ? () => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); } : undefined} opptatt={busy || finner}>
+        <Animated.View style={[skrivebord ? { gap: 14 } : { width: outerW, alignSelf: 'center', paddingHorizontal: wide ? 0 : 4, paddingTop: 22, gap: 14 }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             {tilbake ? (
               <Pressable onPress={() => go(step === 'code' ? 'login' : step === 'login' && !lagret.fast ? 'server' : 'welcome')} style={[s.pille, { borderColor: f.kant, backgroundColor: f.pille }]} accessibilityRole="button">
@@ -521,6 +523,7 @@ export default function Login() {
             </Pressable>
           ) : null}
         </Animated.View>
+        </Kontoramme>
       </ScrollView>
     </View>
     </Tema.Provider>

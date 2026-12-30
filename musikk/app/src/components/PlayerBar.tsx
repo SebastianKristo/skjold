@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { lukkSpiller } from '../lukkSpiller';
 import { Marquee } from './Marquee';
 import { dismissTrack } from '../dismissed';
@@ -14,7 +15,6 @@ import { go, åpneSpiller } from '../nav';
 import { chapterMenu } from './BookControls';
 import { usePodcastVideo } from '../video/usePodcastVideo';
 import { player, usePlayer } from '../player';
-import { colors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { trackMenu } from './media';
 import { Cover, T } from './ui';
@@ -31,6 +31,8 @@ const klemt = (x: number) => Math.max(0, Math.min(1, x));
  * `step`: hvor langt piltastene flytter (andel av hele streken). PageUp/PageDown flytter dobbelt, Home/End til endene.
  */
 export function Slider({ value, onChange, height = 4, label, live, step = 0.05 }: { value: number; onChange: (v: number) => void; height?: number; label: string; live?: boolean; step?: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const [w, setW] = useState(1);
   const [drag, setDrag] = useState<number | null>(null);
   const [hover, setHover] = useState(false);
@@ -82,7 +84,7 @@ export function Slider({ value, onChange, height = 4, label, live, step = 0.05 }
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => onChange(klemt(value + (e.nativeEvent.actionName === 'increment' ? step : -step)))}
     >
-      <View style={{ height, borderRadius: height / 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
+      <View style={{ height, borderRadius: height / 2, backgroundColor: `rgba(${colors.blekk},0.22)`, overflow: 'hidden' }}>
         <View style={{ height, width: `${v * 100}%`, backgroundColor: hover || drag != null ? colors.accent : colors.text }} />
       </View>
       {hover || drag != null ? <View pointerEvents="none" style={[s.knob, { left: v * w - 6 }]} /> : null}
@@ -124,6 +126,8 @@ function useHjul(el: unknown, endre: (d: number) => void) {
 
 
 function Tool({ icon, label, onPress, active }: { icon: IconName; label: string; onPress: () => void; active?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   return (
     <Pressable onPress={onPress} hitSlop={6} style={({ pressed }) => [s.tool, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={label}>
       <Icon name={icon} size={20} color={active ? colors.accent : colors.textDim} />
@@ -132,6 +136,8 @@ function Tool({ icon, label, onPress, active }: { icon: IconName; label: string;
 }
 
 export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
+  const s = useStil();
+  const colors = useFarger();
   const st = usePlayer();
   const t = st.queue[st.index];
   const { width } = useWindowDimensions();
@@ -261,7 +267,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   tittelLenke: { alignSelf: 'flex-start', maxWidth: '100%', borderBottomWidth: 1, borderBottomColor: 'transparent' },
   tittelLenkeOn: { borderBottomColor: colors.textDim },
   bar: { height: 84, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 16, backgroundColor: colors.surface },
@@ -280,4 +286,4 @@ const s = StyleSheet.create({
   saved: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ok, alignItems: 'center', justifyContent: 'center' },
   // Midt på streken uansett hvor høy glideren blir (den strekker seg i høyden i noen oppsett).
   knob: { position: 'absolute', width: 12, height: 12, borderRadius: 6, backgroundColor: colors.text, top: '50%', marginTop: -6 },
-});
+}));

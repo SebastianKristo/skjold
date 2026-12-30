@@ -1,3 +1,4 @@
+import { useFarger } from '../../../../src/tema';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -10,11 +11,11 @@ import { Screen } from '../../../../src/components/Screen';
 import { AlbumCard } from '../../../../src/components/media';
 import { tileColor } from '../../../../src/components/BrowseTile';
 import { Button, Cover, ErrorView, Loading, T } from '../../../../src/components/ui';
-import { colors } from '../../../../src/theme';
 import type { Album, Track } from '../../../../src/types';
 
 /** Én sjanger: fargebanner med omslag, «Spill»/«Tilfeldig», og alle albumene på tvers av kildene. */
 export default function GenreScreen() {
+  const colors = useFarger();
   const { name: raw } = useLocalSearchParams<{ name: string }>();
   const name = decodeURIComponent(raw ?? '');
   const q = useQuery(() => api.genre(name), [name]);
@@ -52,9 +53,9 @@ export default function GenreScreen() {
               <Cover key={a.id} coverId={a.coverId} seed={a.id} size={coverS} rounded={8} style={[s.cover, { right: i * coverS * 0.45, top: i * 8, zIndex: 3 - i, transform: [{ rotate: `${(i - 1) * 6}deg` }] }]} />
             ))}
           </View>
-          <T size={13} weight="semibold" color="rgba(255,255,255,0.85)">Sjanger</T>
+          <T size={13} weight="semibold" color={`rgba(${colors.blekk},0.85)`}>Sjanger</T>
           <T weight="extrabold" size={small ? 34 : 38} numberOfLines={2} style={{ letterSpacing: -1.2, maxWidth: small ? '55%' : '62%' }}>{q.data?.name ?? name}</T>
-          {q.data ? <T size={14} color="rgba(255,255,255,0.85)" style={{ marginTop: small ? 18 : 4 }}>{albums.length} album fra Navidrome, Jellyfin og Plex</T> : null}
+          {q.data ? <T size={14} color={`rgba(${colors.blekk},0.85)`} style={{ marginTop: small ? 18 : 4 }}>{albums.length} album fra Navidrome, Jellyfin og Plex</T> : null}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
             <Button title="Spill" icon="play" onPress={() => play(false)} loading={busy} disabled={!albums.length} />
             <Button title="Tilfeldig" icon="shuffle" variant="secondary" onPress={() => play(true)} disabled={!albums.length || busy} />

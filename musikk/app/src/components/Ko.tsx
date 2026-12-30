@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -6,7 +7,6 @@ import { menuProps } from './media';
 import { formatDuration } from '../hooks';
 import { player, usePlayerValue } from '../player';
 import { scrollTick, dragStart } from '../haptics';
-import { colors } from '../theme';
 import type { Track } from '../types';
 import { DUR, FJAER, fart, fjaer, gummi, reduceMotion } from '../motion';
 import { Sveip } from './Bevegelse';
@@ -20,6 +20,8 @@ import { Cover, T } from './ui';
 const RAD = 58;
 
 export function Ko({ fra, spor, onScrollLock }: { fra: number; spor: Track[]; onScrollLock?: (laast: boolean) => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const kanEndre = usePlayerValue(() => player.canEditQueue());
   const n = spor.length;
   // Faste nøkler (sangen, og hvilken gang den står i køen): radene beholder omslaget når de flyttes.
@@ -106,7 +108,7 @@ export function Ko({ fra, spor, onScrollLock }: { fra: number; spor: Track[]; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sig]);
 
-  if (!n) return <T color="rgba(255,255,255,0.65)">Ingenting mer i køen.</T>;
+  if (!n) return <T color={`rgba(${colors.blekk},0.65)`}>Ingenting mer i køen.</T>;
 
   return (
     <View>
@@ -120,12 +122,12 @@ export function Ko({ fra, spor, onScrollLock }: { fra: number; spor: Track[]; on
             <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={44} rounded={6} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <T weight="semibold" numberOfLines={1}>{x.title}</T>
-              <T size={13} color="rgba(255,255,255,0.65)" numberOfLines={1}>{x.artist}</T>
+              <T size={13} color={`rgba(${colors.blekk},0.65)`} numberOfLines={1}>{x.artist}</T>
             </View>
-            <T size={12} color="rgba(255,255,255,0.6)">{formatDuration(x.durationMs)}</T>
+            <T size={12} color={`rgba(${colors.blekk},0.6)`}>{formatDuration(x.durationMs)}</T>
             {kanEndre && n > 1 ? (
               <View {...pans[i]?.panHandlers} hitSlop={10} style={s.hank} accessibilityLabel={`Flytt ${x.title}`} accessibilityHint="Hold og dra for å flytte i køen">
-                <Icon name="list" size={20} color="rgba(255,255,255,0.55)" />
+                <Icon name="list" size={20} color={`rgba(${colors.blekk},0.55)`} />
               </View>
             ) : null}
           </Pressable>
@@ -164,8 +166,8 @@ export function Ko({ fra, spor, onScrollLock }: { fra: number; spor: Track[]; on
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12, height: RAD },
   hank: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
-  loftet: { backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 10, marginHorizontal: -8, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
-});
+  loftet: { backgroundColor: `rgba(${colors.blekk},0.08)`, borderRadius: 10, marginHorizontal: -8, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
+}));

@@ -5,7 +5,7 @@ import { api } from '../api';
 import { logg } from '../feilsok';
 import { oppstart } from '../oppstart';
 import { bakSkjoldOs, sjekkOkt } from '../skjoldOs';
-import { colors } from '../theme';
+import { Tema } from '../tema';
 import { Button, T } from './ui';
 
 export class Sidevern extends Component<{ children: ReactNode }, { feil: boolean; lasting?: boolean; borte?: boolean }> {
@@ -20,11 +20,14 @@ export class Sidevern extends Component<{ children: ReactNode }, { feil: boolean
     else this.setState({ borte: true });
   };
   componentDidCatch(e: unknown) {
-    // Bare typen: meldingen kan inneholde titler og adresser.
-    logg('side', `feilet (${e instanceof Error ? e.name : 'ukjent'})`);
+    // Meldingen kan inneholde titler og adresser. Bare feil i koden selv (navn på felter) tas med.
+    const kode = e instanceof TypeError || e instanceof ReferenceError ? `: ${e.message.slice(0, 120)}` : '';
+    logg('side', `feilet (${e instanceof Error ? e.name : 'ukjent'}${kode})`);
     oppstart.meldKlar();
   }
+  static contextType = Tema;
   render() {
+    const colors = this.context as React.ContextType<typeof Tema>;
     if (!this.state.feil) return this.props.children;
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }}>

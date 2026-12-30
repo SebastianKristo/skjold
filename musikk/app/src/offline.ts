@@ -641,6 +641,11 @@ export const offline = {
     return null;
   },
 
+  egneSpillelister() {
+    const bruker = eier();
+    return this.collections().filter(c => c.kind === 'playlist' && (!c.eier || c.eier === bruker));
+  },
+
   collections(): OfflineCollection[] {
     return Object.values(manifest.collections).sort((a, b) => b.addedAt.localeCompare(a.addedAt));
   },

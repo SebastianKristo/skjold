@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, Modal, PanResponder, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +8,6 @@ import { getItem, setItem } from '../storage';
 import { DUR, FJAER, NATIVE, fart, fjaer, gummi, inn, reduceMotion, useReduceMotion, utAnim } from '../motion';
 import { select } from '../haptics';
 import { useIsWide } from '../hooks';
-import { colors } from '../theme';
 import { forPlattform, lesSett, settVedStart, usette, type Nyhet } from '../nyheter';
 import { Pressable } from './Trykk';
 import { SkjoldMark } from './SkjoldMark';
@@ -79,6 +79,8 @@ export function NyheterHost({ av }: { av: boolean }) {
 }
 
 function Nyheter({ nyheter, onFerdig }: { nyheter: Nyhet[]; onFerdig: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const bredt = useIsWide();
   const rolig = useReduceMotion();
   const insets = useSafeAreaInsets();
@@ -182,10 +184,10 @@ function Nyheter({ nyheter, onFerdig }: { nyheter: Nyhet[]; onFerdig: () => void
             <LinearGradient colors={['#F6D78F', '#E9B85A', '#C98A2C']} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} />
             {/* Egen flate: på nett ble tegningen ellers liggende bak den gylne bakgrunnen. */}
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}><Illustrasjon navn={n.illustrasjon} /></View>
-            <Glass radius={16} tint="rgba(11,11,12,0.55)" style={s.merke}>
+            <Glass radius={16} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(11,11,12,0.55)'} style={s.merke}>
               <View style={s.merkeInne}>
                 <SkjoldMark size={11} />
-                <T weight="semibold" size={13} color="#F2F2EE">Nytt i Skjold Musikk{n.versjon ? ` ${n.versjon}` : ''}</T>
+                <T weight="semibold" size={13} color={colors.lys ? colors.text : '#F2F2EE'}>Nytt i Skjold Musikk{n.versjon ? ` ${n.versjon}` : ''}</T>
               </View>
             </Glass>
           </View>
@@ -324,14 +326,14 @@ function Illustrasjon({ navn }: { navn: Nyhet['illustrasjon'] }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   ark: {
     position: 'absolute',
     borderRadius: 40,
     backgroundColor: colors.surface,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: `rgba(${colors.blekk},0.08)`,
     shadowColor: '#000',
     shadowOpacity: 0.45,
     shadowRadius: 25,
@@ -345,5 +347,5 @@ const s = StyleSheet.create({
   prikk: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.surface3 },
   prikkPå: { backgroundColor: colors.text, transform: [{ scale: 1.25 }] },
   knapp: { height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-});
+}));
 

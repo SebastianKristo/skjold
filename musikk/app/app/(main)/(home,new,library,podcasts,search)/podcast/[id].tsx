@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../../src/tema';
 import { prov } from '../../../../src/prov';
 import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -12,13 +13,14 @@ import { EpisodeRow } from '../../../../src/components/Podcast';
 import { Icon } from '../../../../src/components/Icon';
 import { toast } from '../../../../src/toast';
 import { Button, Cover, ErrorView, Loading, T } from '../../../../src/components/ui';
-import { colors } from '../../../../src/theme';
 import { player } from '../../../../src/player';
 import { episodeTrack, progressOf } from '../../../../src/podcast';
 import { AutoLagring } from '../../../../src/components/PodkastLagring';
 
 /** Én podkast: stort bilde, Følg-knapp, beskrivelse og episodene (nyeste først). */
 export default function PodcastScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   const feedUrl = decodeURIComponent(id);
   const q = useQuery(() => api.podcastFeed(feedUrl), [feedUrl]);
@@ -57,8 +59,8 @@ export default function PodcastScreen() {
             </View>
             <View style={{ gap: 4 }}>
               <T weight="extrabold" size={28} style={{ letterSpacing: -0.6 }}>{f.title}</T>
-              {f.author ? <T weight="semibold" color="rgba(255,255,255,0.75)">{f.author}</T> : null}
-              <T size={12} color="rgba(255,255,255,0.6)">{[f.provider === 'podme' ? 'Podme' : 'Podkast', ...(f.categories ?? []).slice(0, 2), `${f.episodes.length} episoder`].join(' · ')}</T>
+              {f.author ? <T weight="semibold" color={`rgba(${colors.blekk},0.75)`}>{f.author}</T> : null}
+              <T size={12} color={`rgba(${colors.blekk},0.6)`}>{[f.provider === 'podme' ? 'Podme' : 'Podkast', ...(f.categories ?? []).slice(0, 2), `${f.episodes.length} episoder`].join(' · ')}</T>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Pressable onPress={toggleFollow} style={[s.follow, subscribed && s.following]} accessibilityRole="button">
@@ -99,9 +101,9 @@ export default function PodcastScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  follow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 16, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' },
+const useStil = lagStil(colors => StyleSheet.create({
+  follow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 16, borderRadius: 17, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.5)` },
   following: { borderColor: colors.teal, backgroundColor: 'rgba(61,214,198,0.15)' },
   playBig: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.surface3, justifyContent: 'center' },
-});
+}));

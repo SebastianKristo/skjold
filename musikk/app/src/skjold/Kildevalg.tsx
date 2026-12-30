@@ -1,9 +1,9 @@
-import { colors } from '../theme';
+import { useFarger } from '../tema';
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { Chip, T } from '../components/ui';
 import { kildeNavn } from './logikk';
-import { Linje, Seksjon, skjoldStil, VolumLinje } from './ui';
+import { Linje, Seksjon, useSkjoldStil, VolumLinje } from './ui';
 import type { kildevalg } from './utstyr';
 
 type Props = {
@@ -12,6 +12,8 @@ type Props = {
 };
 
 export function Kildevalg({ valg: v, send }: Props) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [apen, settApen] = useState(false);
   const bryter = (tittel: string, verdi: boolean | undefined, sti: string, under?: string) =>
     verdi !== undefined && <Linje tittel={tittel} under={under}>

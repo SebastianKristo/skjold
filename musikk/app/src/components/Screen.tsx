@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { sokTopp } from '../brettLayout';
 import { useFaneTopp } from '../faneTopp';
 import { useContext, useCallback, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
@@ -8,13 +9,14 @@ import { SafeAreaView, useSafeAreaInsets, initialWindowMetrics } from 'react-nat
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { useIsWide } from '../hooks';
 import { NATIVE_TABS } from '../nav';
-import { colors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Pressable } from './Trykk';
 import { Toppknapp, T, noteScroll } from './ui';
 import { AndroidTopBarVisible, useMainWidth, useBottomInset, useSideMargin, useSidebarHidden } from './Shell';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Brand, TopActions } from './TopBar';
 import { Glass } from './Glass';
+import { Omslagslys } from './Omslagslys';
 
 /** En knapp i navigasjonslinjen: SF Symbol på iOS (glass fra systemet), vårt eget ikon ellers. */
 export type HeaderItem = { label: string; icon: IconName; sf: SFSymbol; onPress: () => void; prominent?: boolean; /** Bare tekst (f.eks. «Avbryt»). */ text?: boolean };
@@ -81,11 +83,13 @@ function useTopGuard() {
 
 /** Felles side: stor tittel, valgfri tilbakeknapp og handlinger, rullbart innhold. */
 export function Screen<Item = never>({
-  rows, title, back, actions, items, groupActions, search, brand, bleed, extraBottom = 0, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
+  rows, title, back, omslagslys, actions, items, groupActions, search, brand, bleed, extraBottom = 0, children, onRefresh, refreshBackground, refreshing = false, scroll = true, scrollEnabled = true, hideHeader = false, headerField, pinned, rulleflate: Rulleflate = ScrollView,
 }: {
   title?: string;
   /** Hjem: logo til venstre og varsler/Recap/profil til høyre (som YT Music). */
   brand?: boolean;
+  /** Fargene fra omslaget som spilles, øverst på siden. */
+  omslagslys?: boolean;
   /** Innholdet starter helt øverst, under en gjennomsiktig navigasjonslinje (album, spillelister, artister). */
   bleed?: boolean;
   rows?: Pick<FlatListProps<Item>, 'data' | 'renderItem' | 'keyExtractor' | 'ListFooterComponent'>;
@@ -109,6 +113,7 @@ export function Screen<Item = never>({
   /** iOS: ligger fast øverst (under statuslinjen) over det som rulles, f.eks. søkefeltet mens du skriver. */
   pinned?: ReactElement;
 }) {
+  const colors = useFarger();
   const insets = useSafeAreaInsets();
   const winW = useMainWidth();
   const wide = useIsWide();
@@ -191,6 +196,7 @@ export function Screen<Item = never>({
             contentContainerStyle={{ paddingTop: 4, paddingBottom: 24 }}
             refreshControl={refresh}
           >
+            {omslagslys ? <Omslagslys /> : null}
             {children}
           </ScrollView>
         </SideSafe>
@@ -214,6 +220,7 @@ export function Screen<Item = never>({
               keyboardDismissMode="on-drag"
               refreshControl={refresh}
             >
+              {omslagslys ? <Omslagslys /> : null}
               {children}
             </Rulleflate>
           </View>
@@ -241,7 +248,7 @@ export function Screen<Item = never>({
       // Logoen står fritt (uten glass bak); knappene til høyre får mørkt glass som systemknappene.
       unstable_headerLeftItems: brand ? () => [{ type: 'custom' as const, element: <Brand />, hidesSharedBackground: true }] : undefined,
       unstable_headerRightItems: brand
-        ? () => [{ type: 'custom' as const, element: <Glass interactive radius={22} tint="rgba(28,28,28,0.55)" style={s.actionsGlass}><TopActions /></Glass>, hidesSharedBackground: true }]
+        ? () => [{ type: 'custom' as const, element: <Glass interactive radius={22} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(28,28,28,0.55)'} style={s.actionsGlass}><TopActions /></Glass>, hidesSharedBackground: true }]
         : items?.length
         ? () => items.map((i) => ({ type: 'button' as const, label: i.label, icon: { type: 'sfSymbol' as const, name: i.sf }, onPress: i.onPress, variant: i.prominent ? ('prominent' as const) : ('plain' as const) }))
         : undefined,
@@ -256,11 +263,17 @@ export function Screen<Item = never>({
         <SideSafe bleed={bleed && scroll}>
         {scroll ? (
           <ScrollView scrollEnabled={scrollEnabled} {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.bg }} contentInsetAdjustmentBehavior={bleed ? 'never' : 'automatic'} contentContainerStyle={{ paddingBottom: bleed ? insets.bottom + 110 : PAD ? 110 : 24, ...(bleed ? { paddingLeft: insets.left, paddingRight: insets.right } : null) }} refreshControl={refresh}>
+            {omslagslys ? <Omslagslys /> : null}
             {brand && title ? <T weight="extrabold" size={28} style={s.brandTitle}>{title}</T> : null}
             {children}
           </ScrollView>
         ) : (
           <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top + 96, paddingBottom: insets.bottom + 90 }}>{children}</View>
+        )}
+        {/* Demp omslag under den flytende fanelinjen. Behold systemets glass og treffområder. */}
+        {brand && !PAD && scroll && (
+          <LinearGradient pointerEvents="none" colors={[colors.bg + '00', colors.bg + 'AE', colors.bg + 'E6']}
+            locations={[0, 0.45, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 112 }} />
         )}
         </SideSafe>
       </>
@@ -275,7 +288,7 @@ export function Screen<Item = never>({
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: grouped ? 2 : 4 }}>
       {items?.map((i, index) => grouped && i.icon !== 'plus' ? (
         <Pressable key={i.label} accessibilityRole="button" accessibilityLabel={i.label} onPress={i.onPress}
-          style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2b292a',
+          style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.lys ? colors.surface2 : '#2b292a',
             borderRadius: 5, ...(index === 0 && { borderTopLeftRadius: 22, borderBottomLeftRadius: 22 }),
             ...(items[index + 1]?.icon === 'plus' && { borderTopRightRadius: 22, borderBottomRightRadius: 22, marginRight: 6 }) }}>
           <Icon name={i.icon === 'star' ? 'starOutline' : i.icon} size={21} />
@@ -322,6 +335,7 @@ export function Screen<Item = never>({
       scrollIndicatorInsets={{ bottom: bottomInset }}
       refreshControl={refresh}
     >
+      {omslagslys ? <Omslagslys /> : null}
       {header}
       <View style={fill}>{children}</View>
     </Rulleflate>
@@ -345,6 +359,7 @@ const s = StyleSheet.create({
  * Innholdet holder seg innenfor, så ingenting havner bak sidemenyen (som i Apple Music).
  */
 function SideSafe({ children, bleed }: { children: ReactNode; bleed?: boolean }) {
+  const colors = useFarger();
   // Sider med omslagsfarge helt ut (album, spillelister, podkaster): kantene skal ha fargen, så marginene
   // legges på innholdet i stedet (ellers vises en stripe i bakgrunnsfargen langs sidene på iPad).
   // Samme visningstype som ellers (SafeAreaView), bare uten sidekanter: en vanlig View her flyttet

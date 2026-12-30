@@ -1,9 +1,9 @@
+import { lagStil, useFarger } from '../tema';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { RATES, chapterAt, clock, formatRate } from '../books';
 import { tap } from '../haptics';
 import { player, usePlayerValue } from '../player';
-import { colors } from '../theme';
 import { Icon } from './Icon';
 import { showMenu } from './Menu';
 import { T } from './ui';
@@ -55,6 +55,8 @@ export function bookSleepMenu() {
 
 /** Under tidslinja for lydbøker: kapittelet som spilles, hastighet og sovetimer. */
 export function BookBar() {
+  const s = useStil();
+  const colors = useFarger();
   const t = usePlayerValue((s) => s.queue[s.index]);
   const pos = usePlayerValue((s) => Math.floor(s.positionSec));
   const rate = usePlayerValue((s) => s.bookRate);
@@ -68,10 +70,10 @@ export function BookBar() {
     <View style={s.wrap}>
       {ch ? (
         <Pressable onPress={() => { tap(); chapterMenu(); }} style={s.chapter} accessibilityRole="button" accessibilityLabel={`Kapittel ${ch.index + 1} av ${t.book.chapters.length}: ${ch.chapter.title}. Vis kapitler`}>
-          <T size={11} weight="semibold" color="rgba(255,255,255,0.55)" style={{ letterSpacing: 0.6 }}>KAPITTEL {ch.index + 1} AV {t.book.chapters.length}</T>
+          <T size={11} weight="semibold" color={`rgba(${colors.blekk},0.55)`} style={{ letterSpacing: 0.6 }}>KAPITTEL {ch.index + 1} AV {t.book.chapters.length}</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
             <T size={14} weight="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{ch.chapter.title}</T>
-            <Icon name="chevronDown" size={14} color="rgba(255,255,255,0.6)" />
+            <Icon name="chevronDown" size={14} color={`rgba(${colors.blekk},0.6)`} />
           </View>
         </Pressable>
       ) : null}
@@ -83,16 +85,16 @@ export function BookBar() {
           <Icon name="moon" size={14} color={sleepAt != null ? colors.accent : colors.text} />
           <T size={13} weight="semibold" color={sleepAt != null ? colors.accent : colors.text}>{sleepLabel}</T>
         </Pressable>
-        <T size={12} color="rgba(255,255,255,0.55)" style={{ fontVariant: ['tabular-nums'] }}>{clock(left)} igjen</T>
+        <T size={12} color={`rgba(${colors.blekk},0.55)`} style={{ fontVariant: ['tabular-nums'] }}>{clock(left)} igjen</T>
       </View>
     </View>
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   wrap: { alignItems: 'center', gap: 8, marginVertical: 6 },
   chapter: { alignItems: 'center', maxWidth: '100%', paddingHorizontal: 12 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
-  chipOn: { borderColor: colors.accent, backgroundColor: 'rgba(255,255,255,0.06)' },
-});
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.18)` },
+  chipOn: { borderColor: colors.accent, backgroundColor: `rgba(${colors.blekk},0.06)` },
+}));

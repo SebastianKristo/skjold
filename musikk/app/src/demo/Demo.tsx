@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Platform, BackHandler, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -7,7 +8,7 @@ import { Icon } from '../components/Icon';
 import { Pressable } from '../components/Trykk';
 import { Chip, IconButton, T } from '../components/ui';
 import { colors, radius } from '../theme';
-import { skjoldStil } from '../skjold/ui';
+import { useSkjoldStil } from '../skjold/ui';
 import { FlytendeFaner } from '../components/FlytendeFaner';
 import { Rom } from './Rom';
 
@@ -29,6 +30,8 @@ const ikon = ['home', 'library', 'mic', 'speaker', 'search'] as const;
 const tid = (sek: number) => Math.floor(sek / 60) + ':' + String(Math.floor(sek % 60)).padStart(2, '0');
 
 function Omslag({ id, stor }: { id: number; stor?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   return <LinearGradient colors={[spor[id].farge, colors.bgDeep]} start={{x:0,y:0}} end={{x:0.9,y:1}}
     style={[s.omslag, stor && s.stor]}>
     <Icon name="disc" size={stor ? 96 : 26} color={colors.text} />
@@ -37,6 +40,9 @@ function Omslag({ id, stor }: { id: number; stor?: boolean }) {
 
 // Hele økten lever i denne komponenten. Ingen token, serveradresse eller vanlig spillerøkt endres.
 export function Demo({ avslutt }: { avslutt: () => void }) {
+  const skjoldStil = useSkjoldStil();
+  const s = useStil();
+  const colors = useFarger();
   const { top, bottom } = useSafeAreaInsets();
   const [side, bytt] = useState<typeof sider[number]>('Hjem');
   const [id, velg] = useState(0);
@@ -192,7 +198,7 @@ export function Demo({ avslutt }: { avslutt: () => void }) {
   </View>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   rot: { flex: 1, backgroundColor: colors.bg, width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 10 },
   fleks: { flex: 1, minWidth: 0 },
   skjult: { display: 'none' },
@@ -207,4 +213,4 @@ const s = StyleSheet.create({
   fane: { flex: 1, minHeight: 54, gap: 4, alignItems: 'center', justifyContent: 'center' },
   spill: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.text },
   spor: { height: 6, backgroundColor: colors.surface3, borderRadius: 3, overflow: 'hidden' },
-});
+}));

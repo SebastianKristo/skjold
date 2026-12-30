@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { bekreft, prov } from '../../../src/prov';
 import { Kildelogo } from '../../../src/components/Kildelogo';
 import { SetupButton, SetupAdmin } from '../../../src/components/MusicSetup';
@@ -39,6 +40,7 @@ import { visNyheter } from '../../../src/components/Nyheter';
 import Constants from 'expo-constants';
 import { Share } from 'react-native';
 import { feilsok, tomLogg } from '../../../src/feilsok';
+import { KAN_YT_DIREKTE, settYtDirekte, useYtDirekte } from '../../../src/ytDirekteValg';
 import { klokke, somTekst } from '../../../src/feilsoklogg';
 import { settOsGodkjenning, useOsGodkjenning } from '../../../src/osGodkjennValg';
 import { player } from '../../../src/player';
@@ -53,6 +55,8 @@ const SLAG_NAVN = { lokal: 'lokal', tailscale: 'Tailscale', ekstern: 'ekstern' }
  * «Glem server» fjerner adressene og innloggingen, så du kan velge serveren på nytt.
  */
 function AddressCard() {
+  const s = useStil();
+  const colors = useFarger();
   const [local, setLocal] = useState(api.localUrl);
   const [external, setExternal] = useState(api.externalUrl);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -88,9 +92,9 @@ function AddressCard() {
       <T weight="bold">Adresser</T>
       <T size={13} color={colors.textDim}>Appen bruker den adressen som svarer: lokal først, så Tailscale, så ekstern. Nå: {api.serverUrl.replace(/^https?:\/\//, '')} ({SLAG_NAVN[api.adresseSlag()]})</T>
       <T size={12} weight="bold" color={colors.textDim}>LOKAL (HJEMME)</T>
-      <TextInput keyboardAppearance="dark" value={local} onChangeText={setLocal} placeholder="http://192.168.1.20:4747" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Lokal adresse" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={local} onChangeText={setLocal} placeholder="http://192.168.1.20:4747" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Lokal adresse" />
       <T size={12} weight="bold" color={colors.textDim}>EKSTERN (UTE)</T>
-      <TextInput keyboardAppearance="dark" value={external} onChangeText={setExternal} placeholder={EKSEMPEL_EKSTERN} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Ekstern adresse" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={external} onChangeText={setExternal} placeholder={EKSEMPEL_EKSTERN} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Ekstern adresse" />
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
         <Button title="Lagre" onPress={save} loading={busy} />
         <Button title="Finn hjemme" variant="secondary" onPress={findHome} disabled={busy} />
@@ -109,6 +113,8 @@ function AddressCard() {
 
 /** Android: se om det finnes en nyere versjon, og installer den rett fra appen. */
 function AndroidUpdateRow() {
+  const s = useStil();
+  const colors = useFarger();
   const q = useQuery(() => checkAndroidUpdate(), []);
   const [p, setP] = useState<number | null>(null);
   const u = q.data;
@@ -137,6 +143,7 @@ const PASSKEYS = Platform.OS === 'web' && typeof window !== 'undefined' && 'Publ
  * administreres i Skjold Cloud). De lokale passkeyene («Bare for denne serveren») er valgfrie, som reserve.
  */
 function PasskeysSection() {
+  const colors = useFarger();
   const info = useQuery(() => (api.serverUrl ? api.skjoldInfo(api.serverUrl) : Promise.resolve(null)), []);
   const universal = info.data?.passkey ? info.data : null;
   if (!universal && !PASSKEYS) return null;
@@ -171,6 +178,7 @@ function PasskeysSection() {
 }
 
 function PasskeyCard({ universal }: { universal: boolean }) {
+  const colors = useFarger();
   const list = useQuery(() => api.passkeys(), []);
   const [busy, setBusy] = useState(false);
   const add = async () => {
@@ -221,6 +229,8 @@ function PasskeyCard({ universal }: { universal: boolean }) {
 }
 
 function GitHubTokenCard() {
+  const s = useStil();
+  const colors = useFarger();
   const st = useQuery(() => api.settings(), []);
   const [v, setV] = useState('');
   const save = (token: string | null) => prov(api.saveSettings({ githubToken: token }).then(() => { setV(''); st.reload(); toast(token ? 'GitHub-nøkkelen er lagret' : 'GitHub-nøkkelen er fjernet'); }));
@@ -233,7 +243,7 @@ function GitHubTokenCard() {
             ? 'Android-appen henter nye bygg fra det offentlige skjold-repoet via serveren. Nøkkelen trengs ikke lenger, den brukes bare for eldre bygg i skjold-klang. Du kan fjerne den.'
             : 'Android-appen henter nye bygg fra det offentlige skjold-repoet via serveren. Det trengs ingen GitHub-nøkkel.'}
         </T>
-        <TextInput keyboardAppearance="dark" value={v} onChangeText={setV} placeholder={st.data?.githubToken ? 'Ny nøkkel (valgfritt)' : 'github_pat_…'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} secureTextEntry style={s.input} accessibilityLabel="GitHub-nøkkel" />
+        <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={v} onChangeText={setV} placeholder={st.data?.githubToken ? 'Ny nøkkel (valgfritt)' : 'github_pat_…'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} secureTextEntry style={s.input} accessibilityLabel="GitHub-nøkkel" />
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button title="Lagre" onPress={() => v.trim() && void save(v.trim())} disabled={!v.trim()} />
           {st.data?.githubToken ? <Button title="Fjern" variant="secondary" onPress={() => void save(null)} /> : null}
@@ -244,6 +254,8 @@ function GitHubTokenCard() {
 }
 
 function ServerCard({ admin, version }: { admin: boolean; version?: string }) {
+  const s = useStil();
+  const colors = useFarger();
   const { d, st, working, restarting } = useServerUpdate(admin);
   const behind = st?.behind ?? 0;
   const status = !admin || !d ? null
@@ -283,6 +295,8 @@ function ServerCard({ admin, version }: { admin: boolean; version?: string }) {
  * nettsøket), «Legg til DLNA-spiller» for hånd, og Lyrion-serverne som er lagt til av seg selv.
  */
 function DlnaDel({ etterSøk }: { etterSøk: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const st = useQuery(() => api.dlnaInnstillinger(), []);
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState<'legg' | 'sok' | null>(null);
@@ -340,7 +354,7 @@ function DlnaDel({ etterSøk }: { etterSøk: () => void }) {
         <T size={12} color={colors.textFaint}>I Docker med vanlig nettverk finner ikke serveren spillerne selv. Installer Skjold-finner (malen skjold-finner), så finnes de av seg selv. Ellers: legg dem til under.</T>
       ) : null}
       <Row style={{ gap: 10, alignItems: 'center' }}>
-        <TextInput keyboardAppearance="dark" value={url} onChangeText={setUrl} placeholder="http://192.168.1.40:49152/description.xml" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={[s.input, { flex: 1 }]} accessibilityLabel="Adressen til DLNA-spillerens beskrivelse" onSubmitEditing={() => void legg()} />
+        <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={url} onChangeText={setUrl} placeholder="http://192.168.1.40:49152/description.xml" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={[s.input, { flex: 1 }]} accessibilityLabel="Adressen til DLNA-spillerens beskrivelse" onSubmitEditing={() => void legg()} />
         <Button title="Legg til" variant="secondary" loading={busy === 'legg'} disabled={!/^https?:\/\//i.test(url.trim()) || Boolean(busy)} onPress={() => void legg()} />
       </Row>
       <T size={11} color={colors.textFaint}>«Legg til DLNA-spiller»: adressen til spillerens beskrivelse (description-XML). Den står ofte i spillerens app eller på ruteren.</T>
@@ -359,6 +373,8 @@ function DlnaDel({ etterSøk }: { etterSøk: () => void }) {
 
 /** Lyrion og Skjold: hvor Klang finner Squeezebox-, Skjold- og Røst-spillerne. */
 function OutputsCard() {
+  const s = useStil();
+  const colors = useFarger();
   const st = useQuery(() => api.outputSettings(), []);
   const [lms, setLms] = useState('');
   const [skjold, setSkjold] = useState('');
@@ -424,16 +440,16 @@ function OutputsCard() {
       ) : !lms.trim() && st.data?.lmsFeil ? (
         <T size={12} color={colors.textDim}>{st.data.lmsFeil}</T>
       ) : null}
-      <TextInput keyboardAppearance="dark" value={lms} onChangeText={setLms} placeholder={st.data?.lmsAuto ? `Tomt = ${st.data.lmsAuto.url}` : 'Tomt = finn selv, eller 192.168.1.20:9000 (flere med komma)'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Lyrion-adresse" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={lms} onChangeText={setLms} placeholder={st.data?.lmsAuto ? `Tomt = ${st.data.lmsAuto.url}` : 'Tomt = finn selv, eller 192.168.1.20:9000 (flere med komma)'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Lyrion-adresse" />
       <T size={12} weight="semibold" color={colors.textDim}>EN SKJOLD-ENHET (FINNER DE ANDRE)</T>
-      <TextInput keyboardAppearance="dark" value={skjold} onChangeText={setSkjold} placeholder="192.168.1.30 (valgfritt: de som spiller via Lyrion, finnes selv)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Skjold-adresse" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={skjold} onChangeText={setSkjold} placeholder="192.168.1.30 (valgfritt: de som spiller via Lyrion, finnes selv)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Skjold-adresse" />
       <T size={12} weight="semibold" color={colors.textDim}>ADRESSEN LYRION HENTER MUSIKK FRA</T>
       {/* Tomt felt: serveren velger selv adressen på hjemmenettet som svarer (ikke den offentlige). */}
       {!base.trim() ? brukesNå(st.data?.streamBaseAuto) : null}
-      <TextInput keyboardAppearance="dark" value={base} onChangeText={setBase} placeholder={st.data?.streamBaseAuto ? `Tomt = ${st.data.streamBaseAuto.url}` : 'Tomt = finn selv, eller http://192.168.1.20:4747'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Lyrion" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={base} onChangeText={setBase} placeholder={st.data?.streamBaseAuto ? `Tomt = ${st.data.streamBaseAuto.url}` : 'Tomt = finn selv, eller http://192.168.1.20:4747'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Lyrion" />
       <T size={12} weight="semibold" color={colors.textDim}>ADRESSEN SKJOLD-ENHETENE HENTER MUSIKK FRA</T>
       {!enhetBase.trim() ? brukesNå(st.data?.streamBaseEnhetAuto) : null}
-      <TextInput keyboardAppearance="dark" value={enhetBase} onChangeText={setEnhetBase} placeholder={st.data?.streamBaseEnhetAuto ? `Tomt = ${st.data.streamBaseEnhetAuto.url}` : 'Tomt = finn selv, eller http://192.168.1.20:4747'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Skjold-enhetene" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={enhetBase} onChangeText={setEnhetBase} placeholder={st.data?.streamBaseEnhetAuto ? `Tomt = ${st.data.streamBaseEnhetAuto.url}` : 'Tomt = finn selv, eller http://192.168.1.20:4747'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Skjold-enhetene" />
       <T size={12} color={colors.textFaint}>La feltene stå tomme, så velger serveren adressen sin på hjemmenettet, og testen under finner den som virker. Det ene feltet overstyrer ikke det andre. Skriv inn en adresse bare hvis enhetene ikke får spilt.</T>
       {st.data?.streamBaseFjernet ? <T size={12} color={colors.textDim}>Den offentlige adressen {st.data.streamBaseFjernet} er fjernet fra feltet. Den brukes bare når ingen adresse på hjemmenettet virker.</T> : null}
       <Button title="Lagre og finn enheter" onPress={save} loading={busy} disabled={!st.data} />
@@ -466,6 +482,8 @@ function OutputsCard() {
 
 /** Podme-abonnementet: podkastene du følger der, med premium-episoder, vises under Podkaster. */
 function PodmeCard() {
+  const s = useStil();
+  const colors = useFarger();
   const st = useQuery(() => api.podme(), []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -516,8 +534,8 @@ function PodmeCard() {
       </T>
       {!configured || editing ? (
         <>
-          <TextInput keyboardAppearance="dark" value={email} onChangeText={setEmail} placeholder="E-post" placeholderTextColor={colors.textFaint} autoCapitalize="none" keyboardType="email-address" autoComplete="email" style={s.input} accessibilityLabel="Podme e-post" />
-          <TextInput keyboardAppearance="dark" value={password} onChangeText={setPassword} placeholder={configured ? 'Nytt passord (tomt = behold)' : 'Passord'} placeholderTextColor={colors.textFaint} secureTextEntry autoComplete="password" style={s.input} accessibilityLabel="Podme passord" onSubmitEditing={save} />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={email} onChangeText={setEmail} placeholder="E-post" placeholderTextColor={colors.textFaint} autoCapitalize="none" keyboardType="email-address" autoComplete="email" style={s.input} accessibilityLabel="Podme e-post" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={password} onChangeText={setPassword} placeholder={configured ? 'Nytt passord (tomt = behold)' : 'Passord'} placeholderTextColor={colors.textFaint} secureTextEntry autoComplete="password" style={s.input} accessibilityLabel="Podme passord" onSubmitEditing={save} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button title="Logg inn og test" onPress={save} loading={busy} disabled={!email.trim() || (!configured && !password)} />
             {editing ? <Button title="Avbryt" variant="ghost" onPress={() => setEditing(false)} /> : null}
@@ -586,6 +604,8 @@ function PodmeCard() {
 
 /** Bøker: mappene på serveren og Audiobookshelf (valgfritt), og «Let etter nye bøker». */
 function BooksCard() {
+  const s = useStil();
+  const colors = useFarger();
   const st = useQuery(() => api.bookSettings(), []);
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
@@ -629,8 +649,8 @@ function BooksCard() {
       <Button title="Let etter nye bøker" variant="secondary" onPress={scan} loading={busy === 'skann'} />
       <T weight="bold" style={{ marginTop: 8 }}>Audiobookshelf (valgfritt)</T>
       <T size={13} color={colors.textDim}>Bøkene i Audiobookshelf kommer med under Bøker. API-tokenet finner du i Audiobookshelf under Innstillinger → Brukere.</T>
-      <TextInput keyboardAppearance="dark" value={url} onChangeText={setUrl} placeholder="https://bok.eksempel.no" placeholderTextColor={colors.textFaint} autoCapitalize="none" keyboardType="url" style={s.input} accessibilityLabel="Adressen til Audiobookshelf" />
-      <TextInput keyboardAppearance="dark" value={token} onChangeText={setToken} placeholder={d?.absToken ? 'Nytt API-token (tomt = behold)' : 'API-token'} placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" style={s.input} accessibilityLabel="API-token til Audiobookshelf" onSubmitEditing={save} />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={url} onChangeText={setUrl} placeholder="https://bok.eksempel.no" placeholderTextColor={colors.textFaint} autoCapitalize="none" keyboardType="url" style={s.input} accessibilityLabel="Adressen til Audiobookshelf" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={token} onChangeText={setToken} placeholder={d?.absToken ? 'Nytt API-token (tomt = behold)' : 'API-token'} placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" style={s.input} accessibilityLabel="API-token til Audiobookshelf" onSubmitEditing={save} />
       <Button title={url.trim() ? 'Lagre og test' : 'Lagre'} onPress={save} loading={busy === 'lagre'} />
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
     </Card>
@@ -639,6 +659,7 @@ function BooksCard() {
 
 /** Hent sangtekster til hele biblioteket fra LRCLIB (bakgrunnsjobb på serveren). */
 function LyricsCard() {
+  const colors = useFarger();
   const [st, setSt] = useState<LyricsScanState | null>(null);
   useEffect(() => {
     let alive = true;
@@ -687,6 +708,7 @@ function LyricsCard() {
 
 /** Hold spillelistene like i Navidrome, Jellyfin og Plex (samme navn = samme liste). */
 function PlaylistSyncCard() {
+  const colors = useFarger();
   const [st, setSt] = useState<PlaylistSyncState | null>(null);
   useEffect(() => {
     let alive = true;
@@ -741,6 +763,8 @@ const ROLE_TEXT: Record<string, [string, string]> = {
 };
 /** Skjold Cloud: automatisk kobling med nøkkelen, Skjold-adresse med tunnel og «Logg inn med Skjold». */
 function CloudCard() {
+  const s = useStil();
+  const colors = useFarger();
   const st = useQuery(() => api.cloud(), []);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -799,7 +823,7 @@ function CloudCard() {
           {d.envKey ? ' SKJOLD_CLOUD_KEY er satt på serveren.' : ''}
         </T>
         {d.message ? <T size={12} color={d.state === 'invalid_key' || d.state === 'error' ? colors.danger : colors.gold}>{d.message}</T> : null}
-        <TextInput keyboardAppearance="dark" value={key} onChangeText={setKey} placeholder="skk_…" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} secureTextEntry style={s.input} accessibilityLabel="Koblingsnøkkel fra Skjold Cloud" />
+        <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={key} onChangeText={setKey} placeholder="skk_…" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} secureTextEntry style={s.input} accessibilityLabel="Koblingsnøkkel fra Skjold Cloud" />
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button title={busy ? 'Kobler til …' : 'Koble til'} onPress={() => key.trim() && void save()} disabled={!key.trim() || busy} />
         </View>
@@ -809,6 +833,8 @@ function CloudCard() {
 }
 
 function ClusterCard() {
+  const s = useStil();
+  const colors = useFarger();
   const [info, setInfo] = useState<ClusterInfo | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -910,6 +936,8 @@ const KIND_HELP: Record<SourceKind, string> = {
 };
 
 export default function Settings() {
+  const s = useStil();
+  const colors = useFarger();
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
   const admin = !user || user.role === 'admin';
   const sources = useQuery(() => api.sources(), [], admin);
@@ -955,7 +983,7 @@ export default function Settings() {
   add(!desk && Platform.OS === 'android' && { id: 'varsler', label: 'Innloggingsvarsler', icon: 'lock', tint: colors.surface3, content: (
     <Card style={{ marginHorizontal: 16 }}><PushRad forst /></Card>
   ) });
-  add(!desk && { id: 'feilsok', label: 'Feilsøking', icon: 'history', tint: colors.surface3, content: <><OsProve /><Feilsoking /></> });
+  add(!desk && { id: 'feilsok', label: 'Feilsøking', icon: 'history', tint: colors.surface3, content: <><OsProve /><YtDirekteProve /><Feilsoking /></> });
   add(!desk && admin && { id: 'github', label: 'Android-oppdateringer', icon: 'download', tint: colors.surface3, content: <GitHubTokenCard /> });
   add({ id: 'server', label: 'Server', icon: 'server', tint: '#5A5A66', content: (<>
     <ServerCard admin={admin} version={settings.data?.version} />
@@ -1118,11 +1146,12 @@ const SOKEORD: Record<string, string> = {
   reserve: 'hytte klynge foretrukket',
   github: 'nøkkel token',
   radio: 'autospill kjent balansert utforsk',
-  feilsok: 'debug logg feil stopper avspilling',
+  feilsok: 'debug logg feil stopper avspilling youtube direkte prøve',
 };
 
 /** Prøve (OS-020): svar på spørsmål fra Skjold OS i appen. Av fra start, og bare for innlogging via Skjold OS. */
 function OsProve() {
+  const colors = useFarger();
   const paa = useOsGodkjenning();
   if (!innlogging.kanSvareOs()) return null;
   return (
@@ -1136,8 +1165,25 @@ function OsProve() {
   );
 }
 
+/** YouTube-lyden rett til telefonen i stedet for via serveren. */
+function YtDirekteProve() {
+  const colors = useFarger();
+  const paa = useYtDirekte();
+  if (!KAN_YT_DIREKTE || !YUBAL_ENABLED) return null;
+  return (
+    <Card style={{ marginHorizontal: 16, marginBottom: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <T weight="semibold">YouTube rett til telefonen (prøve)</T>
+        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>Telefonen henter lyden fra YouTube selv. Går det ikke, brukes serveren. YouTube ser da adressen til nettet ditt. Loggen under viser hvor lang tid hver sang brukte.</T>
+      </View>
+      <Switch value={paa} onValueChange={settYtDirekte} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="YouTube rett til telefonen, prøve" />
+    </Card>
+  );
+}
+
 /** «Feilsøking»: de siste hendelsene i appen, til å dele når noe ikke virker. Ingen adresser eller tilgang lagres. */
 function Feilsoking() {
+  const colors = useFarger();
   const linjer = useSyncExternalStore(feilsok.abonner, feilsok.les, feilsok.les);
   const [kopiert, setKopiert] = useState(false);
   const p = player.state;
@@ -1185,6 +1231,8 @@ function NedlastetTekst() {
 
 /** Serveren som et banner øverst: versjon, kilder og nedlastet. Blir rødt når serveren ikke svarer. */
 function ServerBanner({ versjon, feil, laster, kilderPaa, kilderNede }: { versjon?: string; feil: boolean; laster: boolean; kilderPaa?: number; kilderNede: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const kilder = kilderPaa === undefined ? 'Sjekker kildene …' : kilderNede ? `${kilderNede} ${kilderNede === 1 ? 'kilde' : 'kilder'} svarer ikke` : kilderPaa ? `${kilderPaa} ${kilderPaa === 1 ? 'kilde' : 'kilder'} på` : 'Ingen kilder på';
   const inni = (
     <>
@@ -1193,7 +1241,7 @@ function ServerBanner({ versjon, feil, laster, kilderPaa, kilderNede }: { versjo
           <T weight="bold" size={19} color="#fff">{feil ? 'Ingen kontakt' : 'Serveren'}</T>
           {versjon && !feil ? <View style={s.bannerMerke}><T size={12} weight="bold" color="#fff" style={{ fontFamily: fonts.mono }}>v{versjon}</T></View> : null}
         </View>
-        <T size={13} color="rgba(255,255,255,0.86)">
+        <T size={13} color={`rgba(${colors.blekk},0.86)`}>
           {feil ? 'Serveren svarer ikke. Sjekk adressene.' : laster && !versjon ? 'Sjekker serveren …' : <>{kilder}{OFFLINE_SUPPORTED ? <NedlastetTekst /> : null}</>}
         </T>
       </View>
@@ -1215,6 +1263,8 @@ const RADIO_IKON: IconName[] = ['disc', 'sliders', 'sparkle'];
 
 /** «Radio og autospill» som tre store valg, med merke under det som er valgt. */
 function RadioFliser() {
+  const s = useStil();
+  const colors = useFarger();
   const niva = useRadioNiva();
   const tekst = niva === 0 ? 'Mest sanger du kjenner, i samme stemning.' : niva === 2 ? 'Nesten bare sanger du ikke har hørt, fra lignende artister.' : 'En blanding: mest nytt, med noen kjente innimellom.';
   return (
@@ -1242,6 +1292,8 @@ function RadioFliser() {
 }
 
 function Radlinje({ r, sti, fare }: { r: Rad; sti?: string; fare?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   const under = sti ?? r.hint;
   return (
     <Pressable onPress={r.onPress} accessibilityRole="button" accessibilityLabel={r.verdi ? `${r.label}, ${r.verdi}` : r.label}
@@ -1262,6 +1314,8 @@ function Hovedside({ admin, user, panes, icon, reloadAll, versjon, serverFeil, s
   admin: boolean; user: User | null | undefined; panes: Side[]; icon: string; reloadAll: () => void;
   versjon?: string; serverFeil: boolean; serverLaster: boolean; kilderPaa?: number; kilderNede: number;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   const [find, setFind] = useState('');
   const rolig = useReducedMotion();
   const aar = new Date().getFullYear();
@@ -1311,7 +1365,7 @@ function Hovedside({ admin, user, panes, icon, reloadAll, versjon, serverFeil, s
       <LinearGradient pointerEvents="none" colors={['rgba(255,107,90,0)', 'rgba(255,107,90,0.2)', 'rgba(255,107,90,0.06)', 'rgba(255,107,90,0)']} locations={[0, 0.3, 0.7, 1]} style={s.glod} />
       <View style={s.sok}>
         <Icon name="search" size={18} color={colors.textDim} />
-        <TextInput keyboardAppearance="dark" value={find} onChangeText={setFind} placeholder="Søk i innstillinger" placeholderTextColor={colors.textFaint} style={s.iosFindInput} accessibilityLabel="Søk i innstillinger" autoCorrect={false} />
+        <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={find} onChangeText={setFind} placeholder="Søk i innstillinger" placeholderTextColor={colors.textFaint} style={s.iosFindInput} accessibilityLabel="Søk i innstillinger" autoCorrect={false} />
       </View>
       {q ? (
         treff.length ? (
@@ -1357,6 +1411,7 @@ function Hovedside({ admin, user, panes, icon, reloadAll, versjon, serverFeil, s
 
 /** «Radio: Kjent / Balansert / Utforsk»: hvor mye nytt radio og autospill skal ha (lagres på enheten). */
 function RadioValgKort() {
+  const colors = useFarger();
   const niva = useRadioNiva();
   const tekst = niva === 0 ? 'Mest sanger du kjenner, i samme stemning.' : niva === 2 ? 'Nesten bare sanger du ikke har hørt, fra lignende artister.' : 'En blanding: mest nytt, med noen kjente innimellom.';
   return (
@@ -1403,6 +1458,8 @@ function avatarMenu(has: boolean, setMsg: (m: { ok: boolean; text: string } | nu
 
 /** Tofaktor: QR-kode (eller «Åpne i autentiseringsapp» på telefonen), bekreft med kode, vis reservekoder én gang. */
 function TwoFactor({ enabled }: { enabled: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   const [open, setOpen] = useState(false);
   const [setup, setSetup] = useState<{ secret: string; uri: string; qr: string } | null>(null);
   const [code, setCode] = useState('');
@@ -1447,7 +1504,7 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
               <T size={13} color={colors.textDim}>
                 Når du logger inn, spør {APP_NAME} etter en kode fra autentiseringsappen i tillegg til passordet.{left !== null ? ` ${left} reservekoder igjen.` : ''}
               </T>
-              <TextInput keyboardAppearance="dark" value={password} onChangeText={setPassword} placeholder="Passordet ditt" placeholderTextColor={colors.textFaint} secureTextEntry style={s.input} accessibilityLabel="Passord" textContentType="password" />
+              <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={password} onChangeText={setPassword} placeholder="Passordet ditt" placeholderTextColor={colors.textFaint} secureTextEntry style={s.input} accessibilityLabel="Passord" textContentType="password" />
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                 <Button title="Nye reservekoder" variant="secondary" disabled={!password || busy} onPress={() => run(async () => setCodes(await api.newRecoveryCodes(password)))} />
                 <Button title="Slå av" variant="ghost" disabled={!password || busy} onPress={() => run(async () => { await api.disableTwoFactor(password); setPassword(''); })} />
@@ -1464,7 +1521,7 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
               <View style={s.qr}><SvgXml xml={setup.qr} width={180} height={180} /></View>
               <T size={12} color={colors.textFaint} style={{ textAlign: 'center' }}>Eller skriv inn nøkkelen:</T>
               <T selectable size={13} weight="semibold" style={{ textAlign: 'center', letterSpacing: 1.5 }}>{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</T>
-              <TextInput keyboardAppearance="dark" value={code} onChangeText={setCode} placeholder="6-sifret kode" placeholderTextColor={colors.textFaint} keyboardType="number-pad" textContentType="oneTimeCode" maxLength={7} style={s.input} accessibilityLabel="Kode fra appen" onSubmitEditing={confirm} />
+              <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={code} onChangeText={setCode} placeholder="6-sifret kode" placeholderTextColor={colors.textFaint} keyboardType="number-pad" textContentType="oneTimeCode" maxLength={7} style={s.input} accessibilityLabel="Kode fra appen" onSubmitEditing={confirm} />
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Button title="Slå på" onPress={confirm} loading={busy} disabled={code.replace(/\D/g, '').length !== 6} />
                 <Button title="Avbryt" variant="ghost" onPress={() => setSetup(null)} />
@@ -1484,6 +1541,8 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
 }
 
 function Account() {
+  const s = useStil();
+  const colors = useFarger();
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
   // Bak Skjold OS styres passord og innlogging der. Det som er lagret for Musikks egen innlogging, røres ikke.
   const iOs = bakSkjoldOs(api.token);
@@ -1574,9 +1633,9 @@ function Account() {
       </Row>
       {editName ? (
         <View style={{ padding: 14, gap: 10 }}>
-          <TextInput keyboardAppearance="dark" value={displayName} onChangeText={setDisplayName} placeholder="Navn" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn" />
-          <TextInput keyboardAppearance="dark" value={username} onChangeText={setUsername} placeholder="Brukernavn" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Brukernavn" />
-          <TextInput keyboardAppearance="dark" value={email} onChangeText={setEmail} placeholder="E-post (kobler deg til Skjold-kontoen din)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" style={s.input} accessibilityLabel="E-post" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={displayName} onChangeText={setDisplayName} placeholder="Navn" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={username} onChangeText={setUsername} placeholder="Brukernavn" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Brukernavn" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={email} onChangeText={setEmail} placeholder="E-post (kobler deg til Skjold-kontoen din)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" style={s.input} accessibilityLabel="E-post" />
           <Button title="Lagre" onPress={saveName} disabled={username.trim().length < 2} />
         </View>
       ) : null}
@@ -1594,8 +1653,8 @@ function Account() {
       )}
       {open ? (
         <View style={{ padding: 14, gap: 10 }}>
-          <TextInput keyboardAppearance="dark" value={current} onChangeText={setCurrent} placeholder="Nåværende passord" placeholderTextColor={colors.textFaint} secureTextEntry style={s.input} accessibilityLabel="Nåværende passord" textContentType="password" />
-          <TextInput keyboardAppearance="dark" value={next} onChangeText={setNext} placeholder="Nytt passord (minst 8 tegn)" placeholderTextColor={colors.textFaint} secureTextEntry style={s.input} accessibilityLabel="Nytt passord" textContentType="newPassword" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={current} onChangeText={setCurrent} placeholder="Nåværende passord" placeholderTextColor={colors.textFaint} secureTextEntry style={s.input} accessibilityLabel="Nåværende passord" textContentType="password" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={next} onChangeText={setNext} placeholder="Nytt passord (minst 8 tegn)" placeholderTextColor={colors.textFaint} secureTextEntry style={s.input} accessibilityLabel="Nytt passord" textContentType="newPassword" />
           <Button title="Lagre nytt passord" onPress={save} loading={busy} disabled={!current || next.length < 8} />
         </View>
       ) : null}
@@ -1661,6 +1720,8 @@ function sourceMenu(src: SourceInfo, done: () => void, editLogin: () => void) {
 
 /** Legg til en kilde, eller endre adresse, brukernavn og passord/token på en som finnes. */
 function SourceForm({ existing: fra, onDone, onCancel }: { existing?: SourceInfo; onDone: () => void; onCancel: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   // Serveren lagrer kilden også når den ikke får kontakt. Neste forsøk retter den, i stedet for å lage en til.
   const [laget, setLaget] = useState<SourceInfo>();
   const existing = fra ?? laget;
@@ -1720,17 +1781,17 @@ function SourceForm({ existing: fra, onDone, onCancel }: { existing?: SourceInfo
       ) : null}
       <T size={12} color={colors.textDim}>{KIND_HELP[kind]}</T>
       {existing ? (
-        <TextInput keyboardAppearance="dark" value={name} onChangeText={setName} placeholder="Navn" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn på kilden" />
+        <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={name} onChangeText={setName} placeholder="Navn" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn på kilden" />
       ) : null}
-      <TextInput keyboardAppearance="dark" value={url} onChangeText={setUrl} placeholder="Adresse" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Adresse" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={url} onChangeText={setUrl} placeholder="Adresse" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Adresse" />
       {kind === 'jellyfin' ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Chip label="Passord" active={mode === 'password'} onPress={() => setMode('password')} />
           <Chip label="API-nøkkel" active={mode === 'token'} onPress={() => setMode('token')} />
         </View>
       ) : null}
-      <TextInput keyboardAppearance="dark" value={user} onChangeText={setUser} placeholder={userLabel} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} textContentType="username" style={s.input} accessibilityLabel="Brukernavn" />
-      <TextInput keyboardAppearance="dark"
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={user} onChangeText={setUser} placeholder={userLabel} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} textContentType="username" style={s.input} accessibilityLabel="Brukernavn" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'}
         value={secret}
         onChangeText={setSecret}
         placeholder={hadSecret ? `${secretLabel} – uendret (skriv for å bytte)` : secretLabel}
@@ -1754,6 +1815,7 @@ function SourceForm({ existing: fra, onDone, onCancel }: { existing?: SourceInfo
 
 /** Smart nedlasting: forutsier hva du vil høre og laster det ned på forhånd via Yubal. */
 function PredictCard() {
+  const colors = useFarger();
   const [st, setSt] = useState<PredictState | null>(null);
   const [all, setAll] = useState(false);
   const [err, setErr] = useState('');
@@ -1817,6 +1879,8 @@ function PredictCard() {
 
 /** Spill det du ikke har fra YouTube Music. Med cookies fra Premium-kontoen får du 256 kbps. */
 function YouTubeCard() {
+  const s = useStil();
+  const colors = useFarger();
   const [st, setSt] = useState<{ ytdlp: string | null; cookies: boolean; lastError?: { at: string; message: string } | null } | null>(null);
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -1844,7 +1908,7 @@ function YouTubeCard() {
       </T>
       {open ? (
         <>
-          <TextInput keyboardAppearance="dark" value={text} onChangeText={setText} multiline placeholder="# Netscape HTTP Cookie File …" placeholderTextColor={colors.textFaint} style={[s.input, { minHeight: 120, textAlignVertical: 'top', fontSize: 12 }]} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Cookies fra YouTube" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={text} onChangeText={setText} multiline placeholder="# Netscape HTTP Cookie File …" placeholderTextColor={colors.textFaint} style={[s.input, { minHeight: 120, textAlignVertical: 'top', fontSize: 12 }]} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Cookies fra YouTube" />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button title="Lagre" onPress={() => save(text)} disabled={!text.trim()} />
             <Button title="Avbryt" variant="ghost" onPress={() => setOpen(false)} />
@@ -1865,6 +1929,8 @@ function YouTubeCard() {
 
 /** «Akkurat nå» på Hjem: hvor været hentes fra (MET Norway). Bare posisjonen sendes, avrundet til ~1 km. */
 function VaerKort({ admin }: { admin: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   const q = useQuery(() => api.nowSettings().catch(() => null), []);
   const [pos, setPos] = useState<string | null>(null);
   const [navn, setNavn] = useState<string | null>(null);
@@ -1889,7 +1955,7 @@ function VaerKort({ admin }: { admin: boolean }) {
               <T style={{ flex: 1 }}>Bruk været</T>
               <Switch value={d.pa} onValueChange={(v) => lagre({ pa: v })} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="Bruk været" />
             </View>
-            <TextInput keyboardAppearance="dark"
+            <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'}
               value={pos ?? d.posisjon ?? ''}
               onChangeText={setPos}
               placeholder="Breddegrad, lengdegrad (f.eks. 60.39, 5.32)"
@@ -1900,7 +1966,7 @@ function VaerKort({ admin }: { admin: boolean }) {
               style={[s.input, feil ? { borderColor: colors.danger } : null]}
               accessibilityLabel="Posisjon for været"
             />
-            <TextInput keyboardAppearance="dark"
+            <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'}
               value={navn ?? d.navn ?? ''}
               onChangeText={setNavn}
               placeholder="Stedsnavn (f.eks. Bergen)"
@@ -1921,10 +1987,12 @@ function VaerKort({ admin }: { admin: boolean }) {
 }
 
 function YubalSettings({ initialUrl, yt, onSaved }: { initialUrl: string; yt: boolean; onSaved: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [url, setUrl] = useState(initialUrl);
   return (
     <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
-      <TextInput keyboardAppearance="dark"
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'}
         value={url}
         onChangeText={setUrl}
         placeholder="http://192.168.1.50:8000"
@@ -1943,11 +2011,11 @@ function YubalSettings({ initialUrl, yt, onSaved }: { initialUrl: string; yt: bo
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   iosFindInput: { flex: 1, height: '100%', color: colors.text, fontFamily: fonts.regular, fontSize: 16, outlineStyle: 'none' } as never,
   group: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 8, letterSpacing: 0.8 },
   glod: { position: 'absolute', top: 0, left: 0, right: 0, height: 420 },
-  sok: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 16, marginHorizontal: 16, marginTop: 4, marginBottom: 14 },
+  sok: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, borderRadius: 23, backgroundColor: `rgba(${colors.blekk},0.09)`, paddingHorizontal: 16, marginHorizontal: 16, marginTop: 4, marginBottom: 14 },
   kort: { marginHorizontal: 16, borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden', paddingVertical: 6 },
   kortTopp: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 14 },
   profil: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 14, minHeight: 84 },
@@ -1973,9 +2041,11 @@ const s = StyleSheet.create({
   qr: { alignSelf: 'center', padding: 10, borderRadius: 14, backgroundColor: '#fff' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingHorizontal: 16 },
   input: { height: 46, borderRadius: radius.md, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 1, borderColor: colors.line },
-});
+}));
 
 function PushRad({ forst }: { forst?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   const status = useSyncExternalStore(pushStatus.abonnér, pushStatus.les);
   const melding = api.kanGodkjenne ? status : 'Logg inn med Skjold via ekstern HTTPS-adresse for å få varsler.';
   const tillatelse = melding.startsWith('Tillat varsler');

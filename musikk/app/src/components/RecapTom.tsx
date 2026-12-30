@@ -1,9 +1,9 @@
+import { useFarger } from '../tema';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
-import { colors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Fade, Ribbon } from './RecapArt';
 import { SkjoldMark } from './SkjoldMark';
@@ -22,6 +22,7 @@ const lukk = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 /** Recap før det er spilt noe: hva som kommer, og en vei videre. */
 export function RecapTom({ label, year, month }: { label: string; year: number; month?: number }) {
+  const colors = useFarger();
   const insets = useSafeAreaInsets();
   const { width: w, height: h } = useWindowDimensions();
   const bred = w >= 700;

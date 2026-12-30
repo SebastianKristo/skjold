@@ -1,10 +1,11 @@
+import { useFarger } from '../tema';
 import { Image, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { colors } from '../theme';
 import type { OppsettSteg } from './logikk';
 
 // Ett motiv per steg. Samme lys og bølger følger enheten gjennom oppsettet.
 export function Motiv({ steg, kompakt }: { steg: OppsettSteg; kompakt: boolean }) {
+  const colors = useFarger();
   const sky = steg === 'sky';
   const kald = sky || steg === 'wifi';
   const lys = kald ? '#9CEBFF' : '#FFE4A1';

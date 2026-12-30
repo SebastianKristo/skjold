@@ -1,8 +1,8 @@
+import { lagStil } from '../tema';
 import { StyleSheet } from 'react-native';
-import { colors } from '../theme';
 
 // Felles utforming for «Spill sammen» og «Ta over musikken».
-export const romark = StyleSheet.create({
+export const useRomarkStil = lagStil(colors => StyleSheet.create({
   skille: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.text + '38', paddingTop: 10, marginTop: 8 },
   bakgrunn: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: colors.bgDeep + '99' },
   ark: { backgroundColor: colors.surface, borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 20, paddingBottom: 40, gap: 12, width: '100%', maxWidth: 600, height: '88%', paddingTop: 9 },
@@ -13,4 +13,4 @@ export const romark = StyleSheet.create({
   mini: { width: 68, height: 68, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   valg: { paddingVertical: 10, gap: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   ring: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.textFaint },
-});
+}));

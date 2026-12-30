@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { menuProps } from './media';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -8,7 +9,6 @@ import { api } from '../api';
 import { useQuery } from '../hooks';
 import { go } from '../nav';
 import { player } from '../player';
-import { colors } from '../theme';
 import type { Artist, ChartSummary, Track } from '../types';
 import { DiscSongRow } from './Download';
 import { Dismissable } from './Dismissable';
@@ -19,6 +19,7 @@ import { Cover, SectionHeader, T, noteScroll, TapPressable } from './ui';
 
 /** Topplister som kort (Spotify: omslag med fargestripe og navn, artister under). */
 export function ChartsShelf({ size = 160 }: { size?: number }) {
+  const s = useStil();
   const q = useQuery(() => api.charts(), []);
   const charts = q.data?.charts ?? [];
   if (!charts.length) return null;
@@ -33,6 +34,8 @@ export function ChartsShelf({ size = 160 }: { size?: number }) {
 }
 
 function ChartCard({ chart, size }: { chart: ChartSummary; size: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const half = size / 2;
   return (
     <TapPressable onPress={() => go(`/chart/${chart.id}`)} style={({ pressed }) => [{ width: size }, pressed && { transform: [{ scale: 0.97 }] }]} accessibilityRole="button" accessibilityLabel={chart.name}>
@@ -41,7 +44,7 @@ function ChartCard({ chart, size }: { chart: ChartSummary; size: number }) {
           <Image key={i} source={{ uri: u }} style={{ width: half, height: half }} contentFit="cover" />
         ))}
         <View style={[s.label, { backgroundColor: chart.color }]}>
-          <T weight="extrabold" size={14} color={colors.bgDeep} numberOfLines={1}>{chart.name}</T>
+          <T weight="extrabold" size={14} color="#0B0B0C" numberOfLines={1}>{chart.name}</T>
         </View>
       </View>
       <T size={13} color={colors.textDim} numberOfLines={2} style={{ marginTop: 8, lineHeight: 18 }}>
@@ -54,7 +57,7 @@ function ChartCard({ chart, size }: { chart: ChartSummary; size: number }) {
 /** «Trender nå»: de øverste fra Trender i Norge, med nedlastingsknapp på det du ikke har. */
 export function TrendingShelf() {
   const q = useQuery(() => api.chart('trender-norge'), []);
-  const items = q.data?.items.slice(0, 6) ?? [];
+  const items = q.data?.items?.slice(0, 6) ?? [];
   if (!items.length) return null;
   const playable = items.filter((x) => x.have && x.track).map((x) => x.track!) as Track[];
   return (
@@ -74,6 +77,7 @@ export function TrendingShelf() {
 
 /** «Dine favorittartister»: runde bilder. */
 export function ArtistShelf({ title, artists, size = 140 }: { title: string; artists: Artist[]; size?: number }) {
+  const s = useStil();
   if (!artists.length) return null;
   return (
     <>
@@ -92,6 +96,8 @@ export function ArtistShelf({ title, artists, size = 140 }: { title: string; art
 
 /** Overskrift «Mer som …» med et lite artistbilde (Spotify). */
 export function MoreLikeHeader({ artist }: { artist: Artist }) {
+  const s = useStil();
+  const colors = useFarger();
   return (
     <Pressable onPress={() => go(`/artist/${encodeURIComponent(artist.id)}`)} style={s.moreLike} accessibilityRole="link">
       <Cover coverId={artist.coverId} seed={artist.id} size={52} rounded={26} />
@@ -103,16 +109,16 @@ export function MoreLikeHeader({ artist }: { artist: Artist }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   shelf: { paddingHorizontal: 16, gap: 14 },
   label: { position: 'absolute', left: 0, right: 0, bottom: 14, paddingVertical: 5, paddingHorizontal: 10, borderLeftWidth: 6, borderLeftColor: 'rgba(0,0,0,0.25)' },
   bigHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingBottom: 16 },
-  more: { height: 38, paddingHorizontal: 18, borderRadius: 19, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', justifyContent: 'center' },
-  arrow: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
+  more: { height: 38, paddingHorizontal: 18, borderRadius: 19, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.25)`, justifyContent: 'center' },
+  arrow: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.25)`, alignItems: 'center', justifyContent: 'center' },
   playOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 8 },
   playDot: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   moreLike: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 26, paddingBottom: 10 },
-});
+}));
 
 /**
  * Hylle med stor overskrift (YT Music på brede skjermer): valgfritt bilde og liten tekst over tittelen,
@@ -128,6 +134,8 @@ export function Shelf({ title, kicker, avatar, action, onAction, wide, grid, chi
   wide?: boolean;
   children: ReactNode;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const [x, setX] = useState(0);
   const [w, setW] = useState(0);
@@ -192,6 +200,8 @@ export function SongCard(p: SongCardProps) {
 }
 
 function SongCardInner({ track, size, onPress }: SongCardProps) {
+  const s = useStil();
+  const colors = useFarger();
   const [hover, setHover] = useState(false);
   return (
     <TapPressable onPress={onPress} {...menuProps(track)} onHoverIn={() => setHover(true)} onHoverOut={() => setHover(false)} style={{ width: size }} accessibilityRole="button" accessibilityLabel={`Spill ${track.title}`}>

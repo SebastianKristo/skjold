@@ -22,6 +22,81 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'konto-skrivebord-379', versjon: '0.3.79', illustrasjon: 'merke', plattformer: ['web'],
+    tittel: 'Ny innloggingsside på Mac og Windows',
+    tekst: 'Når du har koblet til serveren, kjenner du igjen plateomslaget fra velkomstskjermen.',
+  },
+  {
+    id: 'yt-reserve-378', versjon: '0.3.78', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Søket virker når serveren er nede',
+    tekst: 'Da ser du sangene du har lastet ned, og treff rett fra YouTube Music. Telefonen henter lyden selv når YouTube tillater det.',
+  },
+  {
+    id: 'yt-forside-377', versjon: '0.3.77', illustrasjon: 'ikoner',
+    tittel: 'YouTube Music har fått egen forside',
+    tekst: 'Se populære låter, topplister og forslag før du søker. Trykk på en sang for å spille den i den vanlige spilleren.',
+  },
+  {
+    id: 'omslagslys-377', versjon: '0.3.77', illustrasjon: 'bevegelse',
+    tittel: 'Appen tar farge fra sangen',
+    tekst: 'Hjem, Søk, Nytt og YouTube Music får fargene fra omslaget til sangen som spilles. Beste treff i søket vises som et stort kort.',
+  },
+  {
+    id: 'yt-klar-377', versjon: '0.3.77', illustrasjon: 'merke',
+    tittel: 'Sanger fra YouTube gjøres klare på forhånd',
+    tekst: 'De to øverste sangene fra YouTube Music hentes mens du ser på treffene, så de kan starte raskere når du trykker.',
+  },
+  {
+    id: 'lys-modus-375', versjon: '0.3.76', illustrasjon: 'merke',
+    tittel: 'Lys modus i Skjold Musikk',
+    tekst: 'Musikk følger nå lys og mørk modus på enheten din. På Hjem får lange titler mer plass, og en pil viser når du kan bla til flere filtre.',
+  },
+  {
+    id: 'lys-widget-375', versjon: '0.3.76', illustrasjon: 'merke', plattformer: ['ios'],
+    tittel: 'Lettere å lese widgetene i lys modus',
+    tekst: 'Widgetene på Hjem-skjermen har fått lys bakgrunn og mørk tekst når du bruker lys modus.',
+  },
+  {
+    id: 'lokal-hjem-375', versjon: '0.3.76', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Musikk når serveren er nede',
+    tekst: 'Hjem viser nedlastet musikk, spillelister og Skjold-enheter på lokalnettet. Forbindelsen prøves igjen av seg selv.',
+  },
+  {
+    id: 'lokal-nett-375', versjon: '0.3.76', illustrasjon: 'merke', plattformer: ['web'],
+    tittel: 'Hjem prøver igjen automatisk',
+    tekst: 'Mister nettsiden kontakten med serveren, prøver Hjem igjen av seg selv.',
+  },
+  {
+    id: 'yt-sok-376', versjon: '0.3.76', illustrasjon: 'ikoner',
+    tittel: 'Eget søk i YouTube Music',
+    tekst: 'Trykk på «YouTube Music» på Hjem eller i søket. Sangene spilles i den vanlige spilleren, og det du har fra før, spilles fra ditt eget bibliotek.',
+  },
+  {
+    id: 'unison-ord', versjon: '0.3.76', illustrasjon: 'bevegelse',
+    tittel: 'Følg sangen ord for ord',
+    tekst: 'Når Unison har tidskoder for ordene, lyser de opp i takt med sangen. Du kan fortsatt trykke på en linje for å hoppe dit. Serveren må være oppdatert.',
+  },
+  {
+    id: 'mobilsok-370', versjon: '0.3.76', illustrasjon: 'ikoner', plattformer: ['ios', 'android'],
+    tittel: 'Ny søkelinje på mobil',
+    tekst: 'Trykk på lydbølgen ved siden av søkefeltet for å finne ut hvilken sang som spilles. Mikrofonen lar deg si det du vil søke etter.',
+  },
+  {
+    id: 'spillerbolge-370', versjon: '0.3.76', illustrasjon: 'bevegelse',
+    tittel: 'Se hva som spiller',
+    tekst: 'En liten lydbølge beveger seg ved sangtittelen i hurtigvalgene på Hjem. Den står stille hvis du har valgt redusert bevegelse.',
+  },
+  {
+    id: 'ios-mp3-370', versjon: '0.3.76', illustrasjon: 'ko', plattformer: ['ios'],
+    tittel: 'Kortere startbuffer for MP3',
+    tekst: 'Spilleren ber om mindre lyd på forhånd når du starter en MP3-sang fra biblioteket. Vanlig bufring tar over når sangen er i gang.',
+  },
+  {
+    id: 'yt-direkte-375', versjon: '0.3.76', illustrasjon: 'ko', plattformer: ['ios', 'android'],
+    tittel: 'Prøv YouTube rett til telefonen',
+    tekst: 'Telefonen kan nå hente YouTube-lyden selv. Slå det på under «Feilsøking» i Innstillinger. Går det ikke, brukes serveren som før.',
+  },
+  {
     id: 'domene-374', versjon: '0.3.74', illustrasjon: 'merke', plattformer: ['ios', 'android'],
     tittel: 'Enklere å koble til Skjold OS',
     tekst: 'Skriv bare domenet ditt, så finner Musikk Skjold OS. Må du koble til på nytt, viser appen det med en gang.',

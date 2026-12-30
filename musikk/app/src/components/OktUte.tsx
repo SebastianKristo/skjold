@@ -1,11 +1,12 @@
 // Bak Skjold OS: økten er utløpt mens noe ikke er lagret. Siden under står urørt til brukeren velger.
+import { useFarger } from '../tema';
 import { useSyncExternalStore } from 'react';
 import { Modal, View } from 'react-native';
 import { okt, tilStart } from '../skjoldOs';
-import { colors } from '../theme';
 import { Button, T } from './ui';
 
 export function OktUte() {
+  const colors = useFarger();
   const ute = useSyncExternalStore(okt.folg, okt.ute, okt.ute);
   if (!ute) return null;
   return (

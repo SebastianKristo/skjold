@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { select, tap } from '../haptics';
 import { volumtikk } from './drag';
 import { useRef, type ReactNode } from 'react';
@@ -6,15 +7,17 @@ import { StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../components/Icon';
 import { Pressable } from '../components/Trykk';
 import { T } from '../components/ui';
-import { colors, fonts, radius } from '../theme';
+import { fonts, radius } from '../theme';
 
 /** Overskrift i mono, som merkelappene i Skjold-appen. */
 export function Merkelapp({ children }: { children: string }) {
+  const colors = useFarger();
   return <T size={11} style={{ fontFamily: fonts.mono, letterSpacing: 1.2, color: colors.textFaint, textTransform: 'uppercase' }}>{children}</T>;
 }
 
 /** En seksjon på enhetssiden: merkelapp over et kort. */
 export function Seksjon({ tittel, children, hoyre }: { tittel: string; children: ReactNode; hoyre?: ReactNode }) {
+  const s = useStil();
   return (
     <View style={s.seksjon}>
       <View style={s.seksjonTopp}>
@@ -30,6 +33,8 @@ export function Seksjon({ tittel, children, hoyre }: { tittel: string; children:
 
 /** Grønn prikk = svarer, grå = ikke funnet nå. */
 export function StatusPrikk({ pa }: { pa: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   return <View style={[s.prikk, { backgroundColor: pa ? colors.ok : colors.textFaint }]} accessibilityLabel={pa ? 'Tilkoblet' : 'Ikke tilkoblet'} />;
 }
 
@@ -50,6 +55,8 @@ export function produktIkon(produkt?: string): IconName {
 export function VolumLinje({ rom, verdi, onEndre, onAvbryt, onSlipp, deaktivert, demping }: {
   demping?: { aktiv: boolean; bytt: () => void };
   rom?: string; verdi: number; onAvbryt?: () => void; onEndre?: (v: number) => void; onSlipp: (v: number) => void; deaktivert?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   const sist = useRef({ v: 0, tid: 0 });
   const drag = useLinjedrag(100, deaktivert ? undefined : onSlipp, v => {
     const tid = Date.now();
@@ -91,6 +98,7 @@ export function VolumLinje({ rom, verdi, onEndre, onAvbryt, onSlipp, deaktivert,
 
 /** Rad med tekst til venstre og noe til høyre (bryter, knapp, verdi). */
 export function Linje({ tittel, under, children }: { tittel: string; under?: string; children?: ReactNode }) {
+  const colors = useFarger();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
       <View style={{ flex: 1, gap: 2 }}>
@@ -102,13 +110,13 @@ export function Linje({ tittel, under, children }: { tittel: string; under?: str
   );
 }
 
-export const skjoldStil = StyleSheet.create({
+export const useSkjoldStil = lagStil(colors => StyleSheet.create({
   input: { height: 46, borderRadius: radius.md, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 1, borderColor: colors.line },
   feil: { color: colors.danger },
   rad: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-});
+}));
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   seksjon: { marginHorizontal: 16, marginTop: 20, gap: 8 },
   seksjonTopp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   kort: { backgroundColor: colors.surface, borderRadius: 22, overflow: 'hidden' },
@@ -117,4 +125,4 @@ const s = StyleSheet.create({
   romlinje: { flex: 1, height: 44, justifyContent: 'center' },
   spor: { height: 6, borderRadius: 3, backgroundColor: colors.text + '38', overflow: 'hidden' },
   fyll: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.textDim },
-});
+}));

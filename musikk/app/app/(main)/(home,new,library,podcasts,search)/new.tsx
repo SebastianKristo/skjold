@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { useState } from 'react';
 import { useLibraryVersion } from '../../../src/libraryVersion';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -13,13 +14,13 @@ import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
 import { player } from '../../../src/player';
 import { DiscAlbumCard, DiscSongRow } from '../../../src/components/Download';
 import { Cover, ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
-import { colors } from '../../../src/theme';
 import type { Album, RemoteItem } from '../../../src/types';
 
 // Nytt (som «Nytt» i Apple Music): store kort med det som nettopp kom inn i biblioteket,
 // nye utgivelser fra artistene du hører på, og det Smart nedlasting har hentet til deg.
 
 export default function NewScreen() {
+  const colors = useFarger();
   const libVersion = useLibraryVersion();
   const q = useQuery(() => api.whatsNew(), [libVersion]);
   const [w, setW] = useState(0);
@@ -34,7 +35,7 @@ export default function NewScreen() {
   const picks = (d?.forYou ?? []).filter((p) => p.kind === 'song').slice(0, rows);
 
   return (
-    <Screen title="Nytt" onRefresh={q.reload} refreshing={q.loading && Boolean(d)}>
+    <Screen title="Nytt" omslagslys onRefresh={q.reload} refreshing={q.loading && Boolean(d)}>
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {q.loading && !d ? <Loading /> : null}
         {q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : null}
@@ -156,6 +157,8 @@ function SongGrid({ title, kicker, items, cols, colW, onMore }: { title: string;
 
 /** Stort kort: kicker og tittel over, omslaget fylt ut med sin egen uskarpe bakgrunn under. */
 function Feature({ album, width }: { album: Album; width: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const h = Math.round(width * 0.62);
   const uri = album.coverId ? api.coverUrl(album.coverId, 600) : undefined;
   const days = album.addedAt ? Math.floor((Date.now() - Date.parse(album.addedAt)) / 86400_000) : null;
@@ -172,15 +175,15 @@ function Feature({ album, width }: { album: Album; width: number }) {
           <Cover coverId={album.coverId} seed={album.id} size={h - 40} rounded={8} style={s.shadow} />
         </View>
         <View style={{ position: 'absolute', left: 18, bottom: 16, right: h + 10 }}>
-          {album.year ? <T size={14} weight="semibold" color="rgba(255,255,255,0.85)">{album.year}</T> : null}
-          {album.genre ? <T size={14} color="rgba(255,255,255,0.75)" numberOfLines={1}>{album.genre}</T> : null}
+          {album.year ? <T size={14} weight="semibold" color={`rgba(${colors.blekk},0.85)`}>{album.year}</T> : null}
+          {album.genre ? <T size={14} color={`rgba(${colors.blekk},0.75)`} numberOfLines={1}>{album.genre}</T> : null}
         </View>
       </View>
     </Pressable>
   );
 }
 
-const s = StyleSheet.create({
-  card: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+const useStil = lagStil(colors => StyleSheet.create({
+  card: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.12)` },
   shadow: { shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } },
-});
+}));

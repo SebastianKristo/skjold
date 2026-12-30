@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Modal, PermissionsAndroid, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -5,7 +6,6 @@ import { BleManager, State, type Device } from 'react-native-ble-plx';
 import { fromByteArray, toByteArray } from 'base64-js';
 import { Button, T } from '../components/ui';
 import { Icon } from '../components/Icon';
-import { colors } from '../theme';
 import { WifiValg } from './WifiValg';
 import { felt, settWifi, tjeneste, wifiPakke } from './improv';
 import type { BluetoothProps } from './BluetoothOppsett';
@@ -23,6 +23,7 @@ const navn = (d: Device) => d.localName || d.name || 'Ukjent enhet';
 const vent = () => new Promise(r => setTimeout(r, 1200));
 
 export function BluetoothOppsett({ filter, opptatt, fortsett, sok }: BluetoothProps) {
+  const colors = useFarger();
   const [aktiv, settAktiv] = useState(AppState.currentState === 'active');
   const [runde, settRunde] = useState(0);
   const [melding, settMelding] = useState('');

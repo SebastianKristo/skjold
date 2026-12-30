@@ -1,3 +1,4 @@
+import { mp3Start } from '../src/mp3Start.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -34,9 +35,25 @@ test('iOS setter hele køen én gang og oppretter bare valgt strøm', () => {
 test('iOS starter bibliotekstrømmer tidlig og gjenoppretter vanlig bufring ved fremdrift på riktig sang', () => {
   const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
   assert.match(swift, /source.headers == nil,[\s\S]*hasSuffix\("\/api\/stream"\)[\s\S]*!url.lastPathComponent.hasPrefix\("bok:"\)[\s\S]*!url.lastPathComponent.hasPrefix\("youtube:"\)/);
-  assert.match(swift, /item = AVPlayerItem\(url: url\)\s+quickStartItem = item[\s\S]*AudioUtils.createAVPlayerItem\(from: source\)\s+quickStartItem = nil/);
+  assert.match(swift, /item = AVPlayerItem\(url: url\)\s+\}\s+quickStartItem = item[\s\S]*AudioUtils.createAVPlayerItem\(from: source\)\s+quickStartItem = nil/);
   assert.match(swift, /quickStartItem === ref.currentItem && currentTime == 0\s+ref.automaticallyWaitsToMinimizeStalling = !quickStart/);
   const observer = swift.split('private func registerTimeObserver()')[1].split('var volume')[0];
   assert.match(observer, /item === self.ref.currentItem, item.currentTime\(\).seconds > 0[\s\S]*self.ref.automaticallyWaitsToMinimizeStalling = true/);
   assert.doesNotMatch(observer, /\.play\(|\.rate =/);
+});
+
+
+test('MP3-hint gjelder bare merkede strømmer og bevarer hele adressen', () => {
+  const url = 'https://musikk.eksempel.no/api/stream/a%3Ab?t=a%2Bb';
+  for (const codec of ['MP3', 'mp3', 'audio/mpeg']) {
+    assert.equal(mp3Start(url, codec), url + '#skjold-mp3');
+  }
+  for (const codec of ['aac', 'flac', undefined]) assert.equal(mp3Start(url, codec), url);
+  for (const uri of ['file:///spor.mp3', url + '#del']) assert.equal(mp3Start(uri, 'mp3'), uri);
+});
+
+test('iOS fjerner hintet og bruker kort MP3-buffer bare frem til første fremdrift', () => {
+  const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
+  assert.match(swift, /url.fragment == "skjold-mp3"[\s\S]*parts.fragment = nil[\s\S]*AVURLAssetOverrideMIMETypeKey: "audio\/mpeg"[\s\S]*preferredForwardBufferDuration = 0\.5/);
+  assert.match(swift, /item === self.ref.currentItem, item.currentTime\(\).seconds > 0[\s\S]*item.preferredForwardBufferDuration = 0\s/);
 });

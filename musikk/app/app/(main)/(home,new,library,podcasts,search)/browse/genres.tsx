@@ -1,3 +1,4 @@
+import { useFarger } from '../../../../src/tema';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { api } from '../../../../src/api';
@@ -5,9 +6,9 @@ import { useQuery } from '../../../../src/hooks';
 import { go } from '../../../../src/nav';
 import { Screen } from '../../../../src/components/Screen';
 import { Cover, ErrorView, Loading, T } from '../../../../src/components/ui';
-import { colors } from '../../../../src/theme';
 
 export default function BrowseGenres() {
+  const colors = useFarger();
   const q = useQuery(() => api.genres(), []);
   const list = [...(q.data?.genres ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'nb'));
   return (

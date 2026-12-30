@@ -1,9 +1,9 @@
+import { lagStil, useFarger } from '../tema';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { innlogging } from '../innlogging';
 import { feiltekst } from '../inngang';
-import { colors } from '../theme';
 import { T } from './ui';
 
 /**
@@ -11,6 +11,8 @@ import { T } from './ui';
  * du godkjenner der, og nettleseren blir logget inn av seg selv. Koden fornyes før den går ut.
  */
 export function QrLogin({ serverUrl, size = 168 }: { serverUrl: string; size?: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const [qr, setQr] = useState<{ id: string; k: string; svg: string } | null>(null);
   const [error, setError] = useState('');
   const [round, setRound] = useState(0);
@@ -47,7 +49,7 @@ export function QrLogin({ serverUrl, size = 168 }: { serverUrl: string; size?: n
   );
 }
 
-const s = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 14, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.06)' },
+const useStil = lagStil(colors => StyleSheet.create({
+  card: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 14, borderRadius: 18, backgroundColor: `rgba(${colors.blekk},0.06)` },
   code: { borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-});
+}));

@@ -1,9 +1,11 @@
+import * as mp3 from '../src/mp3Start.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import * as session from '../src/playerSession.ts';
 import * as varighet from '../src/varighet.ts';
+import { lagYtDirekte } from '../src/ytDirekte.ts';
 
 const kode = ts.transpileModule(readFileSync('src/player.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -11,22 +13,27 @@ const kode = ts.transpileModule(readFileSync('src/player.ts', 'utf8'), {
 
 const rom = { remoteOut: {}, isChromecast: (id: string) => id.startsWith('cast:') };
 
-function last(OS = 'web', bruker = 1) {
+const avslaatt = () => lagYtDirekte({ hent: async () => { throw Error('skal ikke kalles'); }, hls: false, paa: () => false });
+
+function last(OS = 'web', bruker = 1, ytDirekte = avslaatt()) {
   const queue = ['a', 'b'].map(id => ({ id, title: id, artist: 'Test', durationMs: 200000 }));
   const lagret = session.snapshot({ queue, index: 1, positionSec: 73, context: 'playlist:123' }, { server: 'server', user: 1 });
-  const lyd = { startet: 0, posisjon: 0, opprettet: 0 };
+  const lyd = { startet: 0, posisjon: 0, opprettet: 0, sjekket: [] };
   const events = {};
   const app = { currentState: 'active' };
+  const logg = [];
   const moduler = {
-    './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', pickAddress: async () => {}, streamUrl: (id, rate) => rate ? id + '?maxBitRate=' + rate : id, mix: async () => ({ tracks: [] }), ytWarm() {} } },
+    './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', pickAddress: async () => {}, streamUrl: (id, rate) => rate ? id + '?maxBitRate=' + rate : id, mix: async () => ({ tracks: [] }), ytWarm() {}, fresh: (u) => u, stripToken: (u) => u, health: async () => true, ytPrepare: async (id) => { lyd.sjekket.push(id); } } },
     'react-native': { Platform: { OS }, AppState: app },
-    './feilsok': { logg() {} },
+    './feilsok': { logg: (kilde, tekst) => logg.push(kilde + ': ' + tekst) },
+    './ytDirekteValg': { ytDirekte },
     './toast': { toast() {} },
     './storage': { getItem: async () => null },
     './cast/hoppVakt': { HoppVakt: class {} },
     './cast/remote': rom,
     './playerSession': session,
     './varighet': varighet,
+    './mp3Start': mp3,
     './offline': { offline: { localUri: () => null } },
     './playerSessionStore': { readSavedPlayer: () => JSON.stringify(lagret), writeSavedPlayer() {}, clearSavedPlayer() {} },
     'expo-audio': {
@@ -46,7 +53,7 @@ function last(OS = 'web', bruker = 1) {
   };
   const modul = {};
   new Function('exports', 'require', kode)(modul, navn => moduler[navn] ?? {});
-  return { player: modul.player, events, lyd, app };
+  return { player: modul.player, events, lyd, app, logg };
 }
 
 test('Nett viser riktig spor på pause og starter på lagret tid ved første trykk', async () => {
@@ -303,4 +310,79 @@ test('Neste før «Fortsett» er lastet, tar ikke med plassen til neste sang', a
   player.onStatus({ currentIndex: 1, currentTime: 0, trackCount: 4, duration: 200, playing: true, isBuffering: false, isLoaded: true });
   assert.equal(lyd.posisjon, 0);
   ferdig();
+});
+
+// ---------- YouTube rett til telefonen (prøve) ----------
+const YT = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'].map((id) => ({ id: 'youtube:' + id, title: id, artist: 'Test', url: 'server/' + id }));
+const direkte = (o: { paa?: boolean; nei?: string[] } = {}) => lagYtDirekte({
+  hls: false, paa: () => o.paa ?? true,
+  hent: async (_, k) => {
+    const { videoId } = JSON.parse(String(k.body));
+    if (o.nei?.includes(videoId)) return new Response('{}', { status: 403 });
+    return new Response(JSON.stringify({ playabilityStatus: { status: 'OK' }, videoDetails: { videoId }, streamingData: { expiresInSeconds: '21540', adaptiveFormats: [{ mimeType: 'audio/mp4; codecs="mp4a.40.2"', url: 'https://r1.googlevideo.com/' + videoId }] } }));
+  },
+});
+const ro = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
+const RETT = (i: number) => 'https://r1.googlevideo.com/' + YT[i].title;
+
+for (const os of ['android', 'ios']) {
+  test(os + ' spiller YouTube rett fra telefonen, og gjør neste sang klar', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { player, events, lyd, logg } = last(os, 1, direkte());
+    await player.playList(YT);
+    await ro();
+    assert.deepEqual(player.playlist.items.slice(0, 1), [RETT(0)]);
+    // Neste byttes når spilleren har meldt hvilken sang den er på.
+    player.playlist.currentStatus = { currentIndex: 1, currentTime: 0, isLoaded: true };
+    events.trackChanged({ previousIndex: 0, currentIndex: 1 });
+    events.trackChanged({ previousIndex: 0, currentIndex: 1 });
+    await ro();
+    assert.equal(player.playlist.items.length, 3);
+    assert.equal(player.playlist.items[2], RETT(2));
+    assert.deepEqual(lyd.sjekket, []);
+    // Køen i appen har fortsatt serverens adresser, til høyttalere og lagring.
+    assert.deepEqual(player.state.queue.map((x) => x.url), YT.map((x) => x.url));
+    assert.ok(!logg.some((l) => l.includes('googlevideo')));
+    player.stopForLogout();
+  });
+
+  test(os + ' lar serveren ta over når lyden fra YouTube ikke starter', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { player, events } = last(os, 1, direkte());
+    await player.playList([YT[0]]);
+    assert.deepEqual(player.playlist.items, [RETT(0)]);
+    const status = { currentIndex: 0, currentTime: 0, duration: 0, trackCount: 1, playing: true, isBuffering: true, isLoaded: false };
+    player.playlist.currentStatus = status;
+    events.playlistStatusUpdate(status);
+    t.mock.timers.tick(2500);
+    await ro();
+    assert.deepEqual(player.playlist.items, [YT[0].url]);
+    player.stopForLogout();
+  });
+
+  test(os + ' bruker serveren når YouTube sier nei, og når valget er av', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const nei = last(os, 1, direkte({ nei: YT.map((x) => x.title) }));
+    await nei.player.playList(YT);
+    await ro();
+    assert.deepEqual(nei.player.playlist.items, YT.map((x) => x.url));
+    assert.deepEqual(nei.lyd.sjekket, [YT[1].title]);
+    const av = last(os);
+    await av.player.playList(YT);
+    await ro();
+    assert.deepEqual(av.player.playlist.items, YT.map((x) => x.url));
+    assert.deepEqual(av.lyd.sjekket, [YT[1].title]);
+    nei.player.stopForLogout();
+    av.player.stopForLogout();
+  });
+}
+
+test('loggen viser tiden fra trykk til lyd, og hvilken vei den kom', async () => {
+  for (const [yt, vei] of [[direkte(), 'rett fra YouTube'], [avslaatt(), 'via serveren']] as const) {
+    const { player, events, logg } = last('ios', 1, yt);
+    await player.playList([YT[0]]);
+    events.playlistStatusUpdate({ currentIndex: 0, currentTime: 0.5, duration: 200, trackCount: 1, playing: true, isLoaded: true });
+    assert.equal(logg.filter((l) => /lyd \d+\.\d s etter trykket/.test(l) && l.endsWith(vei)).length, 1);
+    player.stopForLogout();
+  }
 });

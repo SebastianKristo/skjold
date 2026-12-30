@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { useFocusEffect } from 'expo-router';
 import { setWidgetEpisode } from '../../../src/widgets';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ import { ContinueCard, EpisodeCard, ShowCard } from '../../../src/components/Pod
 import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/Shell';
 import { podkastKort } from '../../../src/brettLayout';
 import { ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
-import { colors, fonts } from '../../../src/theme';
+import { fonts } from '../../../src/theme';
 import { usePodcastYear } from '../../../src/components/PodcastRecap';
 import { RadioView } from '../../../src/components/Radio';
 
@@ -23,6 +24,7 @@ const android = Platform.OS === 'android';
 const ipad = Platform.OS === 'ios' && Platform.isPad;
 
 function SokKnapp({ label, onPress }: { label: string; onPress: () => void }) {
+  const s = useStil();
   return (
     <Pressable style={s.sok} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
       <Icon name="search" size={24} color="#371009" />
@@ -31,6 +33,8 @@ function SokKnapp({ label, onPress }: { label: string; onPress: () => void }) {
 }
 
 function Segment({ value, onChange }: { value: 'podkaster' | 'radio'; onChange: (v: 'podkaster' | 'radio') => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [bredde, setBredde] = useState(0);
   const posisjon = useRef(new Animated.Value(value === 'radio' ? 1 : 0)).current;
   useEffect(() => {
@@ -50,7 +54,7 @@ function Segment({ value, onChange }: { value: 'podkaster' | 'radio'; onChange: 
       )}
       {(['podkaster', 'radio'] as const).map((v) => {
         const aktiv = value === v;
-        const farge = android ? (aktiv ? '#FFB4AA' : '#C5BEC0') : (aktiv ? colors.bg : colors.text);
+        const farge = android ? (colors.lys ? (aktiv ? colors.accent : colors.textDim) : (aktiv ? '#FFB4AA' : '#C5BEC0')) : (aktiv ? colors.bg : colors.text);
         return (
           <Pressable key={v} onPress={() => onChange(v)}
             onLayout={android && v === 'podkaster' ? e => setBredde(e.nativeEvent.layout.width) : undefined}
@@ -67,6 +71,8 @@ function Segment({ value, onChange }: { value: 'podkaster' | 'radio'; onChange: 
 
 /** Podkaster: det du følger, fortsett å lytte, nye episoder, søk og topplisten i Norge. */
 export default function Podcasts() {
+  const s = useStil();
+  const colors = useFarger();
   const wide = useIsWide();
   const rail = useContext(AndroidTopBarVisible);
   const innhold = useContentWidth();
@@ -137,7 +143,7 @@ export default function Podcasts() {
             <Pressable
               key={sh.feedUrl}
               onPress={() => { Keyboard.dismiss(); setFocused(false); go(podcastPath(sh.feedUrl)); }}
-              style={({ pressed }) => [s.sugRow, i > 0 && s.sugDivider, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]}
+              style={({ pressed }) => [s.sugRow, i > 0 && s.sugDivider, pressed && { backgroundColor: `rgba(${colors.blekk},0.06)` }]}
               accessibilityRole="button"
               accessibilityLabel={sh.title}
             >
@@ -213,7 +219,7 @@ export default function Podcasts() {
                 {top.data.shows.map((sh, i) => (
                   <View key={sh.feedUrl}>
                     <ShowCard show={sh} size={size} />
-                    <T size={28} weight="extrabold" color="rgba(255,255,255,0.9)" style={s.rank}>{i + 1}</T>
+                    <T size={28} weight="extrabold" color={`rgba(${colors.blekk},0.9)`} style={s.rank}>{i + 1}</T>
                   </View>
                 ))}
               </ScrollView>
@@ -226,7 +232,7 @@ export default function Podcasts() {
                 {world.data.shows.map((sh, i) => (
                   <View key={sh.feedUrl}>
                     <ShowCard show={sh} size={size} />
-                    <T size={28} weight="extrabold" color="rgba(255,255,255,0.9)" style={s.rank}>{i + 1}</T>
+                    <T size={28} weight="extrabold" color={`rgba(${colors.blekk},0.9)`} style={s.rank}>{i + 1}</T>
                   </View>
                 ))}
               </ScrollView>
@@ -239,12 +245,12 @@ export default function Podcasts() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   sok: { width: 48, height: 48, marginRight: 8, borderRadius: 24, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   padSegment: { alignSelf: 'flex-start', width: 300, maxWidth: '90%', marginTop: 6, marginBottom: 0 },
-  androidSegment: { backgroundColor: '#232122', borderRadius: 25 },
+  androidSegment: { backgroundColor: colors.lys ? colors.surface : '#232122', borderRadius: 25 },
   androidValg: { height: 44, flexDirection: 'row', gap: 7, borderRadius: 22 },
-  markor: { position: 'absolute', top: 3, left: 3, right: '50%', height: 44, borderRadius: 22, backgroundColor: '#59332F' },
+  markor: { position: 'absolute', top: 3, left: 3, right: '50%', height: 44, borderRadius: 22, backgroundColor: colors.lys ? colors.faneValgt : '#59332F' },
   segment: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 10, padding: 3, borderRadius: 20, backgroundColor: colors.surface2 },
   segValg: { flex: 1, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   segAktiv: { backgroundColor: colors.text },
@@ -252,10 +258,10 @@ const s = StyleSheet.create({
   clear: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.textDim, alignItems: 'center', justifyContent: 'center' },
   suggest: { marginHorizontal: 16, marginBottom: 10, borderRadius: 16, backgroundColor: colors.surface, overflow: 'hidden' },
   sugRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  sugDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.1)' },
+  sugDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: `rgba(${colors.blekk},0.1)` },
   input: { flex: 1, color: colors.text, fontFamily: fonts.regular, fontSize: 15, height: '100%' },
   row: { paddingHorizontal: 16, gap: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16 },
   warn: { marginHorizontal: 16, marginBottom: 8, padding: 12, borderRadius: 12, gap: 2, backgroundColor: 'rgba(255,194,71,0.10)', borderWidth: 1, borderColor: 'rgba(255,194,71,0.3)' },
   rank: { position: 'absolute', left: 8, top: 4, textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 6 },
-});
+}));

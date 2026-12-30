@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../src/tema';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -6,7 +7,6 @@ import { BlurView } from 'expo-blur';
 import { api } from '../src/api';
 import { Icon } from '../src/components/Icon';
 import { T } from '../src/components/ui';
-import { colors } from '../src/theme';
 import { success, warn } from '../src/haptics';
 import { tryggHytteAdresse } from '../src/hytteAdresse';
 
@@ -14,6 +14,8 @@ import { tryggHytteAdresse } from '../src/hytteAdresse';
 // Du godkjenner her, og nettleseren blir logget inn som deg.
 
 export default function QrLoginScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const { server = '', id = '', k = '', app = '' } = useLocalSearchParams<{ server?: string; id?: string; k?: string; app?: string }>();
   // Hytte (backup) bruker samme QR-innlogging: Hytte sjekker innloggingen din mot Skjold Musikk (må være admin).
   const hytte = app === 'hytte';
@@ -46,7 +48,7 @@ export default function QrLoginScreen() {
   };
   return (
     <View style={s.root}>
-      <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+      <BlurView intensity={60} tint={colors.lys ? 'light' : 'dark'} style={StyleSheet.absoluteFill} />
       <View style={s.card}>
         <View style={s.icon}><Icon name={state === 'done' ? 'check' : hytte ? 'server' : 'globe'} size={30} color={colors.bgDeep} /></View>
         <T weight="extrabold" size={22} style={{ textAlign: 'center', marginTop: 16 }}>
@@ -78,10 +80,10 @@ export default function QrLoginScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   card: { width: '100%', maxWidth: 380, alignItems: 'center', padding: 24, borderRadius: 28, backgroundColor: colors.surface + 'EB' },
   icon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  btn: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
+  btn: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: `rgba(${colors.blekk},0.12)` },
   primary: { backgroundColor: '#fff' },
-});
+}));

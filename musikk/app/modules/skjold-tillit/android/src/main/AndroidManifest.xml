@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Starter før Application.onCreate, altså før appen lager sin første tilkobling. Deler ingen data. -->
+    <provider
+      android:name="no.kristo.skjold.tillit.TillitStart"
+      android:authorities="${applicationId}.skjoldtillit"
+      android:exported="false"
+      android:initOrder="1000" />
+  </application>
+</manifest>

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SkjoldRing, ringInner } from './SkjoldRing';
@@ -10,7 +11,7 @@ import { openAddToPlaylist } from '../addToPlaylist';
 import { NATIVE_TABS } from '../nav';
 import { valgBunn } from '../valgbunn';
 import { useBottomInset, useMainWidth } from './Shell';
-import { flytendeBredde, fanefarger } from './FlytendeFaner';
+import { flytendeBredde } from './FlytendeFaner';
 import { BackHandler, Platform } from 'react-native';
 const HOVER_SELECT = Platform.OS === 'web';
 import { Share, StyleSheet, View } from 'react-native';
@@ -22,7 +23,6 @@ import { formatDuration } from '../hooks';
 import { go } from '../nav';
 import { player, usePlayer, useCurrentId, usePlayerValue } from '../player';
 import { useSession } from '../sessions';
-import { colors } from '../theme';
 import type { Album, Playlist, Track } from '../types';
 import { Backdrop } from './Backdrop';
 import { Glass } from './Glass';
@@ -105,6 +105,8 @@ export function TrackListScreen({
   /** Spillelister og favoritter: velg rekkefølge (huskes per liste). */
   sortable?: boolean;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   // Sortering: huskes per liste på enheten.
   const sortStore = `sort.${seed}`;
   const [sortKey, setSortKey] = useState<SortKey>('custom');
@@ -241,8 +243,8 @@ export function TrackListScreen({
         </Pressable>
         <T weight="bold" size={15} numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, marginLeft: 6 }}>{picked.size} valgt</T>
         <Pressable onPress={leggIKo} style={[s.m3Ko, smal && { width: 48 }]} accessibilityRole="button" accessibilityLabel="Legg i kø">
-          <Icon name="queue" size={19} color="#FFCEC6" />
-          {!smal && <T weight="bold" size={14} color="#FFCEC6">Kø</T>}
+          <Icon name="queue" size={19} color={colors.lys ? colors.accent : '#FFCEC6'} />
+          {!smal && <T weight="bold" size={14} color={colors.lys ? colors.accent : '#FFCEC6'}>Kø</T>}
         </Pressable>
         <Pressable onPress={leggIListe} style={[s.m3Liste, smal && { width: 109 }]} accessibilityRole="button" accessibilityLabel="Legg til i spilleliste">
           <Icon name="plus" size={18} color={colors.bgDeep} strokeWidth={2.6} />
@@ -252,7 +254,7 @@ export function TrackListScreen({
     </View>
   ) : picked.size ? (
     <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? valgBunn({ innerst: insets.bottom, vindu: initialWindowMetrics?.insets.bottom ?? 34, harSpor, pad: Platform.OS === 'ios' && Platform.isPad }) : shellBottom + 12 }]}>
-      <Glass radius={24} tint="rgba(26,26,26,0.92)" style={s.selectBar}>
+      <Glass radius={24} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(26,26,26,0.92)'} style={s.selectBar}>
         <Pressable onPress={stopSelecting} hitSlop={8} style={s.selectX} accessibilityRole="button" accessibilityLabel="Avbryt valg">
           <Icon name="close" size={17} />
         </Pressable>
@@ -340,15 +342,15 @@ export function TrackListScreen({
                   </Pressable>
                 ) : null}
                 <View style={[s.meta, { marginTop: 6 }]}>
-                  <T size={14} weight="semibold" color="rgba(255,255,255,0.6)">
+                  <T size={14} weight="semibold" color={`rgba(${colors.blekk},0.6)`}>
                     {[kicker, year, tracks?.length && kicker !== 'Sang' ? (tracks.length === 1 ? '1 sang' : `${tracks.length} sanger`) : null, longDuration(total)].filter(Boolean).join(' · ')}
                   </T>
                   {sourceId ? <SourceBadge sourceId={sourceId} /> : null}
                 </View>
-                {subtitle ? <T size={14} color="rgba(255,255,255,0.6)" style={{ marginTop: 4 }} numberOfLines={2}>{subtitle}</T> : null}
+                {subtitle ? <T size={14} color={`rgba(${colors.blekk},0.6)`} style={{ marginTop: 4 }} numberOfLines={2}>{subtitle}</T> : null}
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <Pressable onPress={shuffle} disabled={!tracks?.length} style={[s.roundBtn, shuffleOn && { backgroundColor: 'rgba(255,255,255,0.9)' }]} accessibilityRole="button" accessibilityLabel="Spill i tilfeldig rekkefølge">
+                <Pressable onPress={shuffle} disabled={!tracks?.length} style={[s.roundBtn, shuffleOn && { backgroundColor: `rgba(${colors.blekk},0.9)` }]} accessibilityRole="button" accessibilityLabel="Spill i tilfeldig rekkefølge">
                   <Icon name="shuffle" size={22} color={shuffleOn ? colors.bgDeep : colors.text} />
                 </Pressable>
                 <Pressable onPress={play} disabled={!tracks?.length} style={({ pressed }) => [s.playWide, pressed && { transform: [{ scale: 0.97 }] }]} accessibilityRole="button" accessibilityLabel={playingHere ? 'Pause' : 'Spill av'}>
@@ -358,7 +360,7 @@ export function TrackListScreen({
                 <Pressable onPress={more} style={s.roundBtn} accessibilityRole="button" accessibilityLabel="Flere valg">
                   <Icon name="more" size={22} />
                 </Pressable>
-                <Pressable onPress={selecting ? stopSelecting : startSelecting} style={[s.roundBtn, { width: 'auto' as unknown as number, minWidth: 48, paddingHorizontal: 18 }, selecting && { backgroundColor: 'rgba(255,255,255,0.9)' }]} accessibilityRole="button">
+                <Pressable onPress={selecting ? stopSelecting : startSelecting} style={[s.roundBtn, { width: 'auto' as unknown as number, minWidth: 48, paddingHorizontal: 18 }, selecting && { backgroundColor: `rgba(${colors.blekk},0.9)` }]} accessibilityRole="button">
                   <T weight="bold" size={15} color={selecting ? colors.bgDeep : colors.text}>{selecting ? 'Ferdig' : 'Velg'}</T>
                 </Pressable>
                 {offlineInfo ? <OfflineButton kind={offlineInfo.kind} info={offlineInfo.info} tracks={tracks} /> : null}
@@ -382,7 +384,7 @@ export function TrackListScreen({
             </View>
 
             <T weight="extrabold" size={30} numberOfLines={2} style={{ letterSpacing: -1, marginTop: 22 }}>{title}</T>
-            {subtitle ? <T color="rgba(255,255,255,0.7)" style={{ marginTop: 4 }} numberOfLines={2}>{subtitle}</T> : null}
+            {subtitle ? <T color={`rgba(${colors.blekk},0.7)`} style={{ marginTop: 4 }} numberOfLines={2}>{subtitle}</T> : null}
 
             {owner ? (
               <Pressable onPress={ownerOnPress} disabled={!ownerOnPress} style={s.owner} accessibilityRole={ownerOnPress ? 'link' : undefined}>
@@ -398,7 +400,7 @@ export function TrackListScreen({
             ) : null}
 
             <View style={s.meta}>
-              <T size={13} color="rgba(255,255,255,0.7)">
+              <T size={13} color={`rgba(${colors.blekk},0.7)`}>
                 {[kicker, year, tracks?.length && kicker !== 'Sang' ? (tracks.length === 1 ? '1 sang' : `${tracks.length} sanger`) : null, longDuration(total)].filter(Boolean).join(' · ')}
               </T>
               {sourceId ? <SourceBadge sourceId={sourceId} /> : null}
@@ -408,11 +410,11 @@ export function TrackListScreen({
             {/* Handlinger (Spotify): del og meny til venstre, tilfeldig og stor avspillingsknapp til høyre */}
             <View style={s.actions}>
               {offlineInfo ? <OfflineButton kind={offlineInfo.kind} info={offlineInfo.info} tracks={tracks} /> : null}
-              <Pressable onPress={share} hitSlop={8} accessibilityRole="button" accessibilityLabel="Del"><Icon name="share" size={24} color="rgba(255,255,255,0.8)" /></Pressable>
-              <Pressable onPress={more} hitSlop={8} accessibilityRole="button" accessibilityLabel="Flere valg"><Icon name="more" size={24} color="rgba(255,255,255,0.8)" /></Pressable>
+              <Pressable onPress={share} hitSlop={8} accessibilityRole="button" accessibilityLabel="Del"><Icon name="share" size={24} color={`rgba(${colors.blekk},0.8)`} /></Pressable>
+              <Pressable onPress={more} hitSlop={8} accessibilityRole="button" accessibilityLabel="Flere valg"><Icon name="more" size={24} color={`rgba(${colors.blekk},0.8)`} /></Pressable>
               <View style={{ flex: 1 }} />
               <Pressable onPress={shuffle} hitSlop={8} disabled={!tracks?.length} accessibilityRole="button" accessibilityLabel="Spill i tilfeldig rekkefølge">
-                <Icon name="shuffle" size={26} color={shuffleOn ? colors.accent : 'rgba(255,255,255,0.85)'} />
+                <Icon name="shuffle" size={26} color={shuffleOn ? colors.accent : `rgba(${colors.blekk},0.85)`} />
               </Pressable>
               <Pressable onPress={play} disabled={!tracks?.length} style={({ pressed }) => [s.play, pressed && { transform: [{ scale: 0.94 }] }]} accessibilityRole="button" accessibilityLabel={playingHere ? 'Pause' : 'Spill av'}>
                 <Icon name={playingHere ? 'pause' : 'play'} size={26} color={colors.bgDeep} />
@@ -470,6 +472,8 @@ export function TrackListScreen({
 }
 
 function Check({ on }: { on: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   return (
     <View style={[s.check, on && s.checkOn]}>
       {on ? <Icon name="check" size={14} color={colors.bgDeep} strokeWidth={3.2} /> : null}
@@ -482,7 +486,7 @@ export function goArtist(artistId?: string) {
   return artistId ? () => go(`/artist/${encodeURIComponent(artistId)}`) : undefined;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   coverWrap: { shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 14 }, elevation: 12 },
   owner: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
   sourceIcon: { width: 26, height: 26, borderRadius: 7 },
@@ -491,24 +495,24 @@ const s = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 22, marginTop: 14 },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   wideHead: { flexDirection: 'row', gap: 32, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20, alignItems: 'flex-end' },
-  roundBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  playWide: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, paddingHorizontal: 34, borderRadius: 24, backgroundColor: '#FFFFFF' },
-  resume: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' },
+  roundBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: `rgba(${colors.blekk},0.12)`, alignItems: 'center', justifyContent: 'center' },
+  playWide: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, paddingHorizontal: 34, borderRadius: 24, backgroundColor: colors.lys ? colors.text : '#FFFFFF' },
+  resume: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: `rgba(${colors.blekk},0.08)` },
   resumeIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
   pickTrack: { flexDirection: 'row', alignItems: 'center' },
-  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: `rgba(${colors.blekk},0.55)`, alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  colHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8, marginBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  colHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8, marginBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: `rgba(${colors.blekk},0.12)` },
   sortRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4 },
-  sortPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)' },
-  m3Valg: { ...flytendeBredde, flexDirection: 'row', alignItems: 'center', gap: 3, padding: 5, borderRadius: 30, backgroundColor: fanefarger.markert + 'D9' },
-  m3Lukk: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#4B302E' },
-  m3Ko: { width: 74, height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#663932', borderRadius: 24, borderTopRightRadius: 7, borderBottomRightRadius: 7 },
+  sortPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: `rgba(${colors.blekk},0.08)` },
+  m3Valg: { ...flytendeBredde, flexDirection: 'row', alignItems: 'center', gap: 3, padding: 5, borderRadius: 30, backgroundColor: colors.faneValgt + 'D9' },
+  m3Lukk: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.lys ? colors.faneValgt : '#4B302E' },
+  m3Ko: { width: 74, height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: colors.lys ? colors.faneValgt : '#663932', borderRadius: 24, borderTopRightRadius: 7, borderBottomRightRadius: 7 },
   m3Liste: { width: 126, height: 48, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.accent, borderRadius: 24, borderTopLeftRadius: 7, borderBottomLeftRadius: 7 },
   selectWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 12 },
   selectBar: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 6, alignSelf: 'stretch', maxWidth: 520, width: '100%' },
-  selectX: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
-  selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)' },
+  selectX: { width: 40, height: 40, borderRadius: 20, backgroundColor: `rgba(${colors.blekk},0.1)`, alignItems: 'center', justifyContent: 'center' },
+  selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: `rgba(${colors.blekk},0.12)` },
   selectPrimary: { backgroundColor: colors.accent },
-});
+}));

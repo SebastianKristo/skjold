@@ -1,3 +1,4 @@
+import { Tema } from '../src/tema';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -110,6 +111,11 @@ const SIDE = (w: number, h: number) => Math.max(24, (w - U(w, h)) / 2 + 24);
 type Slide = { key: string; bg: string; fg: string; render: (w: number, h: number) => ReactNode };
 
 export default function RecapScreen() {
+  // Fortellingen har egen bakgrunn og forgrunn på hvert bilde.
+  return <Tema.Provider value={colors}><Fortelling /></Tema.Provider>;
+}
+
+function Fortelling() {
   const params = useLocalSearchParams<{ year?: string; month?: string }>();
   const year = Number(params.year) || new Date().getFullYear();
   const month = Number(params.month) || undefined;

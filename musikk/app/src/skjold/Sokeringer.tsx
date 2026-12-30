@@ -1,7 +1,8 @@
+import { useFarger } from '../tema';
 import { View, StyleSheet } from 'react-native';
-import { colors } from '../theme';
 
 export function Sokeringer() {
+  const colors = useFarger();
   return <View style={s.ring}><View style={[s.ring, { width: 66, height: 66 }]}>
     <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: colors.gold }} />
   </View></View>;
