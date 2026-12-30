@@ -37,22 +37,9 @@ struct MacLibraryPage: View {
 
     private var header: some View {
         HStack(spacing: 20) {
-            HStack(spacing: 0) {
-                Text("Bibliotek")
-                    .foregroundStyle(WebUI.text3)
-                Text("/")
-                    .foregroundStyle(WebUI.text3)
-                    .padding(.horizontal, 8)
-                Text(library.name)
-                    .foregroundStyle(WebUI.text)
-            }
-            .font(.webMono(WebUI.fsCaption))
-            .tracking(1.9)
-            .textCase(.uppercase)
-            .lineLimit(1)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Bibliotek, \(library.name)")
-            MacLibraryMenu(library: library)
+            Text(library.kind == .shows ? "TV-serier" : "Filmer")
+                .font(.web(22, .semibold))
+                .foregroundStyle(WebUI.text)
             Spacer(minLength: 12)
             Button {
                 Task { await shuffle() }
@@ -86,7 +73,8 @@ struct MacLibraryPage: View {
         q.types = [library.kind.itemType]
         if tab == .library {
             q.genre = filters.genre
-            q.unplayed = filters.unplayed
+            q.missingText = filters.missingText
+        q.unplayed = filters.unplayed
             q.favorite = filters.favorite
         }
         q.sort = "random"
@@ -241,7 +229,7 @@ private struct MacLibraryGrid: View {
 
     private var sort: MacSortOption { MacSortOption.find(filters.sort) }
     private var order: String { filters.order ?? sort.order }
-    private var activeFilters: Int { (filters.genre != nil ? 1 : 0) + (filters.unplayed || filters.favorite ? 1 : 0) }
+    private var activeFilters: Int { (filters.missingText ? 1 : 0) + (filters.genre != nil ? 1 : 0) + (filters.unplayed || filters.favorite ? 1 : 0) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -299,7 +287,7 @@ private struct MacLibraryGrid: View {
             .skjoldPlainButton()
             if activeFilters > 0 {
                 Button("Nullstill") {
-                    update { $0.genre = nil; $0.unplayed = false; $0.favorite = false }
+                    update { $0.genre = nil; $0.missingText = false; $0.unplayed = false; $0.favorite = false }
                 }
                 .buttonStyle(.webGhost)
             }
@@ -322,6 +310,9 @@ private struct MacLibraryGrid: View {
             filterGroup("Vis") {
                 WebChip(title: "Alle", isActive: !filters.unplayed && !filters.favorite) {
                     update { $0.unplayed = false; $0.favorite = false }
+                }
+                WebChip(title: "Mangler norsk tekst", isActive: filters.missingText) {
+                    update { $0.missingText.toggle() }
                 }
                 WebChip(title: "Usett", isActive: filters.unplayed) {
                     update { $0.unplayed.toggle(); $0.favorite = false }
@@ -429,6 +420,7 @@ private struct MacLibraryGrid: View {
         q.genre = filters.genre
         q.sort = sort.key
         q.order = order
+        q.missingText = filters.missingText
         q.unplayed = filters.unplayed
         q.favorite = filters.favorite
         q.limit = limit

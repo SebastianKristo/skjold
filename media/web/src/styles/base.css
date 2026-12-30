@@ -219,3 +219,12 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+html.hide-quality .card__quality { display:none }
+html.right-quality .card__quality { left:auto;right:8px;top:auto;bottom:12px;align-items:flex-end }
+html .onb .onb__bg { background-image:linear-gradient(0deg,#080809ba,#08080944),var(--media-login,none);background-size:cover;background-position:center }
+.media-field { color:inherit;background:rgba(127,127,127,.12);border:1px solid #8886;border-radius:10px;padding:10px 12px;max-width:100%;font:inherit;min-width:0 }
+.media-field[type=number]{width:105px}
+.media-field[type=color]{height:42px;padding:4px}
+.media-field:focus-visible {outline:2px solid var(--accent)}
+.media-result{white-space:pre-wrap;overflow-wrap:anywhere}

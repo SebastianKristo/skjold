@@ -1,3 +1,4 @@
+import {Services,MailPreferences} from './Services';
 // /settings – one settings area laid out like Plex Web: a narrow sidebar with plain text groups
 // («<brukernavn>», «Denne nettleseren», «<servernavn> ▾» med underoverskrifter, «Status») and one page at a time on the right.
 // On phones the sidebar is a list that pushes into the pages.
@@ -24,8 +25,19 @@ import { LiveTvSettingsPage } from './LiveTvSettingsPage';
 import { FreeFilmsSettingsPage } from './FreeFilmsSettingsPage';
 import { PlexSyncPage } from './PlexSyncPage';
 import '../../styles/settings.css';
+import { Automation } from '../../libraryTools/Automation';
 
 const COMPONENTS: Record<string, ComponentType> = {
+  epost: MailPreferences,
+  'server/utseende':()=> <Services title="Utseende på serveren" category="style"/>,
+  'server/sprak':()=> <Services title="Språk og undertekster" category="lang"/>,
+  'server/nedlastinger':()=> <Services title="Nedlastinger" category="download"/>,
+  'server/noder':()=> <Services title="Strømmingsnoder" category="nodes"/>,
+  'server/tv-guide':()=> <Services title="TV-guide" category="live"/>,
+  'server/ki':()=> <Services title="KI-tjenester" category="ai"/>,
+  'server/epost':()=> <Services title="E-post" category="mail"/>,
+  'server/automatikk': Automation,
+  'status/avspilling': () => <Automation playback />,
   konto: AccountPage,
   innlogging: LoginSecurityPage,
   enheter: DevicesPage,
@@ -172,10 +184,15 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
     navigate(`/settings/${p.path}${find ? `?finn=${encodeURIComponent(find)}` : ''}`);
   };
   const items = (g: GroupId) => PAGES.filter((p) => p.group === g && !p.section).map((p) => <SideLink key={p.path} p={p} active={current?.path === p.path} />);
+  const [sections, expand] = useState<Record<string,boolean>>({});
+  useEffect(() => {
+    const section=current?.section;
+    if(section) expand(old=>({...old,[section]:true}));
+  },[current?.path]);
   const serverSections = SERVER_SECTIONS.map((sec) => (
     <div key={sec} className="set-sub" role="group" aria-label={sec}>
-      <div className="set-sub__head">{sec}</div>
-      {PAGES.filter((p) => p.group === 'server' && p.section === sec).map((p) => (
+      <button className="set-sub__head" aria-expanded={sections[sec] ?? current?.section === sec} onClick={()=>expand(old=>({...old,[sec]:!(old[sec] ?? current?.section === sec)}))}>{sec}<AIcon name="chevronDown" size={15}/></button>
+      {(sections[sec] ?? current?.section === sec) && PAGES.filter((p) => p.group === 'server' && p.section === sec).map((p) => (
         <SideLink key={p.path} p={p} active={current?.path === p.path} />
       ))}
     </div>
@@ -250,7 +267,7 @@ function Sidebar({ current }: { current: SettingsPageDef | undefined }) {
                 )}
               </div>
               <div className="set-group">
-                <div className="set-group__head">Status</div>
+                <div className="set-group__head">Serverstatus</div>
                 {items('status')}
               </div>
             </>

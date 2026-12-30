@@ -1,3 +1,4 @@
+import { normalizeLang as subtitleLang } from '../../util/lang.js';
 /** Browsing, metadata and image endpoints of docs/API.md served from Jellyfin. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,7 @@ import { personJobs, personLinks, refreshPersonLater, tmdbPerson, tmdbSeasonCoun
 import { extrasForItems } from './extras.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, libraryOf, type LocalIndex } from '../../personPage.js';
 import { getSettings } from '../../settings.js';
+import { syncResumeOnHome } from '../../plex/sync.js';
 import { cachedHome } from '../../homeCache.js';
 import { cached, warmRows, genreColor, pickReleased, refreshRowsFor, releasedWindow, rowLayout, ROW_LIMIT, type RowLayout } from '../../libraryRows.js';
 import { emitWatchChange, onWatchChange } from '../../watchEvents.js';
@@ -396,9 +398,32 @@ export function itemsFilter(q: Record<string, string>): Query {
 
 // ---------- Routes ----------
 
+export async function jellyfinLibraries(userId: string) {
+  // Bibliotekene og oppgavelisten (siste skanning) hentes samtidig
+  const [allVfs, tasks] = await Promise.all([virtualFolders(true), jf<Dto[]>('GET', '/ScheduledTasks').catch(() => [] as Dto[])]);
+  const vfs = allVfs.filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows');
+  const lastScanAt = tasks.find((t) => t.Key === 'RefreshLibrary')?.LastExecutionResult?.EndTimeUtc ?? null;
+  return Promise.all(
+    vfs.map(async (v) => {
+      const r = await queryItems(userId, { parentId: v.ItemId, includeItemTypes: 'Movie,Series', limit: 0, enableTotalRecordCount: true }).catch(() => ({ TotalRecordCount: 0 }));
+      return {
+        id: v.ItemId,
+        name: v.Name,
+        type: v.CollectionType === 'tvshows' ? 'shows' : 'movies',
+        paths: v.Locations,
+        itemCount: r.TotalRecordCount,
+        lastScanAt,
+        scanning: v.RefreshStatus === 'Active' || v.RefreshStatus === 'Running',
+        scanProgress: v.RefreshProgress ?? null,
+      };
+    }),
+  );
+}
+
 export function registerBrowse() {
   on('GET', '/api/home', async (req) => {
     const u = uid(req);
+    await syncResumeOnHome(u);
     const r = await cachedHome(u, () => home(u));
     // Varm opp «Anbefalt» for Filmer og Serier mens brukeren ser på Hjem, så fanen vises med en gang
     setTimeout(() => {
@@ -418,27 +443,7 @@ export function registerBrowse() {
     void getDto(userId, itemId).then((d) => unhideWatched(userId, [d.Id, d.SeriesId]), () => unhideWatched(userId, [itemId]));
   });
 
-  on('GET', '/api/libraries', async (req) => {
-    // Bibliotekene og oppgavelisten (siste skanning) hentes samtidig
-    const [allVfs, tasks] = await Promise.all([virtualFolders(true), jf<Dto[]>('GET', '/ScheduledTasks').catch(() => [] as Dto[])]);
-    const vfs = allVfs.filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows');
-    const lastScanAt = tasks.find((t) => t.Key === 'RefreshLibrary')?.LastExecutionResult?.EndTimeUtc ?? null;
-    return Promise.all(
-      vfs.map(async (v) => {
-        const r = await queryItems(uid(req), { parentId: v.ItemId, includeItemTypes: 'Movie,Series', limit: 0, enableTotalRecordCount: true }).catch(() => ({ TotalRecordCount: 0 }));
-        return {
-          id: v.ItemId,
-          name: v.Name,
-          type: v.CollectionType === 'tvshows' ? 'shows' : 'movies',
-          paths: v.Locations,
-          itemCount: r.TotalRecordCount,
-          lastScanAt,
-          scanning: v.RefreshStatus === 'Active' || v.RefreshStatus === 'Running',
-          scanProgress: v.RefreshProgress ?? null,
-        };
-      }),
-    );
-  });
+  on('GET', '/api/libraries', async (req) => jellyfinLibraries(uid(req)));
 
   on('GET', '/api/items', async (req) => {
     const q = req.query as Record<string, string>;
@@ -456,6 +461,23 @@ export function registerBrowse() {
     if (q.letter) {
       if (q.letter === '#') query.nameLessThan = 'A';
       else query.nameStartsWith = q.letter;
+    }
+    if (q.missingText) {
+      // Jellyfin har ikke et negativt språkfilter. Hent sider med spor og stopp når neste treff er kjent.
+      const offset = Math.max(0, Number(q.offset) || 0);
+      const found: ReturnType<typeof summary>[] = [];
+      let count = 0;
+      for (let start = 0; ; start += 200) {
+        const r = await queryItems(uid(req), { ...query, startIndex: start, limit: 200, fields: 'MediaStreams,MediaSources,Overview,Genres' });
+        for (const item of r.Items) {
+          const streams = item.MediaStreams ?? item.MediaSources?.[0]?.MediaStreams ?? [];
+          if (streams.some((s: any) => s.Type === 'Subtitle' && !s.IsForced && subtitleLang(s.Language) === q.missingText)) continue;
+          if (count++ >= offset) found.push(summary(item));
+          if (found.length > limit) return {items: found.slice(0,limit), total: count};
+        }
+        if (!r.Items.length || start + r.Items.length >= r.TotalRecordCount || r.Items.length < 200) break;
+      }
+      return {items: found, total: count};
     }
     const r = await queryItems(uid(req), query);
     return { items: r.Items.map(summary), total: r.TotalRecordCount };

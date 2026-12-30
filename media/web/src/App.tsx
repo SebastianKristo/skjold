@@ -1,6 +1,7 @@
+import { SetupEntry } from './pages/SetupEntry';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { CrashBoundary } from './components/CrashBoundary';
-import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
 import { EmptyState, PageLoader } from './components/Feedback';
@@ -19,6 +20,9 @@ import { AdminRedirect } from './pages/settings/redirects';
 import { PlayerHostProvider, PlayerHostView, PlayRoute } from './player/PlayerHost';
 
 // Heavier, less frequently used screens are split out (player pulls in hls.js on demand).
+import Remote, {RemoteProvider} from './player/Remote'
+const LibraryTools = lazy(()=>import('./libraryTools/LibraryTools'));
+const KinoPage = lazy(() => import('./kino/Live'));
 const PartyPage = lazy(() => import('./pages/PartyPage').then((m) => ({ default: m.PartyPage })));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const LiveTvPage = lazy(() => import('./pages/LiveTvPage').then((m) => ({ default: m.LiveTvPage })));
@@ -38,7 +42,7 @@ const ServerSetupWizard = lazy(() => import('./pages/ServerSetupWizard').then((m
 const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then((m) => ({ default: m.SubtitleEditorPage })));
 
 function Gate() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const { pathname, search } = useLocation();
   const [inBrowser, setInBrowser] = useState(false);
   useEffect(() => installSpatialNav(), []);
@@ -55,17 +59,22 @@ function Gate() {
   if (status === 'login') return <LoginPage />;
 
   return (
-    <PlayerHostProvider>
+    <PlayerHostProvider><RemoteProvider>
     <CrashBoundary resetKey={pathname}>
     <Suspense fallback={<PageLoader />}>
       <Routes>
+        <Route path="/kino" element={<KinoPage />} />
         <Route path="/play/:id" element={<PlayRoute />} />
         <Route path="/tv/play/:channelId" element={<LivePlayerPage />} />
         <Route path="/gratis/:source/:id/spill" element={<FreePlayerPage />} />
         <Route path="/admin/*" element={<AdminRedirect />} />
-        <Route path="/oppsett" element={<ServerSetupWizard />} />
+        <Route path="/oppsett" element={user?.isAdmin ? <ServerSetupWizard /> : <Navigate to="/" replace />} />
+        <Route element={<SetupEntry key={user?.id} />}>
+          <Route element={<AppShell />}>
+            <Route index element={<HomePage />} />
+          </Route>
+        </Route>
         <Route element={<AppShell />}>
-          <Route index element={<HomePage />} />
           <Route path="movies" element={<LibraryPage key="movie" kind="movie" />} />
           <Route path="shows" element={<LibraryPage key="show" kind="show" />} />
           <Route path="library/:id" element={<LibraryRoute />} />
@@ -73,9 +82,12 @@ function Gate() {
           <Route path="favorites" element={<FavoritesPage />} />
           <Route path="collections" element={<CollectionsPage />} />
           <Route path="collections/:id" element={<CollectionPage />} />
+          <Route path="fjernkontroll" element={<Remote/>}/>
+          <Route path="verktoy" element={<LibraryTools />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="downloads" element={<DownloadsPage />} />
           <Route path="calendar" element={<CalendarPage />} />
+          <Route path="tv/egne" element={<LiveTvPage />} />
           <Route path="tv" element={<LiveTvPage />} />
           <Route path="tv/guide" element={<LiveTvPage />} />
           <Route path="tv/opptak" element={<LiveTvPage />} />
@@ -103,7 +115,7 @@ function Gate() {
     </CrashBoundary>
     {/* Full screen on /play/:id, the mini player everywhere else (survives navigation) */}
     <PlayerHostView />
-    </PlayerHostProvider>
+    </RemoteProvider></PlayerHostProvider>
   );
 }
 

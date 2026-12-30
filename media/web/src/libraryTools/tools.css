@@ -1,0 +1,53 @@
+.lt .btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 14px 0;
+}
+.lt .input {
+  width: auto;
+  max-width: 100%;
+}
+.lt .input[type='search'] {
+  flex: 1;
+  min-width: min(240px, 100%);
+}
+.lt summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+.lt-entry {
+  border-top: 1px solid #8884;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.lt-entry strong {
+  flex: 1;
+  min-width: 150px;
+}
+.lt .lt-file {
+  position: relative;
+  overflow: hidden;
+}
+.lt-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.lt-file:focus-within {
+  outline: 2px solid currentColor;
+}
+.lt p {
+  margin: 12px 0;
+}
+.lt a:not(.btn):hover {
+  text-decoration: underline;
+}
+
+.lt-admin {display:flex;flex-wrap:wrap;gap:6px 24px;border-block:1px solid var(--line);margin:14px 0 22px}
+.lt-admin a {padding:12px 0;color:var(--accent);font-weight:600}
+.lt details {background:var(--surface-2);padding:4px 18px;border-radius:14px;margin:10px 0}
+.lt summary {font-weight:600}
+.lt input[type=checkbox] {accent-color:var(--accent);width:18px;height:18px;vertical-align:middle}

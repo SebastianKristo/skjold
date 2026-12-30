@@ -1,3 +1,4 @@
+import { queueKeyframes } from '../playback/keyframes.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { all, get, run, tx, json } from '../db.js';
@@ -27,8 +28,9 @@ async function walk(root: string, out: string[], subs: string[], images: string[
   let entries: fs.Dirent[];
   try {
     entries = await fs.promises.readdir(root, { withFileTypes: true });
-  } catch {
-    return;
+  } catch (err) {
+    // En ufullstendig mappeoversikt må aldri brukes til opprydding.
+    throw new Error('Kan ikke lese ' + root + '. Biblioteket er beholdt.', { cause: err });
   }
   for (const e of entries) {
     const full = path.join(root, e.name);
@@ -79,7 +81,7 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
   ))
     existing.set(s.path, s);
 
-  const seen = new Set<string>();
+  const present: string[] = [];
   const changedItems = new Set<string>();
   const newSeasons = new Set<string>();
   let done = 0;
@@ -88,17 +90,22 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
     return root ? !isExtra(f, root) : true;
   });
 
+  files.length = 0;
   await pool(videoFiles, 4, async (file) => {
     const root = roots.find((r) => file.startsWith(r)) ?? roots[0]!;
-    seen.add(file);
+    const ex = existing.get(file);
+    if (ex) {
+      present.push(ex.id);
+      existing.delete(file);
+    }
     try {
       const st = await fs.promises.stat(file);
-      const ex = existing.get(file);
       if (ex && !full && ex.size === st.size && ex.mtime === Math.floor(st.mtimeMs)) return;
       const info = await probe(file);
       const itemId = lib.type === 'movies' ? upsertMovie(lib, root, file) : upsertEpisode(lib, root, file, newSeasons);
       if (!itemId) return;
       saveSource(itemId, file, st, info, ex?.id);
+      if (ex) run('DELETE FROM hls_index WHERE source_id=?', ex.id);
       changedItems.add(itemId);
     } catch (e: any) {
       console.warn(`[scan] ${file}: ${e?.message ?? e}`);
@@ -109,12 +116,12 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
   });
 
   // Removed files: deleted right away («Tøm papirkurven automatisk») or kept in the trash; never when the folder is offline
-  const missing = [...existing].filter(([p]) => !seen.has(p)).map(([p, s]) => ({ id: s.id, path: p }));
+  const missing = Array.from(existing.values(), s => ({ id: s.id, path: s.path }));
   const decision = decideMissing(missing, roots, getSettings().libraryEmptyTrash !== false, rootReadable);
   tx(() => {
     for (const id of decision.remove) run('DELETE FROM media_sources WHERE id = ?', id);
     markTrashed(lib.id, decision.trash);
-    unTrash([...existing].filter(([p]) => seen.has(p)).map(([, s]) => s.id));
+    unTrash(present);
     // Remove playable items without sources, then empty seasons/shows
     removeEmptyItems(lib.id);
   });
@@ -123,6 +130,8 @@ export async function scanLibrary(lib: LibraryRow, full: boolean, progress: Prog
   applyLocalArtwork(lib, imageFiles);
   run('UPDATE libraries SET last_scan_at = ? WHERE id = ?', now(), lib.id);
   progress(0.9, `Henter metadata for ${lib.name}`);
+
+  queueKeyframes(lib.id);
 
   // Metadata for new / changed items
   const { refreshLibraryMetadata } = await import('../metadata/matcher.js');

@@ -70,6 +70,12 @@ export function match(method: string, url: string) {
   return null;
 }
 
+export function requireEngineReady() {
+  if (!engineState.ready) {
+    throw new HttpError(503, engineState.error ? `Medie-motoren er ikke tilgjengelig: ${engineState.error}` : 'Medie-motoren (Jellyfin) starter – prøv igjen om litt');
+  }
+}
+
 export function installInterceptor(app: FastifyInstance) {
   app.addHook('preHandler', async (req, reply) => {
     if (!engineActive()) return;
@@ -78,9 +84,7 @@ export function installInterceptor(app: FastifyInstance) {
     const m = match(req.method, url);
     if (!m) return;
     if (m.route.admin) requireAdmin(req);
-    if (!engineState.ready) {
-      throw new HttpError(503, engineState.error ? `Medie-motoren er ikke tilgjengelig: ${engineState.error}` : 'Medie-motoren (Jellyfin) starter – prøv igjen om litt');
-    }
+    requireEngineReady();
     const out = await m.route.handler(req, reply, m.params);
     if (out === PASS) return;
     if (out === reply || reply.sent) return reply;

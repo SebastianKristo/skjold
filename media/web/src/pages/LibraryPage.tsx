@@ -5,7 +5,6 @@ import type { Genre, ItemSummary, LetterIndex, RecommendedRow, SortKey } from '.
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
-import { LibraryMenu } from '../components/LibraryMenu';
 import { MediaCard } from '../components/MediaCard';
 import { Menu } from '../components/Menu';
 import { posterVars, usePosterSize } from '../components/PageHeader';
@@ -44,7 +43,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 /** Kategorier (sjangerflisene) nås fortsatt med ?tab=categories (sidemenyen › Sjangre). */
 const ALL_TABS: Tab[] = ['recommended', 'library', 'collections', 'categories'];
-const FILTER_KEYS = ['genre', 'sort', 'order', 'unplayed', 'favorite'];
+const FILTER_KEYS = ['genre', 'sort', 'order', 'unplayed', 'favorite', 'missingText'];
 
 /** `/library/:id` */
 export function LibraryRoute() {
@@ -67,25 +66,7 @@ function useLibraryFilters() {
   };
 }
 
-/** Stien øverst på biblioteksidene: «BIBLIOTEK / FILMER» i IBM Plex Mono. */
-function LibraryCrumb({ parts }: { parts: string[] }) {
-  return (
-    <nav className="lib-crumb" aria-label="Plassering">
-      {parts.map((p, i) => (
-        <span key={i} className="lib-crumb__part" aria-current={i === parts.length - 1 ? 'page' : undefined}>
-          {i > 0 && (
-            <span className="lib-crumb__sep" aria-hidden>
-              /
-            </span>
-          )}
-          {p}
-        </span>
-      ))}
-    </nav>
-  );
-}
-
-/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Silo-oppsett: sti, «Bland» og faner øverst. */
+/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Silo-oppsett: medietype, «Bland» og faner øverst. */
 export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'movie' | 'show' }) {
   const { libraries } = useShellData();
   const [params, setParams] = useSearchParams();
@@ -146,13 +127,8 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
 
   return (
     <div className="library" style={posterVars(size)}>
-      {/* Bibliotekene beholder Silo-hodet (eierens valg 30.11.2026): stien i mono til venstre, «Bland» og fanene i en
-          kapsel til høyre. Alle andre sider bruker PageHeader. */}
       <header className="lib-head page">
-        <div className="lib-head__id">
-          <LibraryCrumb parts={['Bibliotek', title]} />
-          <LibraryMenu library={lib} />
-        </div>
+        <h1 className="lib-head__title">{type === 'movie' ? 'Filmer' : 'TV-serier'}</h1>
         <div className="lib-head__tools">
           <button className="btn lib-shuffle" onClick={() => void shuffle()} disabled={shuffling} data-nav>
             {shuffling ? <Spinner size={16} /> : <Icon name="shuffle" size={17} strokeWidth={2} />}
@@ -290,6 +266,7 @@ function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: 
 
 function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libraryId?: string; title: string }) {
   const [params, setParams] = useSearchParams();
+  const missingText = params.get('missingText') || undefined;
   const { genre, sort, sortDef, order, unplayed, favorite } = useLibraryFilters();
 
   const [genres, setGenres] = useState<Genre[]>([]);
@@ -315,7 +292,7 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
       setLoading(true);
       setError(null);
       try {
-        const res = await api.items({ type, genre: genre || undefined, sort, order, unplayed, favorite, libraryId, limit, offset });
+        const res = await api.items({ missingText, type: missingText && type === 'show' ? 'episode' : type, genre: genre || undefined, sort, order, unplayed, favorite, libraryId, limit, offset });
         if (id !== reqId.current) return null;
         itemsRef.current = offset === 0 ? res.items : [...itemsRef.current.slice(0, offset), ...res.items];
         setItems(itemsRef.current);
@@ -329,7 +306,7 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
         if (id === reqId.current) setLoading(false);
       }
     },
-    [type, genre, sort, order, unplayed, favorite, libraryId],
+    [type, genre, sort, order, unplayed, favorite, libraryId, missingText],
   );
 
   useEffect(() => {
@@ -353,14 +330,14 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
   // A–Å-skinnen gjelder bare når listen er sortert på tittel
   useEffect(() => {
     setLetters(null);
-    if (sort !== 'title') return;
+    if (sort !== 'title' || missingText) return;
     const ctrl = new AbortController();
     api
       .letters({ type, genre: genre || undefined, order, unplayed, favorite, libraryId }, ctrl.signal)
       .then((r) => !ctrl.signal.aborted && setLetters(r.letters))
       .catch(() => undefined);
     return () => ctrl.abort();
-  }, [sort, type, genre, order, unplayed, favorite, libraryId]);
+  }, [sort, type, genre, order, unplayed, favorite, libraryId, missingText]);
 
   const hasMore = total != null && items.length < total;
   const sentinel = useIntersection(() => {
@@ -399,7 +376,7 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
     setParams(next, { replace: true });
   };
 
-  const activeFilters = (genre ? 1 : 0) + (unplayed || favorite ? 1 : 0);
+  const activeFilters = (missingText ? 1 : 0) + (genre ? 1 : 0) + (unplayed || favorite ? 1 : 0);
 
   return (
     <div className="page lib-grid">
@@ -446,7 +423,7 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
           {activeFilters > 0 && <span className="lib-select__badge">{activeFilters}</span>}
         </button>
         {activeFilters > 0 && (
-          <button className="lib-toolbar__clear" onClick={() => update({ genre: null, unplayed: null, favorite: null })} data-nav>
+          <button className="lib-toolbar__clear" onClick={() => update({ genre: null, unplayed: null, favorite: null, missingText: null })} data-nav>
             Nullstill
           </button>
         )}
@@ -459,6 +436,10 @@ function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libra
           <div className="lib-filters__group">
             <span className="lib-filters__label">Vis</span>
             <div className="chips chips--wrap">
+              <select className="chip chip--sm" aria-label="Mangler tekst" value={missingText ?? ''} onChange={e=>update({missingText:e.target.value || null})}>
+                <option value="">Alle tekstspor</option>
+                {Object.entries({nor:'norsk',eng:'engelsk',swe:'svensk',dan:'dansk'}).map(([code,label])=><option key={code} value={code}>Mangler tekst · {label}</option>)}
+              </select>
               <button className={`chip chip--sm ${!unplayed && !favorite ? 'is-active' : ''}`} onClick={() => update({ unplayed: null, favorite: null })} data-nav>
                 Alle
               </button>

@@ -42,13 +42,14 @@ export function similarTo(userId: string, item: ItemRow, limit = 20): ItemRow[] 
     if (hit && !seen.has(hit.id)) {
       out.push(hit);
       seen.add(hit.id);
+      if (out.length >= limit) return out.slice(0, limit);
     }
   }
   if (out.length < limit) {
     // Fill with genre-overlap
     const genres = json<string[]>(item.genres, []);
     if (genres.length) {
-      const candidates = all<ItemRow>("SELECT * FROM items WHERE type = ? AND id != ? AND genres != '[]'", item.type, item.id);
+      const candidates = all<Pick<ItemRow, 'id' | 'genres' | 'rating'>>("SELECT id, genres, rating FROM items WHERE type = ? AND id != ? AND genres != '[]'", item.type, item.id);
       const scored = candidates
         .filter((c) => !seen.has(c.id))
         .map((c) => {
@@ -61,7 +62,8 @@ export function similarTo(userId: string, item: ItemRow, limit = 20): ItemRow[] 
         .sort((a, b) => b.score - a.score);
       for (const s of scored) {
         if (out.length >= limit) break;
-        out.push(s.c);
+        const chosen = get<ItemRow>('SELECT * FROM items WHERE id = ?', s.c.id);
+        if (chosen) out.push(chosen);
       }
     }
   }

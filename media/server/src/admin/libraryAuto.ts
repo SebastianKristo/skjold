@@ -79,7 +79,7 @@ export function restartWatching() {
         monitors.set(key, { libraryId: lib.id, path: p, status: 'active', fsType: t.name, message: null });
       } catch (e: any) {
         const msg = e?.code === 'ENOSPC' ? 'For mange overvåkede filer (øk fs.inotify.max_user_watches)' : e?.code === 'ENOENT' ? 'Mappen finnes ikke' : String(e?.message ?? e);
-        monitors.set(key, { libraryId: lib.id, path: p, status: e?.code === 'ENOENT' ? 'error' : 'unsupported', fsType: t.name, message: msg });
+        monitors.set(key, { libraryId: lib.id, path: p, status: ['ENOENT','EACCES','EIO','ESTALE','ENOSPC'].includes(e?.code) ? 'error' : 'unsupported', fsType: t.name, message: msg });
         console.warn(`[watch] ${p}: ${msg}`);
       }
     }
@@ -108,9 +108,12 @@ export function startLibraryAutomation(scan: (libraryId: string) => void) {
   let sig = JSON.stringify(all('SELECT id, paths FROM libraries'));
   setInterval(() => {
     const now = JSON.stringify(all('SELECT id, paths FROM libraries'));
-    if (now !== sig) {
+    const failed = [...monitors.values()].filter(m => m.status === 'error');
+    if (now !== sig || failed.length) {
       sig = now;
       restartWatching();
+      const recovered = failed.filter(m => monitors.get(m.libraryId + ':' + m.path)?.status === 'active');
+      for (const id of new Set(recovered.map(m => m.libraryId))) scanFn(id);
     }
   }, 30_000).unref();
   onSettingsChange((changed) => {

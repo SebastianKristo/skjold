@@ -1,0 +1,108 @@
+.folders .modal__body button {
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  padding: 10px;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 40px;
+}
+.folders .modal__body button:disabled {
+  opacity: 0.35;
+}
+.folders .modal__body button:enabled:hover,
+.folders .chosen {
+  background: #f0c46a1c;
+  color: #f0c46a;
+}
+.folders__bar,
+.folders__crumbs,
+.folders__list > div,
+.folders__list button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.folders__bar input,
+.folders__pane,
+.folders__list button:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.folders__split {
+  display: grid;
+  grid-template-columns: 23% minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+}
+.folders__places {
+  background: #ffffff06;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  padding: 8px;
+  overflow: auto;
+  max-height: 50vh;
+}
+.folders__places small,
+.folders__picked small {
+  opacity: 0.7;
+}
+.folders__list {
+  height: clamp(160px, 36vh, 480px);
+  overflow: auto;
+}
+.folders__list svg,
+.folders__crumbs {
+  color: #f0c46a;
+  flex: none;
+}
+.folders__list > div {
+  border-radius: 10px;
+}
+.folders__list button:last-child {
+  font-size: 22px;
+  justify-content: center;
+}
+.folders__picked {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.folders__crumbs {
+  flex-wrap: wrap;
+  gap: 0;
+}
+.folders .modal__body .folders__crumbs button {
+  min-width: 0;
+  padding: 10px 3px;
+}
+.folders .modal__footer {
+  flex-wrap: wrap;
+}
+@media (max-width: 650px) {
+  .folders__split {
+    display: block;
+  }
+  .folders__places {
+    flex-direction: row;
+    align-items: center;
+    white-space: nowrap;
+    margin-bottom: 10px;
+  }
+  .folders__places button {
+    flex: none;
+  }
+  .folders__picked {
+    width: 100%;
+  }
+  .folders__bar {
+    gap: 0;
+  }
+  .folders .modal__body .folders__bar button {
+    min-width: 30px;
+    padding: 8px;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './Icon';
 
@@ -56,6 +56,7 @@ interface Props {
    * `portal={false}` for en meny som skal følge med når siden rulles.
    */
   portal?: boolean;
+  cardRef?: RefObject<HTMLDivElement>;
   /** Optional heading shown at the top of the popover. */
   heading?: string;
   /** Show the label as a native tooltip on the trigger (default true). */
@@ -71,7 +72,8 @@ export function Menu({
   items,
   align = 'right',
   buttonClassName = 'icon-btn icon-btn--glass',
-  portal = true,
+  cardRef,
+  portal = !cardRef,
   heading,
   tooltip = true,
   dataNav = true,
@@ -242,19 +244,31 @@ export function Menu({
   const popover = open && (!portal || pos) && (
     <div
       ref={pop}
-      className={`menu__popover glass menu__popover--${align} ${portal ? 'menu__popover--portal' : ''} ${leaving ? 'is-leaving' : ''}`}
+      className={`menu__popover glass ${cardRef ? 'menu__popover--card' : ''} menu__popover--${align} ${portal ? 'menu__popover--portal' : ''} ${leaving ? 'is-leaving' : ''}`}
       style={portal ? pos ?? undefined : undefined}
       role="menu"
       aria-label={label}
       data-nav-scope
     >
+      {cardRef && (
+        <div className="menu__card-head">
+          Valg
+          <button type="button" aria-label="Lukk meny" onClick={() => { setOpen(false); btn.current?.focus({ preventScroll: true }); }}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+      )}
       {heading && <div className="menu__heading">{heading}</div>}
       {renderItems(visible, false)}
     </div>
   );
 
   return (
-    <div className="menu" ref={wrap}>
+    <div className="menu" ref={wrap}
+      onBlur={cardRef ? (e) => {
+        if (open && e.relatedTarget && !cardRef.current?.contains(e.relatedTarget)) setOpen(false);
+      } : undefined}
+    >
       <button
         ref={btn}
         type="button"
@@ -273,7 +287,7 @@ export function Menu({
       >
         {trigger ?? <Icon name="more" size={22} strokeWidth={3} />}
       </button>
-      {portal ? popover && createPortal(popover, document.body) : popover}
+      {popover && (portal || cardRef?.current ? createPortal(popover, cardRef?.current ?? document.body) : popover)}
       {subPopover && createPortal(subPopover, document.body)}
     </div>
   );

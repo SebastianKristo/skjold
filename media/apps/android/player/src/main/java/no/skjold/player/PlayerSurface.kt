@@ -33,15 +33,35 @@ fun PlayerSurface(
                 isFocusableInTouchMode = false
                 subtitleView?.apply {
                     setApplyEmbeddedStyles(false)
-                    setFractionalTextSize(0.0533f * 1.1f)
+                    val captions = CaptionOptions
+                    val size = when (captions.current("Tekststørrelse")) {
+                        "Liten" -> 0.8f
+                        "Stor" -> 1.25f
+                        "Ekstra stor" -> 1.5f
+                        else -> 1f
+                    }
+                    setFractionalTextSize(0.0533f * 1.1f * size)
+                    setBottomPaddingFraction(when (captions.current("Plassering")) {
+                        "Øverst" -> 0.77f
+                        "Litt høyere" -> 0.2f
+                        else -> 0.08f
+                    })
                     setStyle(
                         CaptionStyleCompat(
-                            android.graphics.Color.WHITE,
+                            when (captions.current("Tekstfarge")) {
+                                "Gul" -> android.graphics.Color.YELLOW
+                                "Lyseblå" -> android.graphics.Color.CYAN
+                                else -> android.graphics.Color.WHITE
+                            },
                             android.graphics.Color.TRANSPARENT,
                             android.graphics.Color.TRANSPARENT,
                             CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
                             android.graphics.Color.BLACK,
-                            null,
+                            when (captions.current("Skrift")) {
+                                "Fast bredde" -> android.graphics.Typeface.MONOSPACE
+                                "Antikva" -> android.graphics.Typeface.SERIF
+                                else -> null
+                            },
                         ),
                     )
                 }

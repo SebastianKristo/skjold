@@ -1,6 +1,8 @@
 package no.skjold.tv
 
 import android.net.Uri
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -109,6 +111,9 @@ class TvNavigator(private val nav: NavHostController) {
 fun TvApp() {
     val nav = rememberNavController()
     val navigator = remember(nav) { TvNavigator(nav) }
+    val remoteRoute = nav.currentBackStackEntryAsState().value?.destination?.route
+    no.skjold.player.Remote.Receiver(Skjold.graph.session.state.collectAsStateWithLifecycle().value,
+        remoteRoute in listOf(TvRoutes.MAIN, TvRoutes.PLAYER, TvRoutes.DETAIL, TvRoutes.PERSON)) { id, pos -> navigator.play(id,pos) }
     val graph = Skjold.graph
     val start = remember {
         val s = graph.session.current

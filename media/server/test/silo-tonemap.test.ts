@@ -41,6 +41,11 @@ test('NVIDIA: hele kjeden på grafikkortet med silo_tonemap_cuda', () => {
   assert.deepEqual(v.pre, ['-init_hw_device', 'cuda=cu:0', '-filter_hw_device', 'cu', '-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda']);
   assert.deepEqual(v.filters, ['silo_tonemap_cuda=tonemap=bt2390:w=-2:h=1080:t=bt709:m=bt709:p=bt709:r=tv']);
   assert.ok(v.enc.includes('h264_nvenc'));
+  assert.ok(!v.enc.includes('-forced-idr'));
+  const hls = videoEncoderArgs(hdrPlan(), {segmentLength: 6}).enc;
+  assert.ok(hls.includes('-forced-idr'));
+  assert.equal(hls[hls.indexOf('-forced-idr')+1], '1');
+  assert.ok(hls.includes('expr:gte(t,n_forced*6)'));
 });
 
 test('VA-API og QSV: OpenCL via hwmap', () => {

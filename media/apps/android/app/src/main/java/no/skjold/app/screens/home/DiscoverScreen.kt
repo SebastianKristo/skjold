@@ -2,10 +2,14 @@ package no.skjold.app.screens.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import no.skjold.core.util.formatStars
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -15,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,15 +126,30 @@ private fun LibraryList(tab: ListTab, navigator: Navigator) {
     val visible = remember(items, kind, watched, sort) {
         filterTitles(items.orEmpty(), types.getOrNull(kind - 1), listOf(null, false, true)[watched], sort)
     }
-    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Choice(listOf("Filmer og serier", "Filmer", "Serier"), kind) { kind = it }
-            Choice(listOf("Alle", "Usett", "Sett"), watched, Icons.Rounded.FilterList) { watched = it }
-            Choice(ListSort.entries.map { it.title }, sort.ordinal, Icons.Rounded.SwapVert) { sort = ListSort.entries[it] }
+    var open by remember { mutableStateOf(false) }
+    val filtered = kind != 0 || watched != 0 || sort != ListSort.Added
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(when {
+            items == null -> "–"
+            visible.size == 1 -> "1 tittel"
+            else -> "${visible.size} titler"
+        }, Modifier.weight(1f), color = Skj.colors.secondaryLabel, fontSize = 14.sp)
+        Box {
+            TextButton(onClick = { open = true }, colors = ButtonDefaults.textButtonColors(
+                contentColor = if (filtered) Skj.colors.accent else Skj.colors.label)) {
+                Icon(Icons.Rounded.Tune, null, Modifier.size(19.dp))
+                Text("Filtrer og sorter", Modifier.padding(start = 8.dp))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                ListOptions("Innhold", listOf("Filmer og serier", "Filmer", "Serier"), kind) { kind = it; open = false }
+                ListOptions("Status", listOf("Alle", "Usett", "Sett"), watched) { watched = it; open = false }
+                ListOptions("Sorter etter", ListSort.entries.map { it.title }, sort.ordinal) {
+                    sort = ListSort.entries[it]; open = false
+                }
+                if (filtered) DropdownMenuItem(text = { Text("Nullstill valg") },
+                    onClick = { kind = 0; watched = 0; sort = ListSort.Added; open = false })
+            }
         }
-        Text(if (items == null) "–" else visible.size.toString(),
-            Modifier.padding(start = 4.dp).background(Color.Black.copy(alpha = 0.65f), CircleShape)
-                .padding(horizontal = 10.dp, vertical = 5.dp), color = Color.White, fontSize = 13.sp)
     }
     when {
         error != null -> ErrorBox(error.orEmpty(), onRetry = { attempt++ })
@@ -139,24 +157,52 @@ private fun LibraryList(tab: ListTab, navigator: Navigator) {
         tab == ListTab.Favorites && items.isNullOrEmpty() -> EmptyState("Ingen favoritter",
             "Trykk på bokmerket på en film eller serie for å legge den til.", Icons.Rounded.BookmarkBorder)
         visible.isEmpty() -> EmptyState("Ingen treff", "Prøv et annet filter.", Icons.Rounded.FilterList)
-        else -> key(kind, watched, sort) { ListPosters(visible, navigator) }
+        else -> key(kind, watched, sort) {
+            if (tab == ListTab.Favorites && !Skj.tablet) FavoriteRows(visible, navigator) { attempt++ }
+            else ListPosters(visible, navigator)
+        }
     }
 }
 
 @Composable
-private fun Choice(labels: List<String>, index: Int, icon: ImageVector? = null, select: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Surface(onClick = { open = true }, shape = CircleShape, color = Skj.colors.label.copy(alpha = 0.12f)) {
-            Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) Icon(icon, null, Modifier.size(17.dp).padding(end = 2.dp), tint = Skj.colors.label)
-                Text(labels[index], fontWeight = FontWeight.Bold, color = Skj.colors.label, fontSize = 13.sp, lineHeight = 18.sp)
-            }
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            labels.forEachIndexed { i, text ->
-                DropdownMenuItem(text = { Text(text) }, onClick = { select(i); open = false },
-                    trailingIcon = { if (i == index) Icon(Icons.Rounded.Check, null) })
+private fun ListOptions(title: String, labels: List<String>, index: Int, select: (Int) -> Unit) {
+    Text(title, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    labels.forEachIndexed { i, text ->
+        DropdownMenuItem(text = { Text(text) }, onClick = { select(i) },
+            trailingIcon = { if (i == index) Icon(Icons.Rounded.Check, "Valgt", tint = Skj.colors.accent) })
+    }
+}
+
+@Composable
+private fun FavoriteRows(titles: List<ItemSummary>, navigator: Navigator, refresh: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var selected by remember { mutableStateOf<ItemSummary?>(null) }
+    selected?.let { ItemActionsSheet(it, navigator, scope, onDismiss = { selected = null }, onChanged = refresh) }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = bottomChromePadding())) {
+        items(titles, key = { it.id }) { item ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Skj.colors.label.copy(alpha = 0.065f))
+                .combinedClickable(onClick = { navigator.detail(item.id) }, onLongClick = { selected = item },
+                    onLongClickLabel = "Flere valg"), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(80.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))) {
+                    SkjoldImage(Img.rememberPoster(item), null, Modifier.fillMaxSize(), placeholderText = item.title)
+                    val data = item.userData
+                    if (data.played) PlayedBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))
+                    else if (data.progress > 0.01) ProgressLine(data.progress.toFloat(),
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp))
+                }
+                Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (item.type == ItemType.SHOW) "Serie" else "Film", color = Skj.colors.accent,
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Skj.colors.label,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val info = listOfNotNull(item.year?.toString(), formatStars(item.rating)).joinToString(" · ")
+                    if (info.isNotEmpty()) Text(info, color = Skj.colors.secondaryLabel, fontSize = 14.sp)
+                    if (item.badges.isNotEmpty()) Text(item.badges.take(3).joinToString("  ").uppercase(),
+                        fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Skj.colors.secondaryLabel)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, Modifier.padding(end = 10.dp), tint = Skj.colors.secondaryLabel)
             }
         }
     }

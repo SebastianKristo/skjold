@@ -1681,9 +1681,22 @@ Feiler en kilde, brukes et utløpt svar hvis det finnes. Tidsavbrudd 12 s per ka
 
 ## Plex-synk (docs/PLEX-SYNK.md)
 
-Toveis synk av visningsstatus (sett / ikke sett, fremdrift, sist sett, antall visninger) mellom Plex og Skjold. Krever
-Jellyfin-motoren (den eier visningsstatusen). Kode: `server/src/plex/`, ruter `server/src/routes/plex.ts`, web
-`web/src/pages/settings/PlexSyncPage.tsx` (Innstillinger › Server › Tillegg › Plex-synk). Alt under `/api/admin/plex` krever administrator.
+Med innebygd motor sjekker `GET /api/home` også Plex og separat Jellyfin for tilknyttet profil. `POST /api/playback/progress` melder pause og stopp etter lokal lagring. Endret settstatus meldes for hver berørt film eller episode.
+
+Alle rutene nedenfor krever administrator. Nøkkelen sendes bare inn, aldri i svar. Ekstern Jellyfin brukes bare med innebygd motor.
+
+| Kall | Innhold og svar |
+|---|---|
+| GET /api/admin/plex | Oversikten har også `builtin` og `externalJellyfin[]` med userId, url, name, lastSync, error og matched. engineReady er sann også for innebygd motor. |
+| POST /api/admin/jellyfin-sync/users | Send url og key. Returnerer liste med id og name for tilgjengelige brukere. |
+| PUT /api/admin/jellyfin-sync | Send url, key, userId og remoteId. Kobler profil og starter første synk i bakgrunnen. Returnerer oversikten. |
+| POST /api/admin/jellyfin-sync/:id | Synkroniser Skjold-profilen og returner oversikten. Se error for siste feil. |
+| DELETE /api/admin/jellyfin-sync/:id | Fjern koblingen for Skjold-profilen og returner oversikten. |
+
+Med Jellyfin og aktiv Plex-import sjekker `GET /api/home` nylige stoppunkter for den koblede profilen før Hjem hentes fra hurtigbufferen. Etter 900 ms fortsetter sjekken i bakgrunnen. Ved eksport utløser overgang til pause i `POST /api/playback/progress` synk etter at Jellyfin har tatt imot fremdriften. Ingen nye felt.
+
+Toveis synk av visningsstatus (sett / ikke sett, fremdrift, sist sett, antall visninger) mellom Plex og Skjold med begge motorene. Kode: `server/src/plex/`, ruter `server/src/routes/plex.ts`, web
+`web/src/pages/settings/PlexSyncPage.tsx` (Innstillinger › Server › Tillegg › Plex- og Jellyfin-synk med egen motor). Alt under `/api/admin/plex` krever administrator.
 
 Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `plexAccount`, `plexServer`, `plexClientId`,
 `plexWebhookSecret`) skrives bare av endepunktene under – `PATCH /api/settings` ignorerer dem. `GET /api/settings` gir
@@ -1700,7 +1713,7 @@ Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `ple
 | GET | `/api/admin/plex/accounts` | Plex-brukerne som kan kobles: `{ id, title, isMain, protected }[]` (hovedkontoen + Plex Home) |
 | PUT | `/api/admin/plex/users/:userId` | `{ plexUserId: number \| null, pin? }` → `PlexOverview`. `null` kobler fra. Plex Home-bruker: `POST /api/v2/home/users/{uuid}/switch` (med `pin` når brukeren er beskyttet; feil PIN → `400`), og serverens token for brukeren fra ressurslisten hans |
 | POST | `/api/admin/plex/sync` | `{ full?: bool, userId?: string, reset?: bool }` → starter en synk i bakgrunnen («Synk nå»), gir `PlexOverview`. `userId` = bare den profilen (ukjent eller ikke koblet → `404`). `reset` (krever `userId`, ellers `400`) = «Synk alt på nytt (full)»: glemmer det som er husket for profilen (`plex_state`) og sammenligner hele biblioteket som første gang. Pågår en synk, kjøres den nye etterpå |
-| GET | `/api/admin/plex/compare?userId=…&limit=30` | «Sammenlign med Plex»: Plex' egen «Fortsett å se» for Plex-brukeren til profilen (`/hubs/continueWatching/items`, eldre Plex: `/library/onDeck`), de `limit` (≤ 60) nyeste, sammenlignet med Skjold → `PlexCompare` (under). Ikke koblet → `404`; Plex ikke koblet / uten Jellyfin-motoren → `409`. Bare lesing |
+| GET | `/api/admin/plex/compare?userId=…&limit=30` | «Sammenlign med Plex»: Plex' egen «Fortsett å se» for Plex-brukeren til profilen (`/hubs/continueWatching/items`, eldre Plex: `/library/onDeck`), de `limit` (≤ 60) nyeste, sammenlignet med Skjold → `PlexCompare` (under). Ikke koblet → `404`; Plex ikke koblet / valgt Jellyfin-motor utilgjengelig → `409`. Bare lesing |
 | POST | `/api/admin/plex/compare/sync` | «Synk dette»: `{ userId, ratingKey }` → `{ ok, matched, toSkjold, toPlex, error }`. Synker elementet nå (matcher det først hvis det mangler kobling; `matched: false` = finnes ikke i Skjold). Sitter det fast – ulike sider uten at noen er endret siden forrige synk – glemmes det som er husket for elementet, så det sammenlignes som første gang |
 | DELETE | `/api/admin/plex` | kobler fra: glemmer token, konto, brukerkoblinger, matching og synket tilstand. Ingenting endres i Plex eller Skjold |
 | POST | `/api/plex/webhook?key=<hemmelig>` | offentlig. Plex' webhook (Plex Pass): multipart med feltet `payload` (JSON). `media.scrobble`, `media.stop` og `media.pause` for filmer og episoder synker elementet med en gang fra Plex. Feil nøkkel → `404`. Andre hendelser, en annen server (`Server.uuid`) eller en Plex-bruker som ikke er koblet → `{ ok: true, ignored: true }`. Eieren av serveren kommer som `Account.id: 1` og regnes som hovedkontoen |
@@ -1708,7 +1721,7 @@ Innstillingene (`plexUrl`, `plexToken`, `plexDirection`, `plexSyncEnabled`, `ple
 ```ts
 PlexRunStats = { kind: "full" | "incremental" | "item", matched: number, total: number, toPlex: number, toSkjold: number, errors: number, done: number }
 PlexOverview = {
-  engineReady: boolean,                  // Jellyfin-motoren kjører
+  engineReady: boolean,                  // Innebygd motor eller Jellyfin-motoren er klar
   url: string, hasToken: boolean,
   account: { id, uuid, username, title } | null,
   server: { name, machineId, version } | null,
@@ -1750,3 +1763,53 @@ Jellyfin 10.10 og 10.11 gjelder elementets metadata, ikke brukerdataene), `POST 
 (svaret lest tilbake før tilstanden lagres), og for «Sammenlign med Plex» `GET /UserItems/Resume` og `GET /Shows/NextUp`.
 
 Tabeller (`server/src/plex/store.ts`): `plex_users`, `plex_links`, `plex_state`, `plex_log`.
+
+## Førstegangsoppsett på web
+
+Begge kall krever administrator. Fremdriften er felles for serveren.
+
+- `GET /api/admin/setup` gir `{ studio: boolean, step: string }`. Nye frittstående servere starter på `server`. Eldre frittstående servere med brukere og uten lagret steg gir `fullfort`. Med `STUDIO_PRIVATE=1` og uten lagret steg gir serveren `sjekk`. Klienten går da til Samlingen bare ved en vellykket, tom liste fra `GET /api/libraries` i aktiv motor.
+- `PUT /api/admin/setup` tar `{ step }` og gir `{ ok: true }`. Gyldige verdier er `server`, `biblioteker`, `avspilling`, `metadata`, `funksjoner`, `tilgang`, `ferdig` (gjennomgang) og `fullfort`. Ugyldig steg gir 400. Etter `fullfort` ignoreres senere steg. Kallet endrer bare `settings.mediaSetupStep`, ikke innlogging, bibliotek eller avspillingsvalg.
+
+
+## Personlige kanaler, år og tilbakeblikk (28.12.2026)
+
+Alle kall krever innlogging. GET /api/me/channels gir [{id,name,count,order,programs:[{id,title,start,end}]}]. Tid er millisekunder siden epoken. Første program går nå. POST samme sted med {name,ids} oppretter et fast utvalg med opptil 100 filmer eller episoder. Maks 12 kanaler per profil. DELETE /api/me/channels/:id fjerner bare egen kanal. Begge gir oppdatert liste. Tilgang til innhold kontrolleres på nytt ved lesing.
+
+GET /api/me/year?year=2026 gir {year,seconds,movies,episodes,days,streak,marathon,longestDay,discoveries,series,devices,genres,monthly}. Tid i sekunder, UTC, siste fire felter er lister av {name,seconds}. server=1 krever administrator. Sjangre estimeres fra de 200 mest sette titlene. Historikkens lagringstid og manglende metadata påvirker resultatet.
+POST /api/items/:id/recap tar {keyword?,until?}. Resultatet {until,language,lines:[{at,text}]} har sekunder og avgrenses til lagret posisjon. Uten visning eller tekstspor får klienten 400. Ingen eksterne KI-kall.
+
+
+
+## Undertekster og kontroll av medier (28.12.2026)
+
+GET /api/items støtter missingText=nor|eng|swe|dan for type=movie eller episode. Tvungne spor teller ikke. Jellyfin leser spor sidevis. Ved flere treff er total et nedre anslag fram til siste side.
+GET /api/items/:id/subtitles/search?language=nor,eng tar 1–10 språk. Ved tomt treff prøves tittelen hos OpenSubtitles. Mislykkede leverandørkall kan gi 502. Søket er åpent for innloggede. POST /api/items/:id/subtitles med {fileName,content,language} (tekst) og POST /api/items/:id/subtitles/download krever administrator siden spor deles. Eldre klienter får 403 uten denne rollen.
+
+GET /api/admin/media-check viser siste kontroll i minnet. POST samme sted med {} starter eller viser pågående kontroll. {stop:true} stanser etter gjeldende fil. Begge krever administrator og gir {running,checked,healthy,stopped,error,issues:[{id,title,reason}]}. De første 500 avvikene vises. Kontrollen endrer ingen filer og krever lokal lesetilgang også med Jellyfin.
+## Bibliotekverktøy og avspilling (28.12.2026)
+
+- PATCH /api/me/preferences tar smartLists (inntil 32 søk à 180 tegn) og favoriteChannels (inntil 256 kanal-ID-er à 256 tegn), begge string[], standard tomme.
+- GET /api/me/calendar-history?month=2026-12 gir høyst 500 egne synlige rader med id, at (UTC), title, seconds og userData.lastPlayedAt. Ugyldig måned gir 400.
+- GET /api/admin/subtitle-night og PUT samme sted med {enabled:boolean,language:string} gir {enabled,language,last,checked,added,errors,busy}. Sist kjørt i millisekunder. Administrator. Standard av. nor, eng, dan, swe eller fin. Inntil 50 titler per runde, bare helt treff på fil og språk.
+- GET /api/admin/transcription gir {available:boolean,models:string[]}. POST /api/items/:id/transcribe med {model:string,language:string} gir {taskId:string}. Samme språkvalg. Administrator. Ukjent modell, språk eller utilgjengelig fil gir 400. Begge motorer krever lokal filtilgang.
+- Romvisningen har queue (inntil 20 elementer) og members[].buffering. POST /api/party/:code/queue med {action:"add"|"remove"|"play",itemId:string} krever vert og gir romvisningen. 409 ved full kø eller samtidig endring. POST /api/party/:code/buffer med {itemId:string,buffering:boolean} krever medlemskap og gjeldende element og gir {ok:true}.
+
+## Enheter, vedlikehold og tekst (28.12.2026)
+
+- Innlogget POST /api/me/remote med {id,name,title,itemId,position,paused}. De første fire er tekst, posisjon i sekunder, paused er boolsk. En tilfeldig klient-ID (16–80 tegn) gjelder for en spiller. Send tom itemId ved tomgang. Gir {devices:[samme felter],command:null|{action,itemId,position}}. Klienten spør hvert andre sekund ved aktivert fjernstyring. Maks 32 enheter per bruker, fjernes etter 20 sekunders fravær ved neste oppslag. Ingen OS-token kreves utover normal godkjent økt.
+- POST /api/me/remote/control med {target,action,source?,position?} gir {ok:true}. pause, play, seek (absolutte sekunder) og move (fra source til target). Move krever tilgang til tittelen, sender open til målet og pauser kilden først når målet melder avspilling av samme tittel innen 30 sekunder. Enhetslisten gjelder bare samme bruker. 400 ved ugyldige valg, 404 ved frakoblet mål eller manglende tilgang.
+- GET /api/items/:id/preview.mp4 gir et lydløst klipp på opptil 12 s (H.264, 854 piksler bredt). Krever tilgang til film eller episode og en lokalt lesbar fil for begge motorer. Ingen endring av historikk. 404 ved manglende klipp, 429 ved opptatt kapasitet.
+- PUT /api/me/series-subtitles med {series:string,language:string,forced:boolean,hearingImpaired:boolean} gir {ok:true}. Tomt språk nullstiller, ellers tre små bokstaver. Opptil 200 serier i brukerens preferences.seriesSubtitles. Ved avspilling går eksplisitt valg foran seriepreferanse, deretter globalt valg. Spor-ID-er gjenbrukes ikke mellom episoder.
+- POST /api/subtitles/:id/analyze (administrator) med {sync?:boolean,clean?:boolean} gir {score,errors,fast,ads,language,mismatch,count,offsetMs,removed}. Score 0–100 beskriver lesbarhet og tidskoder. ads er nullbaserte linjeindekser. language og offsetMs kan være null ved usikkerhet. sync bruker opptil ti minutter fra første lokale lydspor og søker ±15 s. Klienten lagrer valgt korreksjon med eksisterende PATCH. clean fjerner bare hele reklamelinjer fra en redigert kopi. Originalen beholdes. Jellyfin og OpenSubtitles søkes parallelt med konfigurert nøkkel. Innebygd motor bruker OpenSubtitles.
+- GET /api/admin/automation gir {plan,status,inspection,gpu:[{name,load,temp}],sessions:[{device,method,title,reasons,quality}]}. GPU-verdi i prosent og grader Celsius eller null. PUT samme sted tar og returnerer plan med inspect, prepare, posters og onImport (boolske, av som standard) og language (nor, dan, swe, eng eller fin). 403 uten administrator. Serveren bruker settings, eksisterende vedlikeholdsvindu og nedlastingskøer. Ingen nye porter eller migreringer.
+
+## Nøkkelbilder (28.12.2026)
+
+Ingen endring i kallene. Den innebygde motoren lagrer segmentplanen per kilde etter skanning og sjekker filsti, størrelse, endringstid og varighet ved avspilling. Etter fire sekunder uten svar starter en voksende EVENT-liste mens analysen fortsetter.
+
+Profilfeltet subtitleFallbacks er en valgfri ordnet liste med opptil tre språk på tre bokstaver. Standard er tom liste.
+
+GET /api/admin/media-check viser siste kontroll i minnet. POST samme sted med {} starter eller viser pågående kontroll. {stop:true} stanser etter gjeldende fil. Begge krever administrator og gir {running,checked,healthy,stopped,error,issues:[{id,title,reason}]}. De første 500 avvikene vises. Kontrollen endrer ingen filer og krever lokal lesetilgang også med Jellyfin.
+
+Profilvalget `preferSDH` prioriterer tekst for hørselshemmede innen samme språk og sportype. Se [Media-tjenester](MEDIA-TJENESTER.md).

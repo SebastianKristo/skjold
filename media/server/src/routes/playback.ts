@@ -1,3 +1,8 @@
+import { chooseSubtitle } from '../subtitles/selection.js';
+import { delivery } from '../services/delivery.js';
+import { paced } from '../services/downloadPolicy.js';
+import {seriesTrack} from '../subtitles/series.js';
+import { emitWatchChange } from '../watchEvents.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -9,7 +14,8 @@ import {
 } from '../items.js';
 import { parseResume, requestedStart, resumeStart } from '../playback/resume.js';
 import { plan, qualityById, QUALITIES, DEFAULT_PROFILE, type DeviceProfile } from '../playback/profiles.js';
-import { createSession, getSession, destroySession, masterPlaylist, mediaPlaylist, ensureSegment, ensureInit, listSessions } from '../playback/hls.js';
+import { keyframePlan } from '../playback/keyframes.js';
+import { createSession, getSession, destroySession, masterPlaylist, sessionPlaylist, ensureSegment, ensureInit, listSessions } from '../playback/hls.js';
 import type { AudioInfo, VideoInfo } from '../library/probe.js';
 import { notFound, badRequest, newId, now } from '../util/misc.js';
 import { queueDetectionForItem } from '../segments/detect.js';
@@ -48,6 +54,7 @@ const directSessions = new Map<string, DirectSession>();
 export function sendFileRange(req: FastifyRequest, reply: FastifyReply, file: string, contentType: string, downloadName?: string) {
   const stat = fs.statSync(file);
   const size = stat.size;
+  const local=()=>{
   reply.header('Accept-Ranges', 'bytes');
   reply.header('Content-Type', contentType);
   if (downloadName) reply.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
@@ -66,10 +73,12 @@ export function sendFileRange(req: FastifyRequest, reply: FastifyReply, file: st
     reply.code(206);
     reply.header('Content-Range', `bytes ${start}-${end}/${size}`);
     reply.header('Content-Length', String(end - start + 1));
-    return reply.send(fs.createReadStream(file, { start, end }));
+    return reply.send(paced(fs.createReadStream(file, { start, end }),!!downloadName));
   }
   reply.header('Content-Length', String(size));
-  return reply.send(fs.createReadStream(file));
+  return reply.send(paced(fs.createReadStream(file),!!downloadName));
+  };
+  return !downloadName && contentType.startsWith('video/') && process.env.SKJOLD_STREAM_NODES ? delivery(req,reply,file,contentType,size,local) : local();
 }
 
 function pickAudio(audio: AudioInfo[], preferred: string | null, requested: number | undefined): number | null {
@@ -85,24 +94,11 @@ function pickAudio(audio: AudioInfo[], preferred: string | null, requested: numb
 
 function pickSubtitle(
   subs: SubtitleRow[],
-  prefs: { subtitleMode: string; subtitleLanguage: string | null },
+  prefs: { subtitleMode: 'off' | 'always' | 'auto' | 'forcedOnly'; preferSDH?: boolean; subtitleLanguage: string | null; subtitleFallbacks?: string[] },
   audioLang: string | null,
 ): SubtitleRow | null {
-  const lang = prefs.subtitleLanguage;
-  if (prefs.subtitleMode === 'off' || !lang) return null;
-  const inLang = subs.filter((s) => s.language === lang);
-  const score = (s: SubtitleRow) => (isTextSub(s.format) ? 2 : 0) + (s.source === 'embedded' ? 0 : 1) + (s.hearing_impaired ? -1 : 0);
-  const full = inLang.filter((s) => !s.forced).sort((a, b) => score(b) - score(a));
-  const forced = inLang.filter((s) => s.forced).sort((a, b) => score(b) - score(a));
-  switch (prefs.subtitleMode) {
-    case 'always':
-      return full[0] ?? forced[0] ?? null;
-    case 'forcedOnly':
-      return forced[0] ?? null;
-    default: // auto: show full subs when audio is in another language, otherwise only forced
-      if (audioLang && audioLang === lang) return forced[0] ?? null;
-      return full[0] ?? forced[0] ?? null;
-  }
+  const score = (s: SubtitleRow) => (isTextSub(s.format) ? 2 : 0) + (s.source === 'embedded' ? 0 : 1) + (s.hearing_impaired ? (prefs.preferSDH ? 5 : -1) : 0);
+  return chooseSubtitle(subs, prefs, audioLang, score);
 }
 
 export default async function playbackRoutes(app: FastifyInstance) {
@@ -146,7 +142,7 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const audioIndex = pickAudio(audio, prefs.audioLanguage, b.audioIndex);
     const subRows = all<SubtitleRow>('SELECT * FROM subtitles WHERE item_id = ? AND (media_source_id IS NULL OR media_source_id = ?)', item.id, src.id);
     let selectedSub: SubtitleRow | null = null;
-    if (b.subtitleId === undefined) selectedSub = pickSubtitle(subRows, prefs, audioIndex !== null ? audio[audioIndex]?.language ?? null : null);
+    if (b.subtitleId === undefined) selectedSub = seriesTrack(req.user.id,item.show_id,subRows) ?? pickSubtitle(subRows, prefs, audioIndex !== null ? audio[audioIndex]?.language ?? null : null);
     else if (b.subtitleId) selectedSub = subRows.find((s) => s.id === b.subtitleId) ?? null;
     const burn = selectedSub && (!isTextSub(selectedSub.format) || b.burnSubtitles) && selectedSub.source === 'embedded' && !isTextSub(selectedSub.format)
       ? selectedSub.stream_index
@@ -176,7 +172,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
       directSessions.set(sessionId, { id: sessionId, userId: req.user.id, itemId: item.id, deviceName: device.name, lastAccess: Date.now(), position: startPosition, method: 'direct' });
       url = `/api/stream/${src.id}`;
     } else {
+      const segments = p.videoCopy ? await keyframePlan(src.path, src.duration, src.id) : undefined;
       const s = createSession({
+        segments,
         userId: req.user.id, itemId: item.id, sourceId: src.id, sourcePath: src.path, duration: src.duration, plan: p, video, deviceName: device.name,
         audioCodec: audio[p.audioIndex]?.codec ?? null,
       });
@@ -232,7 +230,11 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const f = req.params.file;
     reply.header('Cache-Control', 'private, no-cache');
     if (f === 'master.m3u8') return reply.type('application/vnd.apple.mpegurl').send(castMaster(s, masterPlaylist(s)));
-    if (f === 'index.m3u8') return reply.type('application/vnd.apple.mpegurl').send(mediaPlaylist(s));
+    if (f === 'index.m3u8') {
+      const list = await sessionPlaylist(s);
+      if (!list) throw new HttpError(503, 'Kunne ikke lage avspillingslisten');
+      return reply.type('application/vnd.apple.mpegurl').send(list);
+    }
     if (f === 'init.mp4') {
       const file = await ensureInit(s);
       if (!file) throw notFound();
@@ -243,9 +245,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
     const m = f.match(/^seg-(\d+)\.(ts|m4s)$/);
     if (!m) throw notFound();
     const n = Number(m[1]);
-    noteCastSegment(s, n);
     const file = await ensureSegment(s, n);
     if (!file) throw notFound('Segment ikke tilgjengelig');
+    noteCastSegment(s, n);
     // Strømmes fra disk i stedet for å leses helt inn i minnet først
     return reply.type(m[2] === 'ts' ? 'video/mp2t' : 'video/iso.segment').send(fs.createReadStream(file));
   });
@@ -268,6 +270,9 @@ export default async function playbackRoutes(app: FastifyInstance) {
       }
       const position = Math.max(0, Number(b.position) || 0);
       const finished = savePosition(req.user.id, item, position);
+      if (b.event === 'stop' || b.paused || finished) {
+        emitWatchChange(req.user.id, item.id, b.event === 'stop' ? 'stop' : 'progress');
+      }
       // «Slett etter sett» (downloadsTravel.ts): nedlastinger som skal bort når tittelen er sett
       if (finished) void runCleaners(req.user.id, item.id, true);
       if (b.sessionId) {

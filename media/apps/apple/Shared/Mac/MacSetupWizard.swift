@@ -26,8 +26,14 @@ struct MacSetupWizard: View {
         .environment(\.colorScheme, .dark)
         .task { await wizard.load(model.api) }
         .sheet(item: $browse) { request in
-            MacSetupFolderDialog(initial: request.initial) { path in
-                wizard.setPath(path, at: request.index)
+            MacSetupFolderDialog(initial: request.initial) { paths in
+                guard let first = paths.first else { return }
+                if !wizard.newLibraryPaths.enumerated().contains(where: { $0.offset != request.index && $0.element == first }) {
+                    wizard.setPath(first, at: request.index)
+                }
+                for path in paths.dropFirst() where !wizard.cleanLibraryPaths.contains(path) {
+                    wizard.newLibraryPaths.append(path)
+                }
             }
             .environment(model)
         }
@@ -172,18 +178,40 @@ private struct MacSetupFolderDialog: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var browser: SetupFolderBrowserModel
-    let onPick: (String) -> Void
+    @State private var selected: [String] = []
+    @State private var filter = ""
+    @State private var back: [String] = []
+    @State private var forward: [String] = []
+    let onPick: ([String]) -> Void
 
-    init(initial: String?, onPick: @escaping (String) -> Void) {
+    init(initial: String?, onPick: @escaping ([String]) -> Void) {
         _browser = State(initialValue: SetupFolderBrowserModel(initial: initial))
         self.onPick = onPick
     }
 
     var body: some View {
-        WebDialog("Velg mappe", systemImage: "folder", width: 520, onClose: { dismiss() }) {
+        WebDialog("Velg mappe", systemImage: "folder", width: 680, onClose: { dismiss() }) {
             HStack(spacing: 8) {
-                WebTextField(label: "Sti", text: $browser.manual, width: nil, mono: true, onSubmit: { browser.go() })
-                Button("Gå") { browser.go() }.buttonStyle(.webSmall)
+                Button {
+                    if let path = back.popLast() {
+                        if let current = browser.listing?.path { forward.append(current) }
+                        browser.open(path)
+                    }
+                } label: { Image(systemName: "chevron.left") }.disabled(back.isEmpty).help("Tilbake")
+                Button {
+                    if let path = forward.popLast() {
+                        if let current = browser.listing?.path { back.append(current) }
+                        browser.open(path)
+                    }
+                } label: { Image(systemName: "chevron.right") }.disabled(forward.isEmpty).help("Frem")
+                WebTextField(label: "Sti", text: $browser.manual, width: nil, mono: true, onSubmit: { go() })
+                Button("Gå") { go() }.buttonStyle(.webSmall)
+            }
+            HStack {
+                WebTextField(label: "Søk i mappen", text: $filter, width: nil)
+                if !selected.isEmpty {
+                    Button("Tøm valg (\(selected.count))") { selected.removeAll() }.buttonStyle(.webSmall)
+                }
             }
             if let error = browser.error {
                 WebErrorLine(text: error)
@@ -192,16 +220,24 @@ private struct MacSetupFolderDialog: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if let listing = browser.listing {
                         if let parent = listing.parent {
-                            MacSetupFolderRow(title: "..", systemImage: "arrow.turn.left.up") { browser.open(parent) }
+                            MacSetupFolderRow(title: "Opp ett nivå", systemImage: "arrow.turn.left.up") { open(parent) }
                         }
-                        if listing.dirs.isEmpty {
-                            Text("Ingen undermapper")
+                        let dirs = listing.dirs.filter { filter.isEmpty || SetupFolderListing.name($0).localizedCaseInsensitiveContains(filter) }
+                        if dirs.isEmpty {
+                            Text(filter.isEmpty ? "Ingen undermapper" : "Ingen treff")
                                 .font(.web(WebUI.fsSmall))
                                 .foregroundStyle(WebUI.text2)
                                 .padding(12)
                         }
-                        ForEach(listing.dirs, id: \.self) { dir in
-                            MacSetupFolderRow(title: SetupFolderListing.name(dir), systemImage: "folder") { browser.openChild(dir) }
+                        ForEach(dirs, id: \.self) { dir in
+                            let path = SetupFolderListing.join(listing.path, dir)
+                            HStack(spacing: 2) {
+                                Toggle(SetupFolderListing.name(dir), isOn: Binding(get: { selected.contains(path) }, set: { checked in
+                                    selected.removeAll { $0 == path }
+                                    if checked { selected.append(path) }
+                                })).toggleStyle(.checkbox).labelsHidden()
+                                MacSetupFolderRow(title: SetupFolderListing.name(dir), systemImage: "folder") { open(path) }
+                            }.padding(.leading, 12)
                         }
                     } else if browser.loading {
                         ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(20)
@@ -211,17 +247,28 @@ private struct MacSetupFolderDialog: View {
             .frame(height: 320)
         } footer: {
             Button("Avbryt") { dismiss() }.buttonStyle(.web)
-            Button("Velg denne mappen") {
+            Button(selected.isEmpty ? "Velg denne mappen" : "Legg til valgte mapper") {
                 if let listing = browser.listing {
-                    onPick(listing.path)
+                    onPick(selected.isEmpty ? [listing.path] : selected)
                     dismiss()
                 }
             }
             .buttonStyle(.webPrimary)
-            .disabled(browser.listing == nil)
+            .disabled(browser.listing == nil || browser.loading || browser.error != nil)
         }
         .environment(\.colorScheme, .dark)
-        .task(id: browser.path) { await browser.load(model.api) }
+        .task(id: browser.path) { filter = ""; await browser.load(model.api) }
+    }
+
+    private func go() {
+        let path = browser.manual.trimmingCharacters(in: .whitespacesAndNewlines)
+        open(path.isEmpty ? nil : path)
+    }
+
+    private func open(_ path: String?) {
+        if let current = browser.listing?.path, path != current { back.append(current) }
+        forward.removeAll()
+        browser.open(path)
     }
 }
 

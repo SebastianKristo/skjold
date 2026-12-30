@@ -45,6 +45,34 @@ export function usePartySync(o: Options) {
   const openedFor = useRef<string | null>(null);
   const [state, setState] = useState<SyncState>('waiting');
 
+  const reports = !!room?.queue && room.item?.id === o.itemId;
+  useEffect(() => {
+    const code = o.code;
+    const v = o.videoRef.current;
+    if (!code || !reports || !v) return;
+    let sent = false;
+    let timer = 0;
+    const clear = () => {
+      window.clearTimeout(timer);
+      if (sent) void party.buffer(code, o.itemId, false).catch(() => {});
+      sent = false;
+    };
+    const wait = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (sent || v.paused || v.readyState >= 3) return;
+        sent = true;
+        void party.buffer(code, o.itemId, true).catch(() => {});
+      }, 1500);
+    };
+    v.addEventListener('waiting', wait);
+    for (const event of ['playing','pause','ended','error']) v.addEventListener(event, clear);
+    return () => {
+      clear();
+      v.removeEventListener('waiting', wait);
+      for (const event of ['playing','pause','ended','error']) v.removeEventListener(event, clear);
+    };
+  }, [reports, o.code, o.itemId, o.videoRef]);
   const active = !!o.code && !!room;
   const onItem = active && room!.item?.id === o.itemId;
 

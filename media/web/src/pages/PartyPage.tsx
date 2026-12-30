@@ -458,6 +458,13 @@ function Room({ code }: { code: string }) {
             </section>
           )}
 
+          {room.queue && <section className="party-section">
+            <h2 className="party-section__title">Felles kø ({room.queue.length})</h2>
+            {room.queue.map(x=><p key={x.id}>{x.showTitle} {x.title} {room.isHost && <>
+              <button className="btn btn--sm" onClick={()=>void act('play',()=>party.queue(code,'play',x.id))}>Spill nå</button>
+              <button className="btn btn--sm" onClick={()=>void act('remove',()=>party.queue(code,'remove',x.id))}>Fjern</button></>}</p>)}
+            {room.isHost && <details><summary>Legg til i kø</summary><Picker label="Legg til" onPick={async id=>{applyRoom(code,await party.queue(code,'add',id))}}/></details>}
+          </section>}
           {canPick && (
             <Picker
               label={vote ? 'Foreslå' : item ? 'Bytt' : 'Velg'}

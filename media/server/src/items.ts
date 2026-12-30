@@ -1,3 +1,4 @@
+import { emitWatchChange } from './watchEvents.js';
 import { all, get, json, run } from './db.js';
 import { now } from './util/misc.js';
 import { labelSources } from './util/edition.js';
@@ -145,7 +146,7 @@ export function summary(item: ItemRow, userId: string) {
   const season = item.type === 'episode' ? cachedItem(item.season_id) : undefined;
   const ud = userDataFor(userId, item);
   let childCount: number | null = null;
-  if (item.type === 'show') childCount = get<{ c: number }>("SELECT COUNT(*) AS c FROM items WHERE parent_id = ? AND type = 'season'", item.id)!.c;
+  if (item.type === 'show') childCount = get<{ c: number }>("SELECT COUNT(*) AS c FROM items WHERE parent_id = ? AND type = 'season' AND COALESCE(season_number,1) <> 0", item.id)!.c;
   else if (item.type === 'season') childCount = ud.total;
 
   const hasPoster = item.poster || show?.poster || season?.poster;
@@ -385,6 +386,7 @@ export function setPlayed(userId: string, item: ItemRow, played: boolean) {
          play_count = user_data.play_count + excluded.play_count, last_played_at = COALESCE(excluded.last_played_at, user_data.last_played_at)`,
       userId, id, played ? 1 : 0, played ? 1 : 0, played ? t : null,
     );
+    emitWatchChange(userId, id, played ? 'played' : 'unplayed');
   }
 }
 

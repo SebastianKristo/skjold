@@ -15,3 +15,12 @@ export function cueLine(pos: WebPrefs['subtitlePosition'], controls: boolean): n
   if (pos === 'raised') return controls ? -6 : -3;
   return controls ? -5 : 'auto';
 }
+
+export function subtitleStyle(p: WebPrefs) {
+  const brightness = ['55', '70', '85'].includes(p.subtitleBrightness) ? Number(p.subtitleBrightness) : 100;
+  const n = Math.round(255 * brightness / 100);
+  const color = p.subtitleInk === 'yellow' ? `rgb(${n},${n},0)` :
+    p.subtitleInk === 'cyan' ? `rgb(0,${n},${n})` : `rgb(${n},${n},${n})`;
+  const fontFamily = p.subtitleFont === 'serif' || p.subtitleFont === 'monospace' ? p.subtitleFont : 'sans-serif';
+  return { color, fontFamily };
+}

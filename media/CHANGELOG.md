@@ -4,6 +4,57 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 30.12.2026
+- På web kan du velge tre reservespråk og forhåndsvise undertekster med justerbar lysstyrke, farge og skrift.
+- Nye kontoer og husstandsprofiler får serverens språkvalg. Både Jellyfin og den innebygde spilleren bruker reservespråkene.
+- På web får administratorer valg for e-post, KI, strømmenoder, utseende, nedlastinger og TV-guide.
+- En skanning som ikke får lest en mappe, stopper før biblioteket ryddes.
+- Windows får en egen app med servervalg, manuelt oppsett og samme grensesnitt som på web.
+- Mac får en roterende topp på Hjem, enklere menyer og mappevalg med søk og flervalg.
+- På web veksler Hjem automatisk mellom utvalgte filmer og serier. Du kan sette karusellen på pause og spille av direkte.
+- På web åpner de tre prikkene en rullbar meny som dekker hele plakatkortet, inkludert tittel og årstall.
+- Minispilleren på web flyter litt over bunnen av skjermen med avrundede hjørner og skygge.
+- På web folder bibliotekmenyen seg ut under biblioteket i sidepanelet, også for administratorvalg.
+- Hjem i Skjold OS viser hilsenen og episodetallene uten fanene Hjem og Aktivitet.
+- På nett kan administratorer sette opp Media trinn for trinn og fortsette etter en pause. Den nye mappevelgeren har snarveier, søk og en klikkbar mappesti.
+
+## 28.12.2026
+- Android TV viser en QR-kode for Skjold Media-appen først. Velg Nettleser for å logge inn på nett.
+- Web har egne sider for automatisk vedlikehold og avspillingsstatus. Web og Android har ny fjernkontroll med sveip og enhetsvalg.
+- Web og Android har fått fjernkontroll, flytting, tekststil og språk per serie. Serveren tilbyr lydsynk, tekstkontroll, import- og nattjobber, bildesikkerhetskopi, lagringsanalyse og GPU-status.
+- Administratorer kan igjen åpne Innstillinger › Biblioteker via Skjold OS uten feil 403.
+- Web har fått bibliotekverktøy med smart søk, filmkveld, historikk, tekstsøk og filkontroll, samt to tekstspor, nattlyd, TV-favoritter, flervisning og felles kø.
+
+## 28.12.2026
+- Den innebygde motoren bygger en varig oversikt over nøkkelbilder i bakgrunnen. NVIDIA får tydelige klippepunkter ved omkoding.
+
+## 27.12.2026
+- Serveren bruker faktiske nøkkelbilder i HLS-listen når den innebygde motoren kopierer videoen. Det gir riktigere spoling og fjerner segmenter som ikke finnes.
+
+## 27.12.2026
+- Serveren bruker Silo FFmpeg 8.1.3-silo8 for omkoding og nedlastinger, med rettelser for HEVC og lydspor med opphold.
+
+## 28.12.2026
+- Med Skjolds egen motor kan hver profil nå synkronisere settstatus og stoppunkter begge veier med Plex, en egen Jellyfin-server eller begge samtidig.
+- Med Jellyfin som motor og Plex-synk aktivert henter Hjem nylige stoppunkter fra Plex, også når du ser en episode på nytt. Med toveis synk sendes pauser i Skjold tilbake til Plex.
+
+## 28.12.2026
+- Web har en valgfri kinovisning med seks temaer, filmforslag, tekstsenter og serveroversikt. Spilleren kan vise to tekstbaserte spor samtidig.
+
+- Android søker direkte i medier og lar deg fjerne enkeltsøk. På mobil får Bla tre plakater i bredden og én filterrad, Kategorier får brede bilderader og Mine lister får favoritter med plakat, år og vurdering.
+
+- iPhone viser sortering, Usett, Favoritter og sjangermeny på én rad i Bla. Valgt sjanger kan fjernes direkte under raden.
+- iPhone og iPad søker direkte i filmer, serier og episoder. Gjenta og fjern enkeltsøk i Nylige søk. På iPhone har Bla tre kolonner, Kategorier brede bilderader og Favoritter en liste med år og vurdering.
+- Vifte bruker det lilla standardikonet i lys og mørk modus på iPhone og iPad. Fargetoning beholdes. Mac har samme lilla motiv.
+
+## 28.12.2026
+- Søk etter undertekster og filtrer filmer og episoder som mangler norsk tekst. Administratorer kan laste opp egne tekstfiler fra nett, Apple-enheter med filvelger og Android. Bibliotekkontrollen finner uleselige filer og manglende metadata.
+
+## 28.12.2026
+- På nett kan du lage egne kanaler i Direkte-TV. Hjem viser Mitt år og replikker fra det du allerede har sett.
+
+- Hjem i webklienten har nå en jevn bakgrunn bak hilsenen og «Fortsett å se».
+
 ## 25.12.2026
 - Android (mobil, nettbrett og Fold): roligere og raskere bevegelser. Sider bytter på 250 ms med en kort glidning, uten rykket i starten, og knapper, faner og kort følger samme rytme.
 - Android (mobil, nettbrett og Fold): Filmer og Serier viser radene med en gang når du bytter fane, uten lastesirkelen. Innholdet oppdateres i bakgrunnen.

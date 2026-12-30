@@ -164,6 +164,22 @@ fun SettingsScreen(navigator: Navigator) {
                         FormPickerRow("Wi-Fi", qualityOptions, prefs.qualityWifi, { update("qualityWifi", it) }, icon = Icons.Rounded.Wifi)
                         FormPickerRow("Mobildata", qualityOptions, prefs.qualityCellular, { update("qualityCellular", it) }, icon = Icons.Rounded.SignalCellularAlt)
                     }
+                    FormSection("Fjernkontroll") {
+                        val remote = no.skjold.player.Remote
+                        FormSwitchRow("Styr fra samme profil", remote.enabled(session), { remote.enable(session,it) }, icon = Icons.Rounded.LiveTv)
+                        if (remote.enabled(session)) {
+                            if (remote.error.isNotEmpty()) FormValueRow("Status", remote.error)
+                            var visible by remember { mutableStateOf(false) }
+                            FormButtonRow("Åpne fjernkontroll", { visible = true })
+                            if (visible) PlaybackRemote { visible = false }
+                        }
+                    }
+                    FormSection("Tekst i spilleren") {
+                        val captions = no.skjold.player.CaptionOptions
+                        for ((name,choices) in captions.fields) {
+                            FormPickerRow(name, choices.map { it to it }, captions.current(name), { captions.save(name,it) }, icon = Icons.Rounded.Subject)
+                        }
+                    }
                     FormSection("Automatikk") {
                         FormPickerRow("Intro og sammendrag", skipOptions, prefs.introMode, { v ->
                             update(mapOf("skipIntro" to v, "skipRecap" to v))

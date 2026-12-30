@@ -743,7 +743,45 @@ private fun SubtitlesPanel(state: PlayerUiState, controller: PlayerController, f
         String.format(java.util.Locale.forLanguageTag("nb-NO"), "%+.1f", state.subtitleOffsetMs / 1000.0),
     )
     val forcedLabel = stringResource(R.string.forced)
+    val itemId = state.itemId
+    val scope = rememberCoroutineScope()
+    val repo = Skjold.graph.repo
+    val lang = Skjold.graph.session.current.user?.preferences?.subtitleLanguage ?: "nor"
+    var hits by remember(itemId) { mutableStateOf(emptyList<no.skjold.core.model.SubtitleSearchResult>()) }
+    var note by remember(itemId) { mutableStateOf("") }
+    val upload = no.skjold.player.rememberSubtitlePicker({ name, text ->
+        controller.onSubtitleAdded(repo.uploadSubtitle(requireNotNull(itemId), name, lang, text).id)
+        note = "Tekst lagt til"
+    }, { note = it })
     TvSidePanel(stringResource(R.string.subtitles)) {
+        if (itemId != null && !state.offline) {
+            item("search") {
+                TvPanelRow("Søk etter undertekster", supporting = note, onClick = {
+                    scope.launch {
+                        note = "Søker …"
+                        hits = emptyList()
+                        try {
+                            hits = repo.searchSubtitles(itemId, listOf(lang,"eng").distinct())
+                            note = if (hits.isEmpty()) "Ingen treff" else "${hits.size} treff"
+                        } catch (e: Exception) { note = e.userMessage() }
+                    }
+                })
+            }
+            if (Skjold.graph.session.current.user?.isAdmin == true) item("upload") {
+                TvPanelRow("Last opp undertekst", supporting = languageName(lang), onClick = upload)
+            }
+            items(hits) { hit ->
+                TvPanelRow(hit.release ?: hit.fileName ?: hit.provider, supporting = languageName(hit.language), onClick = {
+                    scope.launch {
+                        try {
+                            controller.onSubtitleAdded(repo.downloadSubtitle(itemId, hit).id)
+                            hits = emptyList()
+                            note = "Tekst lagt til"
+                        } catch (e: Exception) { note = e.userMessage() }
+                    }
+                })
+            }
+        }
         item("off") {
             TvPanelRow(
                 stringResource(R.string.off),
@@ -751,6 +789,9 @@ private fun SubtitlesPanel(state: PlayerUiState, controller: PlayerController, f
                 radio = state.selectedSubtitleId == null,
                 modifier = Modifier.focusRequester(focus),
             )
+        }
+        if (controller.hasSeries) item("series") {
+            TvPanelRow(if (state.selectedSubtitleId == null) "Fjern tekstvalg for serien" else "Bruk tekstsporet for serien", onClick = { controller.rememberSeriesTrack() })
         }
         items(state.subtitleTracks, key = { it.id }) { t ->
             TvPanelRow(

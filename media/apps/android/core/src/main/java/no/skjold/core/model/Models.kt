@@ -310,6 +310,7 @@ data class SubtitleTrack(
     val forced: Boolean = false,
     val default: Boolean = false,
     val textBased: Boolean = true,
+    val hearingImpaired: Boolean = false,
     val offsetMs: Int = 0,
     val edited: Boolean = false,
     val url: String? = null,
@@ -683,6 +684,7 @@ data class Device(
 
 @Serializable
 data class SubtitleSearchResult(
+    val forced: Boolean = false,
     val provider: String,
     val id: String,
     val language: String? = null,
@@ -694,7 +696,10 @@ data class SubtitleSearchResult(
 )
 
 @Serializable
-data class SubtitleDownloadRequest(val provider: String, val id: String)
+data class SubtitleDownloadRequest(val provider: String, val id: String, val language: String? = null, val release: String? = null, val hearingImpaired: Boolean = false, val forced: Boolean = false)
+
+@Serializable
+data class SubtitleUpload(val fileName: String, val language: String, val content: String)
 
 @Serializable
 data class ActivityTask(

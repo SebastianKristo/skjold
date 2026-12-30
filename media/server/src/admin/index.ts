@@ -1,3 +1,4 @@
+import { options } from '../services/options.js';
 /** Start-up of the admin features (called from index.ts after the server listens). */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -62,7 +63,7 @@ export function startAdmin() {
     updateSettings({ introMarkersMode: 'never', creditsMarkersMode: 'never' });
   }
 
-  setQueueConcurrency('downloads', () => getSettings().maxBackgroundTranscodes || 1);
+  setQueueConcurrency('downloads', () => options().preparations || getSettings().maxBackgroundTranscodes || 1);
 
   onSettingsChange((changed) => {
     if (changed.includes('dbCacheSizeMB')) applyDbCache();

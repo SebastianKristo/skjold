@@ -65,11 +65,19 @@ beforeEach(() => {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Vent på den lokale HTTP-forespørselen også på travle byggmaskiner.
+async function waitForStart() {
+  const deadline = Date.now() + 3000;
+  while (!started.length && Date.now() < deadline) await wait(20);
+  assert.deepEqual(started, ['ts']);
+}
+
 test('ny serie: oppgaven til Theme Songs startes, og flere endringer samles til én kjøring', async () => {
   theme.startThemeSongsAutoFetch();
   changes.markLibraryChanged('Serier: 1 ny (12 12 12)');
   changes.markLibraryChanged('Filmer: 2 nye (Dune, Nordlys)');
-  await wait(120);
+  await waitForStart();
+  await wait(80);
   assert.deepEqual(started, ['ts']);
 });
 
@@ -83,7 +91,7 @@ test('bare fjernet: ingen kjøring', async () => {
 test('høyst én gang per halvtime', async () => {
   theme.startThemeSongsAutoFetch();
   changes.markLibraryChanged('Serier: 1 ny (A)');
-  await wait(80);
+  await waitForStart();
   changes.markLibraryChanged('Serier: 1 ny (B)');
   await wait(80);
   assert.deepEqual(started, ['ts']);

@@ -1,3 +1,4 @@
+import { languageDefaults } from '../services/options.js';
 /**
  * Household profiles – «Hvem ser på?» (docs/PROFILES.md). A household device (TV, tablet, browser that an admin shared
  * with the household) can switch between the household's users without passwords; a profile may have a 4-digit PIN.
@@ -182,8 +183,8 @@ export function createProfile(req: FastifyRequest, b: ProfileBody) {
   const isKid = !!b.isKid;
   run(
     `INSERT INTO users (id, username, password_hash, is_admin, preferences, created_at, display_name, profile_avatar, is_kid, max_rating, pin_hash, in_household)
-     VALUES (?, ?, ?, 0, '{}', ?, ?, ?, ?, ?, ?, 1)`,
-    id, uniqueUsername(name), NO_PASSWORD, now(), name,
+     VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    id, uniqueUsername(name), NO_PASSWORD, JSON.stringify(languageDefaults()), now(), name,
     b.avatar !== undefined ? parseAvatarInput(b.avatar) : JSON.stringify({ kind: 'emoji', value: isKid ? '🐻' : '🙂', bg: isKid ? '#7DD3A8' : '#F0C46A' }),
     isKid ? 1 : 0, isKid ? parseMaxRating(b.maxRating ?? '7') : parseMaxRating(b.maxRating ?? null), validPin(b.pin) ? hashPin(b.pin) : null,
   );

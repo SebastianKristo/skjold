@@ -52,7 +52,7 @@ export const compressedBytesPerHour = (original: number, target: number | null) 
 /** Lyden: AAC 128 kbit/s stereo per lydspor */
 export const AUDIO_BPS = 128_000;
 /** MPEG-TS bruker noe til pakkehoder, PCR og tabeller; videoen får resten etter dette påslaget */
-export const MUX_OVERHEAD = 0.05;
+export const MUX_OVERHEAD = 0.07;
 /** Laveste videobitrate for å beholde 1080p og 720p (under: skaler ned ett trinn). HEVC klarer seg med mindre. */
 export const MIN_VIDEO_BPS: Record<'hevc' | 'h264', { 1080: number; 720: number }> = {
   h264: { 1080: 2_000_000, 720: 900_000 },

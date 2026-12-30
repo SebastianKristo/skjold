@@ -1,5 +1,8 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Hero } from '../components/Hero';
+import {PersonalHome} from '../components/Personal';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { getToken } from '../api/client';
 import { api } from '../api/endpoints';
 import type { HomeRow, ItemSummary, Library, PlaybackSession } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -41,86 +44,20 @@ function greeting(hour = new Date().getHours()): string {
   return 'God natt';
 }
 
-/** Det Hjem vet etter at radene er hentet: tallene under hilsenen og bildet som gir fargen bak toppen. */
 interface HomeSummary {
   going: number;
   newEpisodes: number;
-  art: string | null;
-}
-
-/**
- * Fargen bak toppen: gjennomsnittet av et lite utsnitt av bildet, gjort mørkt og mettet nok til å ligge bak hvit tekst.
- * Bildene kommer fra serveren selv (/api/images/…), så lerretet kan leses. Huskes per bilde.
- */
-const tintCache = new Map<string, string | null>();
-function useArtTint(src: string | null): string | null {
-  const [tint, setTint] = useState<string | null>(() => (src ? tintCache.get(src) ?? null : null));
-  useEffect(() => {
-    if (!src) return setTint(null);
-    if (tintCache.has(src)) return setTint(tintCache.get(src) ?? null);
-    let alive = true;
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      let out: string | null = null;
-      try {
-        const c = document.createElement('canvas');
-        c.width = 12;
-        c.height = 18;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        if (g) {
-          g.drawImage(img, 0, 0, 12, 18);
-          const d = g.getImageData(0, 0, 12, 18).data;
-          let r = 0, gr = 0, b = 0, n = 0;
-          for (let i = 0; i < d.length; i += 4) {
-            r += d[i];
-            gr += d[i + 1];
-            b += d[i + 2];
-            n++;
-          }
-          out = calmTint(r / n, gr / n, b / n);
-        }
-      } catch {
-        out = null;
-      }
-      tintCache.set(src, out);
-      if (alive) setTint(out);
-    };
-    img.onerror = () => {
-      tintCache.set(src, null);
-      if (alive) setTint(null);
-    };
-    img.src = src;
-    return () => {
-      alive = false;
-    };
-  }, [src]);
-  return tint;
-}
-
-/** RGB → en rolig farge (HSL med lyshet ~30 % og metning mellom 30 og 60 %). */
-function calmTint(r: number, g: number, b: number): string {
-  const [R, G, B] = [r / 255, g / 255, b / 255];
-  const max = Math.max(R, G, B), min = Math.min(R, G, B);
-  const l = (max + min) / 2;
-  let h = 0, sat = 0;
-  if (max !== min) {
-    const d = max - min;
-    sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    h = max === R ? (G - B) / d + (G < B ? 6 : 0) : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
-    h *= 60;
-  }
-  return `hsl(${Math.round(h)} ${Math.round(Math.min(0.6, Math.max(0.3, sat)) * 100)}% 30%)`;
 }
 
 export function HomePage() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'activity' ? 'activity' : 'home';
+  // OS-porten setter studio-session. Vanlig Skjold-innlogging i frittstående Media beholder fanene.
+  const viaOS = getToken() === 'studio-session';
+  const tab: Tab = !viaOS && params.get('tab') === 'activity' ? 'activity' : 'home';
   // Kortstørrelsen følger valget i bibliotekene; Hjem har ikke egen glidebryter eller rutenettknapp (eierens ønske 13.12.2026)
   const [size] = usePosterSize();
   const { user } = useAuth();
   const [summary, setSummary] = useState<HomeSummary | null>(null);
-  const tint = useArtTint(tab === 'home' ? summary?.art ?? null : null);
   useDocumentTitle(tab === 'activity' ? 'Aktivitet' : 'Hjem');
 
   const name = (user?.displayName?.trim() || user?.username || '').split(/\s+/)[0];
@@ -128,28 +65,30 @@ export function HomePage() {
     ? [summary.going > 0 && `${summary.going} PÅ GANG`, summary.newEpisodes > 0 && `${summary.newEpisodes} ${summary.newEpisodes === 1 ? 'NY EPISODE' : 'NYE EPISODER'}`].filter(Boolean).join(' · ')
     : '';
 
+  const header = (
+    <PageHeader
+      className="page home__head"
+      title={
+        <span className="home__hello">
+          {greeting()}
+          {name && (
+            <>
+              , <em>{name}</em>
+            </>
+          )}
+        </span>
+      }
+      // Linjen tar alltid plass, så fanene Hjem / Aktivitet står i samme høyde på begge fanene.
+      subtitle={<span className="home__facts">{facts || '\u00a0'}</span>}
+      tabs={viaOS ? undefined : TABS}
+      tab={tab}
+      onTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })}
+    />
+  );
+
   return (
-    <div className="home" style={{ ...posterVars(size), ...(tint ? ({ '--home-tint': tint } as CSSProperties) : {}) }}>
-      <div className={`home__glow ${tint ? 'is-on' : ''}`} aria-hidden />
-      <PageHeader
-        className="page home__head"
-        title={
-          <span className="home__hello">
-            {greeting()}
-            {name && (
-              <>
-                , <em>{name}</em>
-              </>
-            )}
-          </span>
-        }
-        // Linjen tar alltid plass, så fanene Hjem / Aktivitet står i samme høyde på begge fanene.
-        subtitle={<span className="home__facts">{facts || '\u00a0'}</span>}
-        tabs={TABS}
-        tab={tab}
-        onTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })}
-      />
-      {tab === 'home' ? <HomeHubs onSummary={setSummary} /> : <ActivityTab />}
+    <div className="home" style={posterVars(size)}>
+      {tab === 'home' ? <HomeHubs header={header} onSummary={setSummary} /> : <>{header}<ActivityTab /></>}
     </div>
   );
 }
@@ -197,7 +136,7 @@ function orderBlocks(
   return out;
 }
 
-function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
+function HomeHubs({ header, onSummary }: { header: ReactNode; onSummary: (s: HomeSummary) => void }) {
   const { user, system } = useAuth();
   const { libraries, libraryVersion } = useShellData();
   // libraryVersion: en skanning fant noe nytt – Hjem lastes på nytt uten å tømme siden
@@ -205,6 +144,13 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
   const [libRows, setLibRows] = useState<Hub[] | null>(null);
   const [tmdbMissing, setTmdbMissing] = useState(false);
   const jellyfin = system?.engine?.mode === 'jellyfin';
+
+  useEffect(() => {
+    // Brukeren kan ha satt en episode på pause i en annen fane.
+    const refresh = () => { if (!document.hidden) reload(); };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [reload]);
 
   useEffect(() => {
     // Jellyfin fetches metadata itself – the TMDB key only matters for the builtin engine.
@@ -229,22 +175,18 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
     return () => ctrl.abort();
   }, [libraries]);
 
-  // Tallene under hilsenen og bildet til første kort i «Fortsett å se» (fargen bak toppen)
   useEffect(() => {
     if (!data) return;
-    const first = continueItems(data.continueWatching, data.nextUp)[0];
-    const art = first ? (first.type === 'episode' && first.showId ? `/api/images/items/${encodeURIComponent(first.showId)}/poster` : first.posterUrl ?? first.thumbUrl ?? first.backdropUrl) : null;
     onSummary({
       going: continueItems(data.continueWatching, data.nextUp).length,
       newEpisodes: (data.recentlyReleasedEpisodes ?? []).filter((e) => !e.userData?.played).length,
-      art: art ?? null,
     });
   }, [data, onSummary]);
 
-  if (loading && !data) return <PageLoader />;
+  if (loading && !data) return <>{header}<PageLoader /></>;
   // En stille omlasting som feiler (nytt i biblioteket) lar det som vises stå
-  if (error && !data) return <div className="page"><ErrorState error={error} onRetry={reload} /></div>;
-  if (!data) return null;
+  if (error && !data) return <>{header}<div className="page"><ErrorState error={error} onRetry={reload} /></div></>;
+  if (!data) return header;
 
   const cont = continueItems(data.continueWatching, data.nextUp);
   const rows: HomeRow[] = data.rows.filter((r) => r.items.length);
@@ -252,28 +194,33 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
   const releasedMovies = data.recentlyReleasedMovies ?? [];
   const empty = !cont.length && !releasedEps.length && !releasedMovies.length && !rows.length && !(libRows ?? []).some((r) => r.items.length) && !data.recentMovies.length && !data.recentShows.length;
 
-  if (empty && libRows) {
+  if (empty && libRows && !data.featured?.length) {
     return (
-      <div className="page">
-        <EmptyState
-          icon="library"
-          title="Biblioteket er tomt"
-          action={
-            user?.isAdmin ? (
-              <Link to="/settings/server/biblioteker" className="btn btn--primary" data-nav>
-                Legg til bibliotek
-              </Link>
-            ) : undefined
-          }
-        >
-          {user?.isAdmin ? 'Legg til en mappe med filmer eller serier for å komme i gang.' : 'Ingen filmer eller serier er lagt til ennå.'}
-        </EmptyState>
-      </div>
+      <>
+        {header}
+        <div className="page">
+          <EmptyState
+            icon="library"
+            title="Biblioteket er tomt"
+            action={
+              user?.isAdmin ? (
+                <Link to="/settings/server/biblioteker" className="btn btn--primary" data-nav>
+                  Legg til bibliotek
+                </Link>
+              ) : undefined
+            }
+          >
+            {user?.isAdmin ? 'Legg til en mappe med filmer eller serier for å komme i gang.' : 'Ingen filmer eller serier er lagt til ennå.'}
+          </EmptyState>
+        </div>
+      </>
     );
   }
 
   return (
     <div className="shelves">
+      <Hero items={data.featured ?? []} header={header} />
+      <PersonalHome items={cont} />
       {tmdbMissing && (
         <div className="page home__banner">
           <Banner

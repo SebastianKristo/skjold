@@ -509,6 +509,7 @@ private fun TvBrowseGrid(kind: TvLibraryKind?, mode: Int, onMode: (Int) -> Unit,
                         TvPillButton(title, selected = state.sort == i, onClick = { vm.setSort(i) }, fontSize = 11.sp)
                     }
                     Box(Modifier.padding(horizontal = 5.dp).width(1.dp).height(17.dp).background(Color.White.copy(alpha = 0.2f)))
+                    TvPillButton("Mangler norsk tekst", selected = state.missingText, onClick = { vm.toggleMissing() }, fontSize = 11.sp, icon = Icons.Rounded.VisibilityOff)
                     TvPillButton("Usett", selected = state.unplayed, onClick = { vm.toggleUnplayed() }, fontSize = 11.sp, icon = Icons.Rounded.VisibilityOff)
                 }
             }

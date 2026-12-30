@@ -225,7 +225,7 @@ struct PhoneLibraryRoot: View {
                         .padding(.bottom, PhonePlex.section)
                 }
             case .browse:
-                LibraryView(kind: kind)
+                LibraryView(kind: kind, embedded: true)
             case .categories:
                 ScrollView {
                     PadLibraryCategories(kind: kind)
@@ -402,32 +402,45 @@ private struct PadLibraryHeader: View {
     }
 }
 
-/// «Anbefalt / Bla gjennom / Kategorier»: tekst 16 pt halvfet, den valgte i en tynn kapsel (37,5 høy, 16 inn, 5 mellom).
+/// På telefon ligger den valgte fanen over en kort gullstrek.
 private struct PadLibraryTabs: View {
     @Binding var selection: LibraryTab
 
     var body: some View {
-        GlassGroup(spacing: 5) {
-            HStack(spacing: 5) {
+        if PhoneMetrics.isPhone {
+            HStack(spacing: 22) {
                 ForEach(LibraryTab.allCases) { option in
-                    let selected = option == selection
+                    let active = selection == option
                     Button { selection = option } label: {
-                        Text(PhoneMetrics.isPhone && option == .browse ? "Bla" : option.title)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white.opacity(selected ? 1 : 0.83))
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, PhoneMetrics.isPhone ? 13 : 16)
-                            .frame(height: PadLibraryMetrics.tabHeight)
-                            .background {
-                                if selected {
-                                    Capsule().strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
-                                }
-                            }
-                            .contentShape(Capsule())
+                        LibrarySectionLabel(title: option == .browse ? "Bla" : option.title, selected: active)
                     }
                     .skjoldPlainButton()
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+        } else {
+            GlassGroup(spacing: 5) {
+                HStack(spacing: 5) {
+                    ForEach(LibraryTab.allCases) { option in
+                        let selected = option == selection
+                        Button { selection = option } label: {
+                            Text(PhoneMetrics.isPhone && option == .browse ? "Bla" : option.title)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white.opacity(selected ? 1 : 0.83))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .padding(.horizontal, PhoneMetrics.isPhone ? 13 : 16)
+                                .frame(height: PadLibraryMetrics.tabHeight)
+                                .background {
+                                    if selected {
+                                        Capsule().strokeBorder(Color.white.opacity(0.3), lineWidth: 1)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .skjoldPlainButton()
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
                 }
             }
         }
@@ -626,11 +639,12 @@ private struct PadLibraryBrowse: View {
     let genre: String?
 
     private enum Filter: Hashable {
-        case all, unplayed, favorites, genre(String)
+        case all, unplayed, missing, favorites, genre(String)
 
         var title: String {
             switch self {
             case .all: "Alle"
+            case .missing: "Mangler norsk tekst"
             case .unplayed: "Usette"
             case .favorites: "Favoritter"
             case .genre(let name): name
@@ -685,6 +699,7 @@ private struct PadLibraryBrowse: View {
                             Picker("Filter", selection: $filter) {
                                 Text("Alle").tag(Filter.all)
                                 Text("Usette").tag(Filter.unplayed)
+                                Text("Mangler norsk tekst").tag(Filter.missing)
                                 Text("Favoritter").tag(Filter.favorites)
                             }
                             if !genres.isEmpty {
@@ -776,6 +791,7 @@ private struct PadLibraryBrowse: View {
         q.genre = genre
         switch filter {
         case .all: break
+        case .missing: q.missingText = true
         case .unplayed: q.unplayedOnly = true
         case .favorites: q.favoritesOnly = true
         case .genre(let name): q.genre = name
@@ -860,7 +876,7 @@ private struct PadLibraryCategories: View {
     @State private var stamp = LoadStamp()
 
     private var columns: [GridItem] {
-        if PhoneMetrics.isPhone { return Array(repeating: GridItem(.flexible(), spacing: 8), count: 2) }
+        if PhoneMetrics.isPhone { return [GridItem(.flexible())] }
         return [GridItem(.adaptive(minimum: 157, maximum: 157), spacing: 28, alignment: .top)]
     }
 
@@ -874,10 +890,14 @@ private struct PadLibraryCategories: View {
             } else if !loaded {
                 LoadingView().frame(height: 320)
             } else {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: PadLibraryMetrics.tileRowSpacing) {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: PhoneMetrics.isPhone ? 12 : PadLibraryMetrics.tileRowSpacing) {
                     ForEach(genres) { genre in
                         NavigationLink(value: Route.library(kind, genre: genre.name)) {
-                            GenreTile(genre: genre, height: PadLibraryMetrics.tileHeight)
+                            if PhoneMetrics.isPhone {
+                                PhoneGenreRow(genre: genre)
+                            } else {
+                                GenreTile(genre: genre, height: PadLibraryMetrics.tileHeight)
+                            }
                         }
                         .skjoldCardPress()
                     }
@@ -896,6 +916,66 @@ private struct PadLibraryCategories: View {
             }
             loaded = true
         }
+    }
+}
+
+private struct GenreCut: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + rect.width * 0.22, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct PhoneGenreRow: View {
+    @Environment(AppModel.self) private var model
+    let genre: Genre
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(genre.name).font(.headline).fixedSize(horizontal: false, vertical: true)
+                if let count = genre.count {
+                    Text(count == 1 ? "1 tittel" : "\(count) titler")
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.76))
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.leading, 18)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(maxWidth: .infinity)
+        }
+        .foregroundStyle(.white)
+        .frame(minHeight: 96)
+        .background {
+            let tint = GenreTile.color(for: genre)
+            ZStack(alignment: .trailing) {
+                LinearGradient(colors: [tint.opacity(0.32), tint.opacity(0.65)], startPoint: .leading, endPoint: .trailing)
+                    .background(Color(white: 0.075))
+                GeometryReader { box in
+                    let width = box.size.width * 0.50
+                    ZStack {
+                        tint
+                        Image(systemName: "film.stack").font(.title).foregroundStyle(.white.opacity(0.5))
+                        RemoteImage(url: model.api.imageURL(genre.backdropUrl, width: ImageWidth.thumb),
+                                    contentMode: .fill, placeholderSymbol: nil)
+                            .frame(width: width, height: box.size.height).clipped()
+                    }
+                    .frame(width: width, height: box.size.height)
+                    .clipShape(GenreCut())
+                    .background(GenreCut().fill(tint).offset(x: -5))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 #endif

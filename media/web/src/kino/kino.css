@@ -1,0 +1,957 @@
+@font-face {
+  font-family: Kino;
+  src: url(/fonts/sora-latin-400-normal.woff2);
+}
+@font-face {
+  font-family: Kino;
+  src: url(/fonts/sora-latin-600-normal.woff2);
+  font-weight: 600 900;
+}
+.kino {
+  --bg: #0b0b0c;
+  --fg: #fcfcfc;
+  --muted: #b8b8bb;
+  --gold: #f0bf62;
+  --panel: #1b1b1f;
+  --pad: 4.45vw;
+  --gap: 1.2vw;
+  --count: 5;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    400 15px/1.55 Kino,
+    sans-serif;
+  min-height: 100dvh;
+  overflow-x: clip;
+  isolation: isolate;
+  color-scheme: dark;
+}
+.kino * {
+  box-sizing: border-box;
+}
+.kino :is(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+  accent-color: var(--gold);
+}
+.kino button,
+.kino a {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0;
+  text-decoration: none;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    transform 0.2s;
+}
+.kino :focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.kino button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.kino button:hover,
+.kino a:hover,
+.kino [aria-current='page'] {
+  color: var(--gold);
+}
+.kino :is(h1, h2, b, strong) {
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0;
+}
+.kino h2 {
+  font-size: clamp(19px, 1.55vw, 30px);
+  letter-spacing: -0.035em;
+}
+.kino header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  height: 86px;
+  padding: 0 var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  background: linear-gradient(#0007, transparent);
+  color: white;
+}
+.kino .kbrand {
+  font-weight: 600;
+  letter-spacing: 0.115em;
+  font-size: 22px;
+  gap: 10px;
+}
+.kbrand img {
+  width: 32px;
+  height: 32px;
+}
+.kino nav,
+.kright {
+  display: flex;
+  gap: clamp(18px, 2.5vw, 54px);
+  align-items: center;
+}
+.kino nav {
+  margin-left: 3vw;
+}
+.kino nav button {
+  height: 45px;
+  position: relative;
+  font-size: 14px;
+  color: #fffd;
+}
+.kino nav button[aria-current]:after {
+  position: absolute;
+  bottom: 0;
+  content: '';
+  width: 20px;
+  height: 2px;
+  border-radius: 4px;
+  background: var(--gold);
+}
+.kright {
+  margin-left: auto;
+  gap: 16px;
+}
+.kino .kicon,
+.kino .kavatar,
+.kino .kclose {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+}
+.kino .kavatar,
+.kino .kavatar:hover {
+  background: linear-gradient(150deg, #ffdc95, #b17b35);
+  color: #171109;
+  font-weight: 600;
+  border: 1px solid #ffdf92;
+}
+.khero {
+  position: relative;
+  min-height: clamp(520px, 40vw, 850px);
+  padding: clamp(138px, 11vw, 240px) var(--pad) 58px;
+  display: flex;
+  align-items: center;
+  color: white;
+}
+.kback,
+.kback:after {
+  position: absolute;
+  inset: 0 0 -16%;
+  z-index: -1;
+}
+.kback img,
+.kpic img,
+.kdetail img,
+.kplayer > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.kback img {
+  object-position: 50% 34%;
+}
+.kback:after {
+  content: '';
+  bottom: 0;
+  z-index: 0;
+  background:
+    linear-gradient(0deg, var(--bg) 1%, rgba(11, 11, 12, 0.89) 16%, transparent 49%),
+    linear-gradient(90deg, rgba(8, 8, 9, 0.95), rgba(9, 9, 11, 0.65) 30%, transparent 72%),
+    linear-gradient(#0006, transparent 38%);
+}
+.kcopy {
+  width: min(43vw, 680px);
+}
+.kcopy h1 {
+  font-size: clamp(40px, 4vw, 86px);
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+}
+.kcopy h1 img {
+  max-width: 85%;
+  max-height: 145px;
+}
+.kino .kdune {
+  width: min(29vw, 500px);
+  display: grid;
+  text-align: center;
+  gap: 15px;
+}
+.kdune svg {
+  width: 100%;
+  overflow: visible;
+}
+.kdune span {
+  font: 600 clamp(11px, 1vw, 19px) Kino;
+  letter-spacing: 0.88em;
+  padding-left: 0.88em;
+}
+.kmeta,
+.kactions,
+.kpills,
+.kline,
+.kentry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.kmeta {
+  margin-top: 24px;
+  font-size: 14px;
+  gap: 11px;
+}
+.kmeta strong {
+  color: #ffcb6a;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kmeta span + span:before {
+  content: '·';
+  margin-right: 10px;
+  color: #bbb;
+}
+.kmeta small {
+  border: 1px solid #ffffff75;
+  border-radius: 4px;
+  font: 600 11px Kino;
+  padding: 2px 5px;
+}
+.kcopy p,
+.kpad p {
+  font-size: clamp(14px, 1.12vw, 21px);
+  line-height: 1.65;
+  max-width: 33em;
+  margin: 19px 0 26px;
+  color: #f1f1f1;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kino :is(.kgold, .ksoft, .kpills button, .kfile, .kactions .kicon) {
+  padding: 0 22px;
+  height: 46px;
+  background: #ffffff21;
+  color: white;
+  border: 1px solid #ffffff25;
+  border-radius: 10px;
+  font-weight: 600;
+  backdrop-filter: blur(14px);
+}
+.kino .kactions .kicon {
+  padding: 0;
+  width: 46px;
+  border-radius: 50%;
+}
+.kino .kactions .kgold,
+.kino .kgold,
+.kino .kpills button[aria-pressed='true'],
+.kino .ksoft[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: transparent;
+  color: #171109;
+}
+.kino :is(.kgold, .ksoft, .kpills button, .kfile, .kactions .kicon):hover {
+  background: white;
+  color: #0b0b0c;
+  transform: translateY(-2px);
+}
+.kdots {
+  position: absolute;
+  bottom: 56px;
+  right: var(--pad);
+  display: flex;
+  align-items: center;
+}
+.kdots button {
+  width: 19px;
+  height: 34px;
+}
+.kdots button:after {
+  content: '';
+  background: #ffffff80;
+  border-radius: 10px;
+  width: 7px;
+  height: 7px;
+}
+.kdots button[aria-pressed='true'] {
+  width: 42px;
+}
+.kdots button[aria-pressed='true']:after {
+  width: 32px;
+  background: var(--gold);
+}
+.krows {
+  padding: 0 var(--pad);
+}
+.krail {
+  margin: 0 0 22px;
+}
+.kline {
+  gap: 4px;
+}
+.kline > div {
+  flex: 1;
+}
+.kino .kline button {
+  min-height: 34px;
+  min-width: 32px;
+}
+.kline button:not(:first-child),
+.kline button:first-child svg {
+  color: var(--muted);
+}
+.kstrip {
+  display: flex;
+  gap: var(--gap);
+  overflow: auto;
+  padding: 14px 5px;
+  margin: 0 -5px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.kstrip::-webkit-scrollbar {
+  display: none;
+}
+.kstrip article {
+  flex: none;
+  scroll-snap-align: start;
+}
+.kino article {
+  position: relative;
+  min-width: 0;
+  transition: transform 0.25s;
+}
+.kino .kwide {
+  width: calc((100% - (var(--count) - 1) * var(--gap)) / var(--count));
+}
+.kstrip .kposter {
+  width: calc((100% - (var(--count) + 1) * var(--gap)) / (var(--count) + 2));
+}
+.kino .kcard {
+  width: 100%;
+  display: block;
+  text-align: left;
+  border-radius: 11px;
+}
+.kpic {
+  aspect-ratio: 16/9;
+  display: block;
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel);
+  isolation: isolate;
+}
+.kposter .kpic {
+  aspect-ratio: 2/3;
+}
+.kpic img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transition: transform 0.32s;
+}
+.kpic:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid #ffffff15;
+  border-radius: inherit;
+}
+.kwide .kpic:after {
+  content: '';
+  height: 4px;
+  inset: auto 0 0;
+  position: absolute;
+  background: #ffffff55;
+}
+.kpic i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: var(--gold);
+  z-index: 1;
+}
+.kmin {
+  position: absolute;
+  bottom: 12px;
+  right: 9px;
+  padding: 3px 7px;
+  color: white;
+  background: #070709bf;
+  border-radius: 5px;
+  font: 600 11px Kino;
+}
+.kcard b,
+.kcard em {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.kcard b {
+  margin-top: 12px;
+  font-size: clamp(14px, 1.08vw, 22px);
+}
+.kcard em {
+  margin-top: 4px;
+  color: var(--muted);
+  font: 400 13px Kino;
+}
+.khover,
+.kquick {
+  opacity: 0;
+  position: absolute;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.khover {
+  inset: auto 0 0;
+  background: linear-gradient(transparent, #000e);
+  padding: 30px 9px 9px;
+  color: white;
+  font-size: 12px;
+}
+.kquick {
+  display: flex;
+  gap: 6px;
+  top: 9px;
+  left: 9px;
+}
+.kino .kquick button,
+.kino .kclose {
+  background: #111c;
+  color: white;
+}
+.kino article:is(:hover, :focus-within) :is(.kquick, .khover) {
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0.18s;
+}
+.kino article:is(:hover, :focus-within) .kmin {
+  opacity: 0;
+}
+.kino article:hover img {
+  transform: scale(1.07);
+}
+
+.kino main {
+  min-height: 80dvh;
+  padding: 135px var(--pad) 44px;
+  background: radial-gradient(ellipse 90% 450px at 65% -8%, #b77c282d, transparent);
+}
+.kino main h1 {
+  margin-bottom: 30px;
+  font-size: clamp(32px, 3vw, 55px);
+  letter-spacing: -0.04em;
+}
+.kino main h2 {
+  margin: 32px 0 16px;
+}
+.kino main a,
+.kino footer a {
+  color: var(--gold);
+}
+.kino main a.kgold {
+  color: #15100a;
+}
+.kino main p,
+.kino footer {
+  color: var(--muted);
+}
+.kino footer {
+  padding: 32px var(--pad);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  font-size: 13px;
+}
+.kpills {
+  margin: 24px 0;
+}
+.kino .kpills button {
+  font-size: 14px;
+  font-weight: 400;
+  border-radius: 32px;
+  height: 40px;
+}
+.kgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(175px, 42%), 1fr));
+  gap: 24px var(--gap);
+  margin-top: 28px;
+}
+.kino .kveil {
+  position: fixed;
+  inset: 0;
+  background: #0008;
+  z-index: 6;
+}
+.kino aside {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 7;
+  padding: 25px 20px 60px;
+  width: 255px;
+  overflow: auto;
+  background: #141414f7;
+  backdrop-filter: blur(24px);
+  color: white;
+}
+.kino aside > button,
+.kino aside > a {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 11px;
+  border-radius: 8px;
+}
+.kino aside > button:hover {
+  background: #ffffff12;
+}
+.kino aside .kline {
+  padding: 0 9px 15px;
+}
+.kino dialog {
+  background: #171719;
+  color: white;
+  border: 1px solid #ffffff20;
+  width: min(840px, 95vw);
+  padding: 0;
+  max-height: 90dvh;
+  border-radius: 18px;
+  overscroll-behavior: contain;
+}
+.kino dialog::backdrop {
+  background: #000b;
+  backdrop-filter: blur(8px);
+}
+.kino .kclose {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+}
+.kpad {
+  padding: 32px;
+}
+.kdetail {
+  height: min(36dvh, 355px);
+  mask-image: linear-gradient(black 70%, transparent);
+}
+.kdetail + .kpad {
+  padding-top: 0;
+}
+.kpad > h2 {
+  font-size: 30px;
+}
+.kpad .krail {
+  margin-top: 32px;
+  --count: 2;
+}
+.kino :is(input:not([type='checkbox'], [type='file'], [type='range']), textarea, select) {
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid #8886;
+  background: var(--panel);
+}
+.kino input:not([type='checkbox'], [type='file'], [type='time']),
+.kino textarea {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+}
+.kino textarea {
+  min-height: 145px;
+}
+.kino label {
+  display: block;
+  margin: 16px 0;
+}
+.kino .kentry {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 14px 0;
+  border-bottom: 1px solid #8884;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.kentry b {
+  flex: 1;
+  min-width: 100px;
+}
+.kentry img {
+  height: 66px;
+  width: 45px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.kino .kfile {
+  position: relative;
+  margin: 0;
+  line-height: 44px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.kfile input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.kfile:focus-within {
+  outline: 2px solid var(--gold);
+}
+.kino progress {
+  accent-color: var(--gold);
+  max-width: 50%;
+}
+.kbars {
+  height: 165px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2%;
+}
+.kbars i {
+  background: var(--gold);
+  color: #141414;
+  text-align: center;
+  flex: 1;
+  border-radius: 6px;
+}
+.kmulti {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.kmulti img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+}
+.kino [role='alert'] {
+  position: fixed;
+  bottom: 24px;
+  left: 5vw;
+  background: #411;
+  color: white;
+  padding: 12px;
+}
+.kino[data-theme='OLED'] {
+  --bg: black;
+  --panel: #090909;
+}
+.kino[data-theme='Original'] {
+  --gold: #d9a441;
+  --bg: #181719;
+}
+.kino[data-theme='Glass'] {
+  --bg: #151927;
+  --panel: #282735;
+}
+.kino[data-theme='Glass'] header {
+  background: #181a2366;
+  backdrop-filter: blur(18px);
+}
+.kino[data-theme='Kompakt'] {
+  --count: 7;
+  --gap: 10px;
+}
+.kino[data-theme='Lyst'] {
+  --bg: #f3f1ed;
+  --panel: white;
+  --fg: #1a1918;
+  --muted: #625f59;
+  color-scheme: light;
+}
+.kino[data-theme='Lyst'] :is(header, main .ksoft, main .kpills button:not([aria-pressed='true']), .kfile) {
+  background: #282727;
+  color: white;
+}
+.kino[data-theme='Lyst'] .kback:after {
+  background: linear-gradient(var(--bg) 0%, transparent 0% 78%, var(--bg)), linear-gradient(90deg, #000e, transparent);
+}
+@media (min-width: 1100px) {
+  .kino.kpin {
+    padding-left: 255px;
+  }
+  .kpin header {
+    left: 255px;
+  }
+  .kpin header nav,
+  .kpin header > button:first-child {
+    display: none;
+  }
+  .kpin .krows {
+    --count: 4;
+  }
+}
+@media (max-width: 1100px) {
+  .kino {
+    --count: 4;
+    --gap: 14px;
+  }
+  .kino nav {
+    gap: 15px;
+    margin: 0;
+  }
+  .kino header {
+    gap: 15px;
+  }
+  .kright {
+    gap: 4px;
+  }
+  .kcopy {
+    width: 57vw;
+  }
+  .kino .kdune {
+    width: 35vw;
+  }
+  .kino aside:not(.kopen) {
+    display: none;
+  }
+}
+@media (max-width: 915px) {
+  .kino nav {
+    display: none;
+  }
+  .kino {
+    --count: 3;
+  }
+  .kino .kdune {
+    width: 42vw;
+  }
+  .kcopy {
+    width: 70vw;
+  }
+  .khero {
+    padding-bottom: 70px;
+  }
+  .kdots {
+    bottom: 19px;
+  }
+  .kino[data-theme='Kompakt'] {
+    --count: 4;
+  }
+}
+@media (max-width: 650px) {
+  .kino {
+    --count: 1.55;
+    --gap: 12px;
+    --pad: 5vw;
+  }
+  .kino header {
+    height: 68px;
+    gap: 12px;
+  }
+  .kino .kbrand {
+    font-size: 16px;
+    gap: 7px;
+  }
+  .kbrand img {
+    width: 24px;
+    height: 24px;
+  }
+  .kino .kavatar {
+    width: 32px;
+    height: 32px;
+  }
+  .khero {
+    padding: 245px var(--pad) 62px;
+    align-items: end;
+    min-height: 540px;
+  }
+  .kback {
+    bottom: 0;
+  }
+  .kback img {
+    object-position: 63% 10%;
+    height: 77%;
+  }
+  .kback:after {
+    background: linear-gradient(#0009, transparent 29%, var(--bg) 76%);
+  }
+  .kcopy {
+    width: 100%;
+  }
+  .kino .kdune {
+    width: 66vw;
+    gap: 8px;
+  }
+  .kdune span {
+    font-size: 9px;
+  }
+  .kmeta {
+    margin-top: 16px;
+    font-size: 12px;
+    gap: 7px;
+  }
+  .kmeta span + span:before {
+    margin-right: 5px;
+  }
+  .kmeta small {
+    font-size: 9px;
+  }
+  .kcopy p {
+    font-size: 13px;
+    margin: 14px 0 19px;
+    -webkit-line-clamp: 2;
+  }
+  .kino .kactions {
+    gap: 8px;
+    font-size: 13px;
+  }
+  .kino .kactions :is(.ksoft, .kgold) {
+    padding: 0 13px;
+    height: 44px;
+  }
+  .kdots {
+    right: 50%;
+    transform: translateX(50%);
+    bottom: 13px;
+  }
+  .krail {
+    margin-bottom: 10px;
+  }
+  .kino .kstrip .kposter {
+    width: 37%;
+  }
+  .kino .kline button:not(:first-child) {
+    display: none;
+  }
+  .kino main {
+    padding-top: 100px;
+  }
+  .kpad {
+    padding: 18px;
+  }
+  .kpad > h2 {
+    font-size: 23px;
+  }
+  .kino .kentry {
+    gap: 9px;
+    font-size: 13px;
+  }
+  .kentry img {
+    height: 42px;
+    width: 32px;
+  }
+  .kino[data-theme='Kompakt'] {
+    --count: 2;
+  }
+  .kino[data-theme='Lyst'] .khero {
+    background: #181818;
+  }
+  .kino[data-theme='Lyst'] .kback:after {
+    background: linear-gradient(transparent, #111 76%);
+  }
+  .kino[data-theme='Lyst'] .kback {
+    z-index: 0;
+  }
+  .kcopy {
+    position: relative;
+  }
+  .kgrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kino * {
+    transition: none !important;
+    transform: none !important;
+  }
+  .kino .kdots {
+    right: var(--pad);
+  }
+}
+
+@media (max-width: 650px) {
+  .khero .kmeta small:nth-last-child(-n + 2) {
+    display: none;
+  }
+  .kino .kentry:has(.kfile) {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto auto;
+    gap: 4px 10px;
+  }
+  .kentry:has(.kfile) img {
+    grid-row: 1/3;
+  }
+  .kentry:has(.kfile) span {
+    grid-column: 2;
+    font-size: 12px;
+  }
+  .kino .kentry:has(.kfile) :is(button, .kfile) {
+    padding: 0 10px;
+    height: 40px;
+    line-height: 38px;
+    grid-row: 1/3;
+  }
+  .kentry:has(.kfile) button {
+    grid-column: 3;
+  }
+  .kentry:has(.kfile) .kfile {
+    grid-column: 4;
+  }
+}
+.kino main .kentry:has(.kfile) b {
+  min-width: 0;
+}
+
+.kcast > div {
+  flex: none;
+  width: 126px;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  text-align: center;
+  font-size: 13px;
+}
+.kcast img,
+.kcast strong {
+  display: grid;
+  place-items: center;
+  height: 78px;
+  width: 78px;
+  border-radius: 50%;
+  background: #323238;
+  object-fit: cover;
+  font-size: 24px;
+}
+.kcast span {
+  color: #bbb;
+}
+.kpad > h2:not(:first-child) {
+  margin: 30px 0 8px;
+  font-size: 20px;
+}
+
+@media (max-width: 1120px) {
+  .kino .ktrailer {
+    display: none;
+  }
+}
+.kino .kactions .ktrailer {
+  font-weight: 600;
+}

@@ -30,6 +30,7 @@ struct ItemQuery: Hashable, Sendable {
     var search: String?
     var sort: ItemSort = .title
     var ascending = true
+    var missingText = false
     var unplayedOnly = false
     var favoritesOnly = false
     var limit = 100
@@ -38,7 +39,8 @@ struct ItemQuery: Hashable, Sendable {
     var queryItems: [URLQueryItem] {
         var q: [URLQueryItem] = []
         if let libraryId { q.append(.init(name: "libraryId", value: libraryId)) }
-        if !types.isEmpty { q.append(.init(name: "type", value: types.joined(separator: ","))) }
+        if !types.isEmpty { q.append(.init(name: "type", value: types.map { missingText && $0 == "show" ? "episode" : $0 }.joined(separator: ","))) }
+        if missingText { q.append(.init(name: "missingText", value: "nor")) }
         if let genre { q.append(.init(name: "genre", value: genre)) }
         if let studio, !studio.isEmpty { q.append(.init(name: "studio", value: studio)) }
         if let search, !search.isEmpty { q.append(.init(name: "search", value: search)) }
@@ -99,7 +101,8 @@ private struct SegmentsBody: Encodable { var segments: [SegmentBody] }
 private struct DownloadBody: Encodable { var itemId: String; var quality: String; var audioIndex: Int?; var deleteWatched: Bool? }
 private struct SubtitlePatch: Encodable { var offsetMs: Int }
 private struct DeleteWatchedBody: Encodable { var deleteWatched: Bool }
-private struct SubtitleDownloadBody: Encodable { var provider: String; var id: FlexibleID }
+private struct SubtitleDownloadBody: Encodable { var provider: String; var id: FlexibleID; var language: String?; var release: String?; var hearingImpaired: Bool; var forced: Bool }
+private struct SubtitleUploadBody: Encodable { var fileName: String; var language: String; var content: String }
 
 /// Decodes either a single object or an array of objects (POST /api/downloads).
 private struct OneOrMany<T: Decodable>: Decodable {
@@ -367,7 +370,13 @@ extension APIClient {
 
     func downloadSubtitle(_ itemId: String, result: SubtitleSearchResult) async throws -> SubtitleTrack {
         try await send("POST", "/api/items/\(p(itemId))/subtitles/download",
-                       body: SubtitleDownloadBody(provider: result.provider, id: result.remoteId))
+                       body: SubtitleDownloadBody(provider: result.provider, id: result.remoteId, language: result.language,
+                         release: result.release, hearingImpaired: result.hearingImpaired, forced: result.forced))
+    }
+
+    func uploadSubtitle(_ itemId: String, fileName: String, language: String, content: String) async throws -> SubtitleTrack {
+        try await send("POST", "/api/items/\(p(itemId))/subtitles",
+                       body: SubtitleUploadBody(fileName: fileName, language: language, content: content))
     }
 
     // MARK: Downloads

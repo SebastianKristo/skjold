@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 270" xmlns:xlink="http://www.w3.org/1999/xlink">
+<defs>
+<linearGradient id="velvet" x2="0" y2="1"><stop stop-color="#ec6553"/><stop offset=".05" stop-color="#a82335"/><stop offset=".64" stop-color="#591227"/><stop offset="1" stop-color="#170a14"/></linearGradient>
+<linearGradient id="side"><stop stop-color="#310613"/><stop offset=".12" stop-color="#450514" stop-opacity=".2"/><stop offset=".5" stop-color="#e15141" stop-opacity=".1"/><stop offset=".92" stop-opacity=".4"/><stop offset="1" stop-opacity=".8"/></linearGradient>
+<g id="chair"><rect width="93" height="104" rx="19" fill="url(#velvet)"/><rect width="93" height="104" rx="19" fill="url(#side)"/><rect x="8" y="6" width="77" height="90" rx="14" fill="none" stroke="#3e1016" opacity=".55"/><path d="M4 82H-6V55Q-1 50 4 55Z" fill="#1b0c14"/></g>
+<g id="pair"><use xlink:href="#chair"/><use xlink:href="#chair" x="96"/></g>
+<g id="row"><use xlink:href="#pair"/><use xlink:href="#pair" x="192"/><use xlink:href="#pair" x="384"/><use xlink:href="#pair" x="576"/><path d="M768 40H930" stroke="#ffe9c9" stroke-width="4"/><use xlink:href="#pair" x="936"/><use xlink:href="#pair" x="1128"/></g>
+</defs>
+<path fill="#170a14" d="M0 0H960V270H0Z"/>
+<use xlink:href="#row" transform="translate(58 -30) scale(.69)" opacity=".55"/>
+<use xlink:href="#row" transform="translate(-10 8) scale(.77)" opacity=".72"/>
+<use xlink:href="#row" transform="translate(-95 52) scale(.87)" opacity=".9"/>
+<use xlink:href="#row" transform="translate(-205 104)"/>
+<use xlink:href="#row" transform="translate(-340 168) scale(1.16)"/>
+<use xlink:href="#row" transform="translate(-526 246) scale(1.38)"/>
+</svg>

@@ -1,3 +1,4 @@
+import { installServices } from './services/routes.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import Fastify from 'fastify';
@@ -50,7 +51,7 @@ import freeHooks from './free/index.js';
 import plexRoutes, { PLEX_PUBLIC } from './routes/plex.js';
 import { markHomeStale } from './homeCache.js';
 
-const PUBLIC = [/^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC, PLEX_PUBLIC];
+const PUBLIC = [/^\/api\/media-model-source$/, /^\/api\/media-style$/, /^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC, PLEX_PUBLIC];
 
 const app = Fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'info', transport: undefined, stream: logStream }, // logStream: tee into Logger › Serverlogg
@@ -136,6 +137,7 @@ app.setErrorHandler((err: any, req, reply) => {
     run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', marker, JSON.stringify(new Date().toISOString()));
   }
 }
+installServices(app);
 await installEngine(app);
 // Admin hooks (traffic, sessions/history, settings validation, home rules) – root level, before the route plugins
 await app.register(adminHooks);

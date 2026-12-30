@@ -1,3 +1,5 @@
+import { chooseSubtitle } from '../../subtitles/selection.js';
+import {seriesTrack} from '../../subtitles/series.js';
 /**
  * Playback through Jellyfin: PlaybackInfo decides direct play / remux / transcode, HLS is proxied through Skjold
  * under a capability path (/api/engine/s/<sessionKey>/videos/…) so relative playlist URLs keep working, the API
@@ -233,22 +235,9 @@ export function jellyfinProfile(device: DeviceProfile, quality: Quality, opts: {
 type Track = ReturnType<typeof subtitleTracks>[number];
 
 /** Same rules as builtin pickSubtitle (routes/playback.ts). */
-function pickSubtitle(subs: Track[], prefs: { subtitleMode: string; subtitleLanguage: string | null }, audioLang: string | null): Track | null {
-  const lang = prefs.subtitleLanguage;
-  if (prefs.subtitleMode === 'off' || !lang) return null;
-  const inLang = subs.filter((s) => s.language === lang);
-  const score = (s: Track) => (s.textBased ? 2 : 0) + (s.source === 'embedded' ? 0 : 1) + (s.hearingImpaired ? -1 : 0);
-  const full = inLang.filter((s) => !s.forced).sort((a, b) => score(b) - score(a));
-  const forced = inLang.filter((s) => s.forced).sort((a, b) => score(b) - score(a));
-  switch (prefs.subtitleMode) {
-    case 'always':
-      return full[0] ?? forced[0] ?? null;
-    case 'forcedOnly':
-      return forced[0] ?? null;
-    default:
-      if (audioLang && audioLang === lang) return forced[0] ?? null;
-      return full[0] ?? forced[0] ?? null;
-  }
+function pickSubtitle(subs: Track[], prefs: { subtitleMode: 'off' | 'always' | 'auto' | 'forcedOnly'; preferSDH?: boolean; subtitleLanguage: string | null; subtitleFallbacks?: string[] }, audioLang: string | null): Track | null {
+  const score = (s: Track) => (s.textBased ? 2 : 0) + (s.source === 'embedded' ? 0 : 1) + (s.hearingImpaired ? (prefs.preferSDH ? 5 : -1) : 0);
+  return chooseSubtitle(subs, prefs, audioLang, score);
 }
 
 /**
@@ -383,7 +372,7 @@ async function playback(req: FastifyRequest, itemId: string) {
   const defaultAudio = (audio.find((a) => a.default) ?? audio[0])?.index ?? null;
   const subs = subtitleTracks(d.Id, ms0);
   let selected: Track | null = null;
-  if (b.subtitleId === undefined) selected = pickSubtitle(subs, prefs, audioRel !== null ? audio[audioRel]?.language ?? null : null);
+  if (b.subtitleId === undefined) selected = seriesTrack(req.user.id,d.SeriesId,subs) ?? pickSubtitle(subs, prefs, audioRel !== null ? audio[audioRel]?.language ?? null : null);
   else if (b.subtitleId) selected = subs.find((s) => s.id === b.subtitleId) ?? null;
   const burn = !!selected && !selected.textBased;
   // subtitleDelivery 'hls': the selected text subtitle (and the other text tracks) go into the manifest – SubtitleMethod=Hls.
@@ -761,6 +750,7 @@ export function registerPlayback(app: FastifyInstance) {
     const credits = segs.filter((x) => x.type === 'credits').sort((a, b2) => b2.start - a.start)[0];
     const finished = runtime > 0 && (position / runtime >= 0.9 || (!!credits && position >= credits.start && credits.start > runtime * 0.5));
     if (s && s.itemId === b.itemId && s.userId === userId) {
+      const justPaused = b.paused && !s.paused && !finished && position > 10;
       s.position = position;
       s.lastAccess = Date.now();
       s.paused = !!b.paused && b.event !== 'stop';
@@ -790,7 +780,8 @@ export function registerPlayback(app: FastifyInstance) {
         // Plex-synk (plex/sync.ts): sett / hvor langt du kom sendes videre med en gang
         emitWatchChange(userId, s.itemId, 'stop');
       } else if (!s.stopped) {
-        await jf('POST', '/Sessions/Playing/Progress', { ...o, body: info }).catch(() => undefined);
+        const saved = await jf('POST', '/Sessions/Playing/Progress', { ...o, body: info }).then(() => true, () => false);
+        if (justPaused && saved) emitWatchChange(userId, s.itemId, 'progress');
       }
     } else {
       // Offline progress (downloads) or an expired session: write user data directly

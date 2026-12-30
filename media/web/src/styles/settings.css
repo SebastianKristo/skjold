@@ -2929,3 +2929,16 @@ a.st-rank__row:focus-visible {
     grid-row: 2;
   }
 }
+
+.set-sub button.set-sub__head {
+ display:flex;align-items:center;justify-content:space-between;text-align:left;
+ padding:10px;min-height:44px;color:var(--a-text);font-size:var(--fs-small);
+ background:var(--fill);border:0;border-radius:var(--r-md);cursor:pointer
+}
+.set-sub button.set-sub__head:hover {color:var(--accent)}
+.set-sub__head[aria-expanded=false] svg {transform:rotate(-90deg)}
+.set-sub .set-link {padding-left:16px}
+@media(min-width:901px) {
+ .set-search {position:sticky;top:0;z-index:2;background:var(--a-bg);padding:6px 0}
+ .set-side {scroll-padding-top:54px}
+}

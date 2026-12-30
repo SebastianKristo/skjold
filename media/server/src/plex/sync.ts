@@ -1,7 +1,7 @@
 /**
  * Toveis synk av visningsstatus mellom Plex og Skjold Media (docs/PLEX-SYNK.md).
  *
- * Jellyfin (motoren) eier visningsstatusen i Skjold: hver Skjold-bruker har en skjult Jellyfin-bruker (users.ts).
+ * Visningsstatusen ligger i user_data med egen motor og hos profilens skjulte Jellyfin-bruker med Jellyfin-motoren.
  * For hver Skjold-bruker som er koblet til en Plex-bruker sammenlignes sett / ikke sett, fremdrift, sist sett og antall
  * visninger for alle elementer som er matchet (plex_links), og det som har endret seg sendes til den andre siden.
  *
@@ -10,6 +10,8 @@
  * sist sett), pluss med en gang når en avspilling stopper eller noen markerer sett/ikke sett i Skjold (watchEvents.ts),
  * og når Plex sender en webhook.
  */
+import { builtinItems, localState, saveLocal } from './builtin.js';
+import { markHomeStale } from '../homeCache.js';
 import { getSettings } from '../settings.js';
 import { all, get, run, tx } from '../db.js';
 import { engineActive } from '../engine/state.js';
@@ -17,7 +19,7 @@ import { getTarget, jf } from '../engine/jellyfin/client.js';
 import { jfUser } from '../engine/jellyfin/users.js';
 import { forgetItem } from '../engine/jellyfin/items.js';
 import { refreshRowsFor } from '../libraryRows.js';
-import { onWatchChange } from '../watchEvents.js';
+import { emitWatchChange, onWatchChange } from '../watchEvents.js';
 import { homeClientId, pms, PlexError, resources, switchHomeUser } from './client.js';
 import { buildJfIndex, jfItem, jfState, matchItem, plexItem, plexState, type JfItem, type PlexItem, type ProviderIds } from './match.js';
 import { decide, describe, sameState, type Direction } from './decide.js';
@@ -96,7 +98,7 @@ export function tokenFor(u: PlexUserRow): string {
 
 function assertReady() {
   if (!plexConfigured()) throw new PlexError('Plex er ikke koblet til ennå – legg inn adressen og logg inn med Plex', 409);
-  if (!engineActive() || !getTarget()) throw new PlexError('Plex-synk krever Jellyfin-motoren (Innstillinger › Metadata og plugins › Motor)', 409);
+  if (engineActive() && !getTarget()) throw new PlexError('Jellyfin-motoren er ikke klar', 409);
 }
 
 // ---------- Plex: lesing ----------
@@ -230,6 +232,7 @@ async function plexStates(token: string, keys: string[]): Promise<Map<string, Wa
 // ---------- Jellyfin: lesing ----------
 
 export async function listJf(opts: { userId?: string; types: string; ids?: string[] }): Promise<JfItem[]> {
+  if (!engineActive()) return builtinItems(opts);
   const out: JfItem[] = [];
   const jfUid = opts.userId ? await jfUser(opts.userId) : undefined;
   for (let start = 0; ; start += 5000) {
@@ -263,6 +266,7 @@ export async function listJf(opts: { userId?: string; types: string; ids?: strin
  * «Ikke sett» i Skjold nullstiller datoen og fanges av hendelsen (watchEvents) og den fulle synken hver 6. time.
  */
 export async function jfChangedSince(userId: string, sinceMs: number): Promise<JfItem[]> {
+  if (!engineActive()) return builtinItems({ userId, types: 'Movie,Episode', since: sinceMs });
   const out: JfItem[] = [];
   const jfUid = await jfUser(userId);
   const PAGE_JF = 200;
@@ -326,7 +330,7 @@ async function writePlex(token: string, key: string, target: WatchState, before:
   const base = plexBase();
   const q = { key, identifier: IDENT };
   if (target.played && (!before.played || rewatch)) await pms(base, 'GET', '/:/scrobble', { token, query: q });
-  else if (!target.played && before.played) await pms(base, 'GET', '/:/unscrobble', { token, query: q });
+  else if (!target.played && target.posMs <= 10_000 && before.played) await pms(base, 'GET', '/:/unscrobble', { token, query: q });
   else if (!target.played && target.posMs <= 10_000 && before.posMs > 10_000) await pms(base, 'GET', '/:/unscrobble', { token, query: q });
   if (target.posMs > 10_000 && (Math.abs(target.posMs - before.posMs) > 10_000 || (!target.played && before.played))) {
     await pms(base, 'GET', '/:/progress', { token, query: { ...q, time: Math.round(target.posMs), state: 'stopped' } });
@@ -334,6 +338,11 @@ async function writePlex(token: string, key: string, target: WatchState, before:
 }
 
 async function writeJf(userId: string, jfId: string, target: WatchState, before: WatchState) {
+  if (!engineActive()) {
+    saveLocal(userId, jfId, target);
+    emitWatchChange(userId, jfId, 'plex-import');
+    return;
+  }
   const uid = await jfUser(userId);
   await jf('POST', `/UserItems/${jfId}/UserData`, {
     query: { userId: uid },
@@ -345,6 +354,7 @@ async function writeJf(userId: string, jfId: string, target: WatchState, before:
     },
   });
   forgetItem(jfId);
+  markHomeStale(userId);
 }
 
 // ---------- ett par ----------
@@ -371,6 +381,7 @@ function savePair(ctx: PairCtx, ratingKey: string, plex: WatchState, skjold: Wat
 async function processPair(ctx: PairCtx, link: LinkRow, plex: WatchState | undefined, skjold: WatchState | undefined) {
   if (!plex || !skjold || stale(ctx)) return;
   const { user } = ctx;
+  if (!engineActive()) skjold = localState(user.user_id, link.jf_id);
   const d = decide({
     plex, skjold, plexSnap: snapshot(user.user_id, link.rating_key, 'plex'), skjoldSnap: snapshot(user.user_id, link.rating_key, 'skjold'), direction: ctx.direction,
   });
@@ -382,7 +393,10 @@ async function processPair(ctx: PairCtx, link: LinkRow, plex: WatchState | undef
   try {
     if (d.action === 'to-plex') {
       await writePlex(ctx.token, link.rating_key, d.target, plex, d.rewatch);
-      const after = (await plexStates(ctx.token, [link.rating_key])).get(link.rating_key) ?? { ...d.target, at: Date.now() };
+      const after = (await plexStates(ctx.token, [link.rating_key])).get(link.rating_key);
+      if (!after || !sameState(after, d.target)) {
+        throw new Error('Plex har ikke bekreftet avspillingsposisjonen. Prøver igjen ved neste synk.');
+      }
       savePair(ctx, link.rating_key, after, skjold);
       ctx.stats.toPlex++;
       addLog({ userId: user.user_id, title: link.title, change: describe(d.target, plex, d.rewatch), direction: 'to-plex' });
@@ -438,7 +452,7 @@ function freshRow(user: PlexUserRow): PlexUserRow | null {
 }
 
 function finishUser(ctx: PairCtx, full: boolean, startedMs: number) {
-  if (ctx.touchedSkjold.v) void refreshRowsFor(`j:${ctx.user.user_id}:`).catch(() => undefined);
+  if (ctx.touchedSkjold.v) void refreshRowsFor(`${engineActive() ? 'j' : 'b'}:${ctx.user.user_id}:`).catch(() => undefined);
   // Ble koblingen endret underveis, er ikke den nye Plex-brukeren synket – la «sist synket» stå tomt (full synk neste gang)
   if (stale(ctx)) return;
   const at = new Date(startedMs).toISOString();
@@ -688,7 +702,7 @@ export async function syncSkjoldItem(userId: string, jfId: string): Promise<RunS
       const plex = await plexStates(token, links.map((l) => l.rating_key));
       const sk = await jfStates(userId, [jfId]);
       for (const l of links) await processPair(ctx, l, plex.get(l.rating_key), sk.get(jfId));
-      if (ctx.touchedSkjold.v) void refreshRowsFor(`j:${userId}:`).catch(() => undefined);
+      if (ctx.touchedSkjold.v) void refreshRowsFor(`${engineActive() ? 'j' : 'b'}:${userId}:`).catch(() => undefined);
     }),
   ).catch((e) => addLog({ userId, title: links[0]!.title, change: friendly(e), direction: 'error' }));
   return stats;
@@ -753,9 +767,68 @@ async function syncPlexItemWith(user: PlexUserRow, token: string, ratingKey: str
       if (d.action === 'none') forgetState(user.user_id, l.rating_key);
     }
     await processPair(ctx, l, p, k);
-    if (ctx.touchedSkjold.v) void refreshRowsFor(`j:${user.user_id}:`).catch(() => undefined);
+    if (ctx.touchedSkjold.v) void refreshRowsFor(`${engineActive() ? 'j' : 'b'}:${user.user_id}:`).catch(() => undefined);
   });
   return stats;
+}
+
+// Når en bruker bytter fra Plex til Skjold, les bare nylige, allerede matchede titler.
+// Vanlig synk tar seg av ny matching og endringer i motsatt retning.
+const homeChecks = new Map<string, { gen: number; until: number; running?: Promise<void> }>();
+
+async function pullResume(userId: string, gen: number) {
+  const allowed = () => userGen(userId) === gen && getSettings().plexSyncEnabled
+    && getSettings().plexDirection !== 'to-plex' && (!engineActive() || !!getTarget()) && plexConfigured();
+  const user = linkedUser(userId);
+  if (!user || !allowed()) return;
+  const stats: RunStats = { kind: 'item', matched: 0, total: 0, toPlex: 0, toSkjold: 0, errors: 0, done: 0 };
+  const ctx = ctxFor(user, stats, gen);
+  ctx.direction = 'from-plex';
+  const hub = await plexContinueWatching(ctx.token, 20);
+  if (!allowed()) return;
+  // Fullførte episoder forsvinner fra Plex-raden. Sjekk også de siste lagrede posisjonene.
+  const keys = new Set(hub.items.map((m) => String(m.ratingKey)));
+  for (const row of all<{ rating_key: string }>(
+    "SELECT rating_key FROM plex_state WHERE user_id = ? AND side = 'plex' AND pos_ms > 0 ORDER BY at DESC LIMIT 20",
+    userId,
+  )) keys.add(row.rating_key);
+  const links = [...keys].map(linkByKey).filter((l): l is LinkRow => !!l);
+  if (!links.length) return;
+  const plex = await plexStates(ctx.token, links.map(l => l.rating_key));
+  if (!allowed()) return;
+  const jfData = await jfStates(userId, links.map(l => l.jf_id));
+  for (const link of links) {
+    if (!allowed()) break;
+    if (linkByKey(link.rating_key)?.jf_id !== link.jf_id) continue;
+    await processPair(ctx, link, plex.get(link.rating_key), jfData.get(link.jf_id));
+  }
+  if (ctx.touchedSkjold.v) void refreshRowsFor(`${engineActive() ? 'j' : 'b'}:${userId}:`).catch(() => undefined);
+}
+
+/** Del samtidige forespørsler. En treg eller frakoblet Plex skal ikke blokkere Hjem. */
+export async function syncResumeOnHome(userId: string) {
+  if (!getSettings().plexSyncEnabled || getSettings().plexDirection === 'to-plex'
+    || !plexConfigured() || (engineActive() && !getTarget()) || !linkedUser(userId)) return;
+  const gen = userGen(userId);
+  let check = homeChecks.get(userId);
+  if (!check || check.gen !== gen || (!check.running && Date.now() >= check.until)) {
+    const entry = { gen, until: Date.now() + 5000, running: undefined as Promise<void> | undefined };
+    entry.running = locked(userId, () => pullResume(userId, gen))
+      .catch(() => { entry.until = Date.now() + 30_000; })
+      .finally(() => { entry.running = undefined; });
+    if (homeChecks.size >= 256) {
+      for (const [id, old] of homeChecks) if (!old.running && old.until <= Date.now()) homeChecks.delete(id);
+    }
+    homeChecks.set(userId, entry);
+    check = entry;
+  }
+  if (!check.running) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([check.running, new Promise<void>(resolve => { timer = setTimeout(resolve, 900); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---------- hendelser og tidsplan ----------
@@ -773,7 +846,18 @@ let started = false;
 export function startPlexSync() {
   if (started) return;
   started = true;
-  onWatchChange((userId, itemId) => {
+  const mode = engineActive() ? 'jellyfin' : 'builtin';
+  if ((get<{mode:string}>('SELECT mode FROM plex_sync_engine')?.mode ?? 'jellyfin') !== mode) {
+    tx(() => {
+      run('DELETE FROM plex_links');
+      run('DELETE FROM plex_state');
+      run('UPDATE plex_users SET last_sync_at=NULL,last_full_at=NULL');
+      run('DELETE FROM plex_sync_engine');
+      run('INSERT INTO plex_sync_engine VALUES (?)', mode);
+    });
+  }
+  onWatchChange((userId, itemId, reason) => {
+    if (reason === 'plex-import') return;
     if (!plexConfigured() || !getSettings().plexSyncEnabled || !linkedUser(userId)) return;
     const key = `${userId}:${itemId}`;
     clearTimeout(pendingItems.get(key));
@@ -788,7 +872,7 @@ export function startPlexSync() {
   const tick = () => {
     status.nextRunAt = new Date(Date.now() + INTERVAL_MS).toISOString();
     const s = getSettings();
-    if (!s.plexSyncEnabled || !plexConfigured() || !engineActive() || !linkedUsers().length) return;
+    if (!s.plexSyncEnabled || !plexConfigured() || (engineActive() && !getTarget()) || !linkedUsers().length) return;
     void syncNow().catch(() => undefined);
   };
   status.nextRunAt = new Date(Date.now() + 60_000).toISOString();

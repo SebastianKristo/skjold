@@ -182,7 +182,7 @@ const jellyfin = http.createServer((rq, rs) => {
   rq.on('end', () => {
     const p = url.pathname;
     jfCalls.push({ path: p, query: url.searchParams, body: body ? JSON.parse(body) : null });
-    if (p === '/Users' && rq.method === 'GET') return send([]);
+    if (p === '/Users' && rq.method === 'GET') return send(rq.headers.authorization?.includes('Token="external-key"') ? [{ Id:'external', Name:'Ekstern' }] : []);
     if (p === '/Users/New') return send({ Id: `jfu${++jfUserN}` });
     if (/^\/Users\/[^/]+\/Policy$/.test(p)) return send(undefined, 204);
     if (/^\/Users\/[^/]+$/.test(p)) return send({ Id: 'x', Policy: {} });
@@ -755,6 +755,110 @@ test('Plex Home: avvist token fornyes, og hovedkontoen synkes uansett', async ()
   // Hovedkontoen ble synket før barnet og stoppes ikke av det
   assert.ok(ov2.body.users.some((u: any) => u.plex?.title === 'Filmfan' && u.plex.lastSyncAt));
   plexState.set(KID_SERVER_TOKEN, new Map());
+});
+
+test('Fra Plex til Hjem uten webhook: gjensyn, fersk posisjon, profiler og delte kall', async () => {
+  const { cachedHome, clearHomeCache } = await import('../src/homeCache.js');
+  const { updateSettings } = await import('../src/settings.js');
+  const { resumeStart } = await import('../src/playback/resume.js');
+  clearHomeCache();
+  const read = () => cachedHome(adminId, async () => ud(mainJf, 'je1').PlaybackPositionTicks);
+  const old = await read();
+  const other = ud(kidJf, 'je1').PlaybackPositionTicks;
+  const halfway = 1_350_000;
+  assert.notEqual(old, halfway * 10_000);
+  setPlex(MAIN_TOKEN, '301', { viewCount: 2, viewOffset: halfway, lastViewedAt: sec(Date.now()) });
+  plexCalls.length = 0;
+  updateSettings({ plexDirection: 'to-plex' }, { internal: true });
+  await sync.syncResumeOnHome(adminId);
+  updateSettings({ plexDirection: 'both', plexSyncEnabled: false }, { internal: true });
+  await sync.syncResumeOnHome(adminId);
+  assert.equal(plexCalls.length, 0);
+  updateSettings({ plexSyncEnabled: true }, { internal: true });
+  await Promise.all([sync.syncResumeOnHome(adminId), sync.syncResumeOnHome(adminId)]);
+  await sync.syncResumeOnHome(adminId);
+  assert.equal(plexCalls.filter(c => c.path === '/hubs/continueWatching/items').length, 1);
+  assert.equal(plexWrites().length, 0);
+  assert.equal(await read(), halfway * 10_000);
+  assert.equal(ud(kidJf, 'je1').PlaybackPositionTicks, other);
+  const state = ud(mainJf, 'je1');
+  assert.equal(state.PlayCount, 2);
+  assert.equal(resumeStart({ t: null, saved: state.PlaybackPositionTicks / 1e7, played: state.Played, rewind: 0, party: false }), 1350);
+  // Se videre i Skjold og gå tilbake til Plex uten å miste tidligere visninger.
+  setJf(mainJf, 'je1', { PlaybackPositionTicks: 1600 * 1e7, LastPlayedDate: new Date().toISOString() });
+  const result = await sync.syncSkjoldItem(adminId, 'je1');
+  assert.equal(result?.toPlex, 1);
+  assert.equal(ps(MAIN_TOKEN, '301').viewOffset, 1_600_000);
+  assert.equal(ps(MAIN_TOKEN, '301').viewCount, 2);
+});
+
+test('Egen motor: Plex → Skjold → ekstern Jellyfin og tilbake per profil', async () => {
+  const { updateSettings } = await import('../src/settings.js');
+  const { run } = await import('../src/db.js');
+  const { issueToken } = await import('../src/auth.js');
+  const { syncExternal } = await import('../src/plex/externalJellyfin.js');
+  const { localState } = await import('../src/plex/builtin.js');
+  const { getItem, savePosition, setPlayed } = await import('../src/items.js');
+  const { home } = await import('../src/recommend.js');
+  const endpoint = '/api/admin/jellyfin-sync';
+  const server = { url: `http://127.0.0.1:${(jellyfin.address() as AddressInfo).port}`, key: 'external-key' };
+  assert.equal((await req('POST', endpoint + '/users', server)).status, 409);
+  updateSettings({ engineMode: 'builtin' });
+  run("INSERT INTO libraries(id,name,type,paths,created_at) VALUES ('l','TV','shows','[]','2026-01-01')");
+  run(
+    "INSERT INTO items(id,library_id,type,title,runtime,tvdb_id,added_at,updated_at) VALUES ('local','l','episode','Pilot',2700,349232,'2026-01-01','2026-01-01')",
+  );
+  const child = issueToken(kidId, 'test', 'web');
+  assert.equal((await req('POST', endpoint + '/users', server, { authorization: 'Bearer ' + child })).status, 403);
+  assert.deepEqual((await req('POST', endpoint + '/users', server)).body, [{ id: 'external', name: 'Ekstern' }]);
+  const res = await req('PUT', endpoint, { ...server, userId: adminId, remoteId: 'external' });
+  assert.equal(res.status, 200, res.raw);
+  assert.ok(!res.raw.includes(server.key));
+  assert.equal((await req('PUT', endpoint, { ...server, userId: kidId, remoteId: 'external' })).status, 400);
+  await syncExternal(adminId);
+  assert.equal((await req('GET', '/api/admin/plex')).body.externalJellyfin[0].matched, 1);
+  run('DELETE FROM plex_links');
+  run('DELETE FROM plex_state');
+  setPlex(MAIN_TOKEN, '301', { viewOffset: 1350000, viewCount: 0, lastViewedAt: sec(Date.now()) });
+  await sync.syncNow({ full: true, onlyUser: adminId });
+  assert.equal(localState(adminId, 'local').posMs, 1350000);
+  assert.equal(home(adminId).continueWatching[0]?.id, 'local');
+  assert.equal(localState(kidId, 'local').posMs, 0);
+  const comparison = await req('GET', '/api/admin/plex/compare?userId=' + adminId);
+  assert.equal(comparison.status, 200);
+  assert.equal(comparison.body.items.find((i: any) => i.ratingKey === '301')?.skjold.inHome, true);
+  const until = async (done: () => boolean) => {
+    const end = Date.now() + 5000;
+    while (!done() && Date.now() < end) await new Promise((r) => setTimeout(r, 30));
+  };
+  await until(() => ud('external', 'je1').PlaybackPositionTicks === 1350 * 1e7);
+  assert.equal(ud('external', 'je1').PlaybackPositionTicks, 1350 * 1e7);
+  setJf('external', 'je1', { PlaybackPositionTicks: 1600 * 1e7, LastPlayedDate: new Date().toISOString() });
+  await syncExternal(adminId, 'home');
+  assert.equal(localState(adminId, 'local').posMs, 1600000);
+  await until(() => ps(MAIN_TOKEN, '301').viewOffset === 1600000);
+  assert.equal(ps(MAIN_TOKEN, '301').viewOffset, 1600000);
+  savePosition(adminId, getItem('local')!, 1800);
+  await syncExternal(adminId);
+  assert.equal(ud('external', 'je1').PlaybackPositionTicks, 1800 * 1e7);
+  jfIgnoreWrites = true;
+  savePosition(adminId, getItem('local')!, 1900);
+  await syncExternal(adminId);
+  assert.ok((await req('GET', '/api/admin/plex')).body.externalJellyfin[0].error);
+  jfIgnoreWrites = false;
+  await syncExternal(adminId);
+  assert.equal(ud('external', 'je1').PlaybackPositionTicks, 1900 * 1e7);
+  setPlayed(adminId, getItem('local')!, true);
+  await syncExternal(adminId);
+  assert.equal(ud('external', 'je1').Played, true);
+  setPlayed(adminId, getItem('local')!, false);
+  await syncExternal(adminId);
+  assert.equal(ud('external', 'je1').Played, false);
+  assert.equal((await req('DELETE', endpoint + '/' + adminId)).body.externalJellyfin.length, 0);
+  setJf('external', 'je1', { PlaybackPositionTicks: 900 * 1e7 });
+  await syncExternal(adminId);
+  assert.equal(localState(adminId, 'local').posMs, 0);
+  updateSettings({ engineMode: 'jellyfin' });
 });
 
 test('feil token gir norsk feil i loggen', async () => {

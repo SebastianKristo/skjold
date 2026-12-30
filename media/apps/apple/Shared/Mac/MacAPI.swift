@@ -26,6 +26,7 @@ struct MacSystemExtras: Decodable, Sendable {
 
 /// `/api/home` med rekkefølgen på Hjem-seksjonene (`sectionOrder`).
 struct MacHomeResponse: Decodable, Sendable {
+    var featured: [ItemDetail]
     var continueWatching: [ItemSummary]
     var nextUp: [ItemSummary]
     var rows: [HomeRow]
@@ -34,10 +35,11 @@ struct MacHomeResponse: Decodable, Sendable {
     var recentlyReleasedEpisodes: [ItemSummary]
     var recentlyReleasedMovies: [ItemSummary]
 
-    enum CodingKeys: String, CodingKey { case continueWatching, nextUp, rows, sectionOrder, recentlyReleasedEpisodes, recentlyReleasedMovies }
+    enum CodingKeys: String, CodingKey { case featured, continueWatching, nextUp, rows, sectionOrder, recentlyReleasedEpisodes, recentlyReleasedMovies }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        featured = c.value(.featured, [])
         continueWatching = c.value(.continueWatching, [])
         nextUp = c.value(.nextUp, [])
         recentlyReleasedEpisodes = c.value(.recentlyReleasedEpisodes, [])
@@ -282,6 +284,7 @@ struct MacItemQuery: Hashable, Sendable {
     var search: String?
     var sort = "title"
     var order = "asc"
+    var missingText = false
     var unplayed = false
     var favorite = false
     var limit = 60
@@ -290,7 +293,8 @@ struct MacItemQuery: Hashable, Sendable {
     var queryItems: [URLQueryItem] {
         var q: [URLQueryItem] = []
         if let libraryId { q.append(.init(name: "libraryId", value: libraryId)) }
-        if !types.isEmpty { q.append(.init(name: "type", value: types.joined(separator: ","))) }
+        if !types.isEmpty { q.append(.init(name: "type", value: types.map { missingText && $0 == "show" ? "episode" : $0 }.joined(separator: ","))) }
+        if missingText { q.append(.init(name: "missingText", value: "nor")) }
         if let genre, !genre.isEmpty { q.append(.init(name: "genre", value: genre)) }
         if let search, !search.isEmpty { q.append(.init(name: "search", value: search)) }
         q.append(.init(name: "sort", value: sort))

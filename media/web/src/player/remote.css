@@ -1,0 +1,93 @@
+.rc {
+  width: min(100% - 36px, 400px);
+  margin: 0 auto;
+  padding: 22px 0 52px;
+  display: grid;
+  gap: 18px;
+  text-align: center;
+  justify-items: center;
+  overflow-wrap: anywhere;
+}
+.rc header,
+.rc-keys {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 10px;
+}
+.rc h1,
+.rc h2 {
+  font-size: 1.25rem;
+  margin: 0 0 4px;
+}
+.rc span,
+.rc p {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.rc-select,
+.rc-keys button {
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  font: inherit;
+  color: var(--text);
+  border-radius: 50px;
+  cursor: pointer;
+}
+.rc-select {
+  min-height: 46px;
+  padding: 0 22px;
+  text-align: center;
+  max-width: 100%;
+  font-weight: 600;
+}
+.rc-pad,
+.rc-wait {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  border-radius: 34px;
+  background: linear-gradient(145deg, var(--surface-3), var(--surface-2));
+  border: 1px solid var(--line);
+  min-height: clamp(170px, 29dvh, 290px);
+  padding: 22px;
+}
+.rc-pad {
+  touch-action: pan-y;
+  user-select: none;
+  cursor: pointer;
+}
+.rc-pad svg {
+  margin-bottom: 12px;
+  color: var(--accent);
+}
+.rc-keys {
+  justify-content: center;
+  gap: clamp(12px, 6vw, 32px);
+}
+.rc-keys button {
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+.rc-keys button:nth-child(2) {
+  width: 82px;
+  height: 82px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.rc button:active,
+.rc-pad:active {
+  filter: brightness(1.25);
+}
+.rc-select:disabled {
+  opacity: 0.6;
+}
+.rc > * {
+  min-width: 0;
+}

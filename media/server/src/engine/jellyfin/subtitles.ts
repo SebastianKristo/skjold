@@ -2,7 +2,7 @@
  * Subtitles in engine mode: tracks come from Jellyfin's MediaStreams, text is fetched from Jellyfin
  * (/Videos/{id}/{mediaSourceId}/Subtitles/{index}/0/Stream.srt) and Skjold's cue editor / offset works on top
  * (edits and offsets are stored in Skjold). Online search uses Jellyfin's subtitle providers, with Skjold's own
- * OpenSubtitles integration as a fallback; results are uploaded into Jellyfin.
+ * OpenSubtitles integration in parallel; results are uploaded into Jellyfin.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import { paths } from '../../config.js';
 import { badRequest, notFound, now, sleep, HttpError } from '../../util/misc.js';
 import { normalizeLang } from '../../util/lang.js';
 import { parseCues, toSrt, toVtt, sanitizeCues, decodeSubtitle, type Cue } from '../../subtitles/format.js';
-import { searchOpenSubtitles, downloadOpenSubtitles } from '../../subtitles/opensubtitles.js';
+import { searchLanguages, searchOpenSubtitles, downloadOpenSubtitles } from '../../subtitles/opensubtitles.js';
 import { getSettings } from '../../settings.js';
 import { requireAdmin } from '../../auth.js';
 import { on, PASS } from '../router.js';
@@ -66,10 +66,16 @@ async function loadCues(r: Resolved, original = false): Promise<Cue[]> {
   let p = inflight.get(r.id);
   if (!p) {
     p = (async () => {
-      const res = await jfFetch('GET', `/Videos/${r.itemId}/${r.ms.Id}/Subtitles/${r.stream.Index}/0/Stream.srt`, { timeoutMs: 10 * 60_000 });
-      if (!res.ok) throw new HttpError(502, `Kunne ikke hente undertekst fra Jellyfin (${res.status})`);
-      const cues = parseCues(decodeSubtitle(Buffer.from(await res.arrayBuffer())));
-      fs.writeFileSync(cache, toSrt(cues), 'utf8');
+      const read = async () => {
+        const res = await jfFetch('GET', `/Videos/${r.itemId}/${r.ms.Id}/Subtitles/${r.stream.Index}/0/Stream.srt`, { timeoutMs: 10 * 60_000 });
+        if (!res.ok) throw new HttpError(502, `Kunne ikke hente undertekst fra Jellyfin (${res.status})`);
+        const cues = parseCues(decodeSubtitle(Buffer.from(await res.arrayBuffer())));
+        if (!cues.length) throw new HttpError(502, 'Underteksten har ingen lesbare linjer.');
+        return cues;
+      };
+      const cues = await read().catch(() => read());
+      fs.writeFileSync(cache + '.part', toSrt(cues), 'utf8');
+      fs.renameSync(cache + '.part', cache);
       return cues;
     })().finally(() => inflight.delete(r.id));
     inflight.set(r.id, p);
@@ -194,13 +200,66 @@ export function registerSubtitles() {
   });
 
   on('GET', '/api/items/:id/subtitles/search', async (req, _r, p) => {
-    const d = await getDto(req.user.id, p.id!);
-    const languages = String((req.query as any).language || getSettings().subtitleLanguages || 'nor,eng')
-      .split(',').map((s) => normalizeLang(s.trim())).filter(Boolean) as string[];
+    return findJelly(req.user.id, p.id!, (req.query as any).language);
+  });
+
+  on('POST', '/api/items/:id/subtitles/download', async (req, _r, p) => {
+    requireAdmin(req);
+    return saveJelly(req.user.id, p.id!, req.body as { provider: string; id: string; language?: string | null; hearingImpaired?: boolean; forced?: boolean; release?: string });
+  });
+
+  on('POST', '/api/items/:id/subtitles', async (req, _r, p) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { fileName: string; language?: string; content: string; title?: string; forced?: boolean };
+    if (!b.content) throw badRequest('Innhold mangler');
+    const { d, ids } = await currentIds(req.user.id, p.id!);
+    await uploadToJellyfin(d.Id, b.content, b.fileName || 'upload.srt', b.language ?? null, b.forced);
+    return awaitNewTrack(req.user.id, d.Id, ids, 'uploaded', { title: b.title ?? b.fileName ?? null });
+  });
+}
+
+/** WebVTT with Skjold's edits + offset, for cast receivers (served under the playback session's capability path). */
+export async function engineVtt(id: string): Promise<string> {
+  if (!isEngineSub(id)) throw notFound();
+  const r = await resolve(id);
+  return toVtt(await loadCues(r), r.state?.offset_ms ?? 0);
+}
+
+export { dropCache };
+
+export async function findJelly(uid: string, itemId: string, language: unknown) {
+    const d = await getDto(uid, itemId);
+    const languages = searchLanguages(language);
+    let failures = 0;
     const results: any[] = [];
+    // Leverandørene arbeider uavhengig. Et godt treff skal overleve en feil hos den andre.
+    const externalSearch=(async()=>{
+      if(!getSettings().openSubtitlesApiKey)return []
+      const ms = d.MediaSources?.[0];
+      const series = d.Type === 'Episode' && d.SeriesId ? await getDto(uid, d.SeriesId).catch(() => null) : null;
+      return searchOpenSubtitles(
+        d.Type === 'Episode'
+          ? {
+              languages,
+              parentTmdbId: series?.ProviderIds?.Tmdb ? Number(series.ProviderIds.Tmdb) : null,
+              season: d.ParentIndexNumber,
+              episode: d.IndexNumber,
+              query: `${d.SeriesName ?? ''} S${String(d.ParentIndexNumber).padStart(2, '0')}E${String(d.IndexNumber).padStart(2, '0')}`,
+              file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
+            }
+          : {
+              languages,
+              tmdbId: d.ProviderIds?.Tmdb ? Number(d.ProviderIds.Tmdb) : null,
+              imdbId: d.ProviderIds?.Imdb ?? null,
+              query: `${d.Name} ${d.ProductionYear ?? ''}`.trim(),
+              file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
+            },
+
+      )
+    })().catch(()=>{failures++;return []})
     const jfResults = await Promise.all(
       languages.map((lang) =>
-        jf<Dto[]>('GET', `/Items/${d.Id}/RemoteSearch/Subtitles/${lang}`, { query: { isPerfectMatch: false }, timeoutMs: 60_000 }).catch(() => [] as Dto[]),
+        jf<Dto[]>('GET', `/Items/${d.Id}/RemoteSearch/Subtitles/${lang}`, { query: { isPerfectMatch: false }, timeoutMs: 10_000 }).catch(() => { failures++; return [] as Dto[]; }),
       ),
     );
     jfResults.forEach((list, i) => {
@@ -221,59 +280,36 @@ export function registerSubtitles() {
         });
       }
     });
-    // Fallback: Skjold's own OpenSubtitles integration (no Jellyfin subtitle plugin installed)
-    if (!results.length && getSettings().openSubtitlesApiKey) {
-      const ms = d.MediaSources?.[0];
-      const series = d.Type === 'Episode' && d.SeriesId ? await getDto(req.user.id, d.SeriesId).catch(() => null) : null;
-      const os = await searchOpenSubtitles(
-        d.Type === 'Episode'
-          ? {
-              languages,
-              parentTmdbId: series?.ProviderIds?.Tmdb ? Number(series.ProviderIds.Tmdb) : null,
-              season: d.ParentIndexNumber,
-              episode: d.IndexNumber,
-              query: `${d.SeriesName ?? ''} S${String(d.ParentIndexNumber).padStart(2, '0')}E${String(d.IndexNumber).padStart(2, '0')}`,
-              file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
-            }
-          : {
-              languages,
-              tmdbId: d.ProviderIds?.Tmdb ? Number(d.ProviderIds.Tmdb) : null,
-              imdbId: d.ProviderIds?.Imdb ?? null,
-              query: `${d.Name} ${d.ProductionYear ?? ''}`.trim(),
-              file: ms?.Path && fs.existsSync(ms.Path) ? ms.Path : undefined,
-            },
-      ).catch(() => []);
-      results.push(...os);
-    }
+    const external=await externalSearch
+    results.push(...external)
+    if(!results.length&&failures)throw new HttpError(502,'Søket feilet hos en eller flere leverandører. Prøv igjen.');
     return results;
-  });
+}
 
-  on('POST', '/api/items/:id/subtitles/download', async (req, _r, p) => {
-    const b = (req.body ?? {}) as { provider: string; id: string; language?: string; hearingImpaired?: boolean; forced?: boolean; release?: string };
-    const { d, ids } = await currentIds(req.user.id, p.id!);
+export async function uploadWhisper(uid:string,id:string,content:string,fileName:string,language:string) {
+ const {d,ids}=await currentIds(uid,id);
+ await uploadToJellyfin(d.Id,content,fileName,language);
+ return awaitNewTrack(uid,d.Id,ids,'uploaded',{title:'Whisper'});
+}
+
+export async function saveJelly(uid: string, itemId: string, b: { provider: string; id: string; language?: string | null; hearingImpaired?: boolean; forced?: boolean; release?: string }) {
+  if (!b?.id) throw badRequest("Mangler tekst-ID");
+    const { d, ids } = await currentIds(uid, itemId);
     if (b.provider === 'jellyfin') {
       await jf('POST', `/Items/${d.Id}/RemoteSearch/Subtitles/${encodeURIComponent(b.id)}`, { timeoutMs: 120_000 });
     } else if (b.provider === 'opensubtitles') {
       const { content, fileName } = await downloadOpenSubtitles(b.id);
       await uploadToJellyfin(d.Id, decodeSubtitle(content), fileName, b.language ?? null, b.forced, b.hearingImpaired);
     } else throw badRequest('Ukjent leverandør');
-    return awaitNewTrack(req.user.id, d.Id, ids, 'downloaded', { title: b.release ? b.release.slice(0, 120) : null });
-  });
-
-  on('POST', '/api/items/:id/subtitles', async (req, _r, p) => {
-    const b = (req.body ?? {}) as { fileName: string; language?: string; content: string; title?: string; forced?: boolean };
-    if (!b.content) throw badRequest('Innhold mangler');
-    const { d, ids } = await currentIds(req.user.id, p.id!);
-    await uploadToJellyfin(d.Id, b.content, b.fileName || 'upload.srt', b.language ?? null, b.forced);
-    return awaitNewTrack(req.user.id, d.Id, ids, 'uploaded', { title: b.title ?? b.fileName ?? null });
-  });
+    return awaitNewTrack(uid, d.Id, ids, 'downloaded', { title: b.release ? b.release.slice(0, 120) : null });
 }
 
-/** WebVTT with Skjold's edits + offset, for cast receivers (served under the playback session's capability path). */
-export async function engineVtt(id: string): Promise<string> {
-  if (!isEngineSub(id)) throw notFound();
-  const r = await resolve(id);
-  return toVtt(await loadCues(r), r.state?.offset_ms ?? 0);
+export async function analysisSource(id:string){
+ if(!isEngineSub(id))throw notFound()
+ const r=await resolve(id)
+ return {file:r.ms.Path as string|undefined,language:r.state?.language??r.stream.Language,cues:await loadCues(r),save:(c:Cue[])=>{
+ const file=path.join(paths.subtitles,r.id+'.edited.srt')
+ fs.writeFileSync(file,toSrt(c),'utf8')
+ upsertState(r,{edited_path:file})
+ }}
 }
-
-export { dropCache };

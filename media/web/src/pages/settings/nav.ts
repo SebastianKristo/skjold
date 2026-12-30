@@ -27,6 +27,14 @@ export const GROUP_LABEL: Record<GroupId, string> = { user: 'Konto', web: 'Denne
 
 export const PAGES: SettingsPageDef[] = [
   { path: 'konto', icon: 'user', tint: '#5E8BFF', label: 'Konto', group: 'user', keywords: ['Navn', 'Profilbilde', 'Passord', 'Skjold-konto', 'Logg ut'] },
+  {path:'epost',label:'E-postvarsler',group:'user',icon:'globe',tint:'#56A3D6'},
+  {path:'server/utseende', label:'Utseende på serveren', group:'server', icon:'globe', section:'Bibliotek og innhold', tint:'#B293E7',admin:true,keywords:['Logo', 'Faneikon', 'Innlogging', 'Kvalitetsmerker']},
+  {path:'server/sprak', label:'Språk og undertekster', group:'server', icon:'globe', section:'Avspilling og omkoding', tint:'#B293E7',admin:true,keywords:['Nye profiler', 'Reservespråk']},
+  {path:'server/nedlastinger', label:'Nedlastinger', group:'server', icon:'downloadCloud', section:'Avspilling og omkoding', tint:'#B293E7',admin:true,keywords:['Omkoding', 'Plassgrense', 'Båndbredde']},
+  {path:'server/noder', label:'Strømmingsnoder', group:'server', icon:'tv', section:'Avspilling og omkoding', tint:'#B293E7',admin:true,keywords:['Videresending', 'Proxy']},
+  {path:'server/tv-guide', label:'TV-guide', group:'server', icon:'tv', section:'Bibliotek og innhold', tint:'#B293E7',admin:true,keywords:['Sist sett', 'Kanaler']},
+  {path:'server/ki', label:'KI-tjenester', group:'server', icon:'sliders', section:'Tillegg', tint:'#B293E7',admin:true,keywords:['Modeller', 'Tilbakeblikk', 'Oversettelse']},
+  {path:'server/epost', label:'E-post', group:'server', icon:'globe', section:'Tillegg', tint:'#B293E7',admin:true,keywords:['SMTP', 'Varsler']},
   { path: 'innlogging', icon: 'key', tint: '#D9A441', label: 'Innlogging og sikkerhet', group: 'user', keywords: ['Passkeys', 'Koble til en enhet', 'Logg inn med Skjold'] },
   { path: 'enheter', icon: 'monitor', tint: '#8E7CFF', label: 'Enheter', group: 'user', keywords: ['Del enheten med husstanden', 'Logg ut enhet', 'IP-adresse'] },
   { path: 'profiler', icon: 'users', tint: '#F472B6', label: 'Profiler', group: 'user', keywords: ['Husstand', 'Barneprofil', 'Aldersgrense', 'PIN-kode', 'Ny profil'] },
@@ -49,13 +57,15 @@ export const PAGES: SettingsPageDef[] = [
 
   { path: 'server/direkte-tv', icon: 'tv', tint: '#E53935', label: 'Direkte-TV', group: 'server', section: 'Tillegg', admin: true, keywords: ['TV-kanaler', 'TV-guide', 'NRK', 'SVT', 'DR', 'M3U', 'XMLTV', 'Programoversikt', 'Oppdater tablå nå', 'Egen kilde', 'Kanalnummer'] },
   { path: 'server/gratis-filmer', icon: 'film', tint: '#10B981', label: 'Gratis filmer', group: 'server', section: 'Tillegg', admin: true, keywords: ['Internet Archive', 'YouTube', 'Blender', 'Wikimedia Commons', 'Offentlig eiendom', 'Creative Commons', 'Hvem ser Gratis filmer', 'YouTube Data API-nøkkel', 'Test kildene'] },
-  { path: 'server/plex-synk', icon: 'sync', tint: '#22B8CF', label: 'Plex-synk', group: 'server', section: 'Tillegg', admin: true, keywords: ['Plex', 'Logg inn med Plex', 'Plex-adresse', 'Plex-token', 'Synk nå', 'Retning', 'Begge veier', 'Webhook', 'Plex Home', 'Sett og fremdrift'] },
+  { path: 'server/plex-synk', icon: 'sync', tint: '#22B8CF', label: 'Plex- og Jellyfin-synk', group: 'server', section: 'Tillegg', admin: true, keywords: ['Plex', 'Jellyfin-synk', 'Plex-synk', 'Logg inn med Plex', 'Plex-adresse', 'Plex-token', 'Synk nå', 'Retning', 'Begge veier', 'Webhook', 'Plex Home', 'Sett og fremdrift'] },
   { path: 'server/nedlastere', icon: 'downloadCloud', tint: '#14B8A6', label: 'Sonarr og Radarr', group: 'server', section: 'Tillegg', admin: true, keywords: ['Nedlastere', 'Sonarr', 'Radarr', 'Test tilkobling', 'Kvalitetsprofil', 'Rotmappe', 'Brukere kan be om innhold', 'Godkjenn automatisk'] },
 
+  { path: 'server/automatikk', icon: 'sync', tint: '#D9A441', label: 'Automatisk vedlikehold', group: 'server', section: 'Vedlikehold', admin: true, keywords: ['Automatikk', 'Kontroller mediefiler', '720p', 'Sikkerhetskopi', 'Undertekster ved import', 'Bibliotekhelse'] },
   { path: 'server/oppgaver', icon: 'clock', tint: '#F97316', label: 'Planlagte oppgaver', group: 'server', section: 'Vedlikehold', admin: true, keywords: ['Vedlikeholdsvindu', 'Sikkerhetskopier databasen', 'Optimaliser databasen', 'Fjern gammel buffer', 'Oppdater metadata', 'Analyser media'] },
   { path: 'server/avansert', icon: 'sliders', tint: '#94A3B8', label: 'Avansert', group: 'server', section: 'Vedlikehold', admin: true, keywords: ['Databasebuffer', 'Logg inn med Skjold – manuelt oppsett', 'OIDC'] },
 
   { path: 'status/dashbord', icon: 'gauge', tint: '#22C55E', label: 'Dashbord', group: 'status', admin: true, keywords: ['Trenger oppmerksomhet', 'Aktive strømmer', 'Utgående trafikk', 'Lagring'] },
+  { path: 'status/avspilling', icon: 'cpu', tint: '#D9A441', label: 'Avspillingsstatus', group: 'status', admin: true, keywords: ['GPU', 'Grafikkort', 'Temperatur', 'Omkoding', 'Diagnostikk'] },
   { path: 'status/aktivitet', icon: 'pulse', tint: '#0EA5E9', label: 'Aktivitet', group: 'status', admin: true, keywords: ['Spilles nå', 'Stopp avspilling', 'Bakgrunnsoppgaver'] },
   { path: 'status/foresporsler', icon: 'inbox', tint: '#FB923C', label: 'Forespørsler', group: 'status', admin: true, keywords: ['Godkjenn', 'Avslå', 'Ventende'] },
   { path: 'status/historikk', icon: 'calendar', tint: '#6366F1', label: 'Historikk', group: 'status', admin: true, keywords: ['FFmpeg-logg', 'Fullført', 'Delvis', 'Avspillingshistorikk'] },

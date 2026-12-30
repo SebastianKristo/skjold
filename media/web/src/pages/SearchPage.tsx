@@ -1,7 +1,7 @@
 import { Catalog } from '../components/arr/Catalog';
 import { useArr } from '../components/arr/ArrBits';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { SearchResponse } from '../api/types';
 import { EmptyState, ErrorState, Spinner } from '../components/Feedback';
@@ -69,7 +69,7 @@ export function SearchPage() {
 
   return (
     <div className="page search" style={posterVars(size)}>
-      <PageHeader title={debounced ? `Resultater for «${debounced}»` : 'Søk'} />
+      <PageHeader extra={<Link className="btn btn--sm" to={'/verktoy?q='+encodeURIComponent(q)}>Smart søk</Link>} title={debounced ? `Resultater for «${debounced}»` : 'Søk'} />
       <div className="searchfield search__field">
         <Icon name="search" size={20} />
         <input

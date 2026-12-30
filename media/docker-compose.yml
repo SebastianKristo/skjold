@@ -11,6 +11,15 @@ services:
     ports:
       - "7979:7979"
     environment:
+      SKJOLD_EPOST_SMTP_URL: ${SKJOLD_EPOST_SMTP_URL:-}
+      SKJOLD_EPOST_FRA: ${SKJOLD_EPOST_FRA:-}
+      SKJOLD_EPOST_SVAR_TIL: ${SKJOLD_EPOST_SVAR_TIL:-}
+      SKJOLD_MEDIA_AI_URL: ${SKJOLD_MEDIA_AI_URL:-}
+      SKJOLD_MEDIA_AI_KEY: ${SKJOLD_MEDIA_AI_KEY:-}
+      SKJOLD_STREAM_ROOT: ${SKJOLD_STREAM_ROOT:-}
+      SKJOLD_STREAM_NODES: ${SKJOLD_STREAM_NODES:-}
+      SKJOLD_MODEL_LIST_URL: http://modelliste:7993
+      SKJOLD_STREAM_KEY: ${SKJOLD_STREAM_KEY:-}
       SKJOLD_SONARR_URL: ${SKJOLD_SONARR_URL:-}
       SKJOLD_SONARR_API_KEY: ${SKJOLD_SONARR_API_KEY:-}
       SKJOLD_RADARR_URL: ${SKJOLD_RADARR_URL:-}
@@ -59,3 +68,11 @@ services:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Sett CLOUDFLARE_TUNNEL_TOKEN i .env}
     depends_on:
       - skjold
+
+  modelliste:
+    profiles: ["modeller"]
+    build: ./tools/model-list
+    read_only: true
+    environment:
+      SKJOLD_MEDIA_AI_URL: ${SKJOLD_MEDIA_AI_URL:-}
+      SKJOLD_MEDIA_AI_KEY: ${SKJOLD_MEDIA_AI_KEY:-}

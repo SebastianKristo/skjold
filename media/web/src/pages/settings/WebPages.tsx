@@ -9,7 +9,7 @@ import { LANGUAGE_CHOICES } from '../../utils/format';
 import { errorMessage } from '../../utils/hooks';
 import { getWebPrefs, setWebPrefs, type WebPrefs, type WebQuality } from '../../utils/webPrefs';
 import { APill, Page, Row, SaveBar, Section, Select, Toggle, useShowAdvanced } from './ui';
-import { SUB_BG, SUB_SIZE } from './subtitleStyle';
+import { subtitleStyle, SUB_BG, SUB_SIZE } from './subtitleStyle';
 import { comfortPrefs } from '../../player/comfort';
 import { ACCENT_THEMES, accentById, applyAccent, showAccent } from '../../utils/accent';
 
@@ -17,6 +17,8 @@ type AccountPrefs = Pick<
   Preferences,
   | 'autoPlayNext'
   | 'audioLanguage'
+  | 'preferSDH'
+  | 'subtitleFallbacks'
   | 'subtitleLanguage'
   | 'subtitleMode'
   | 'skipIntro'
@@ -34,7 +36,7 @@ function useWebForm() {
   const initialAccount: AccountPrefs = useMemo(() => {
     const p = user!.preferences;
     // comfortPrefs: standardverdier (og den gamle «Hopp over intro automatisk») også mot en eldre server
-    return { autoPlayNext: p.autoPlayNext, audioLanguage: p.audioLanguage, subtitleLanguage: p.subtitleLanguage, subtitleMode: p.subtitleMode, ...comfortPrefs(p) };
+    return { autoPlayNext: p.autoPlayNext, audioLanguage: p.audioLanguage, subtitleLanguage: p.subtitleLanguage, preferSDH: !!p.preferSDH, subtitleFallbacks: p.subtitleFallbacks ?? [], subtitleMode: p.subtitleMode, ...comfortPrefs(p) };
   }, [user]);
   const [base, setBase] = useState({ web: getWebPrefs(), acc: initialAccount });
   const [web, setWeb] = useState<WebPrefs>(base.web);
@@ -308,14 +310,36 @@ export function WebSubtitlesPage() {
         <Row label={<>Vis undertekster {ACCOUNT}</>} help="Når undertekster slås på av seg selv.">
           <Select label="Vis undertekster" value={f.acc.subtitleMode} onChange={(v) => f.a('subtitleMode', v)} options={SUB_MODES} />
         </Row>
-        <Row label={<>Undertekstspråk {ACCOUNT}</>} help="Språket som velges først.">
-          <Select label="Undertekstspråk" value={f.acc.subtitleLanguage ?? ''} onChange={(v) => f.a('subtitleLanguage', v || null)} options={[{ value: '', label: 'Ingen' }, ...LANGUAGE_CHOICES.map((l) => ({ value: l.code, label: l.name }))]} />
+        <Row label={<>Foretrekk tekst for hørselshemmede {ACCOUNT}</>} help="Velg SDH-spor med lydbeskrivelser og navn på den som snakker når de finnes.">
+          <Toggle label="Foretrekk SDH" checked={!!f.acc.preferSDH} onChange={v => f.a('preferSDH',v)} />
         </Row>
+        <Row label={<>Undertekstspråk {ACCOUNT}</>} help="Språket som velges først.">
+          <Select label="Undertekstspråk" value={f.acc.subtitleLanguage ?? ''} onChange={(v) => {
+            f.a('subtitleLanguage', v || null);
+            f.a('subtitleFallbacks', v ? (f.acc.subtitleFallbacks ?? []).filter(code => code !== v) : []);
+          }} options={[{ value: '', label: 'Ingen' }, ...LANGUAGE_CHOICES.map((l) => ({ value: l.code, label: l.name }))]} />
+        </Row>
+        {f.acc.subtitleLanguage && Array.from({length: Math.min(3, (f.acc.subtitleFallbacks?.length ?? 0) + 1)}, (_, i) => (
+          <Row key={i} label={`Reservespråk ${i + 1}`}>
+            <Select key={i} label={`Reservespråk ${i + 1}`} value={f.acc.subtitleFallbacks?.[i] ?? ''} onChange={v => {
+              const next = [...(f.acc.subtitleFallbacks ?? [])]; if (v) next[i] = v; else next.splice(i,1); f.a('subtitleFallbacks', next);
+            }} options={[{value:'',label:'Ingen'}, ...LANGUAGE_CHOICES.filter(l => l.code === f.acc.subtitleFallbacks?.[i] || (l.code !== f.acc.subtitleLanguage && !f.acc.subtitleFallbacks?.includes(l.code))).map(l => ({value:l.code,label:l.name}))]} />
+          </Row>
+        ))}
       </Section>
       <Section title="Utseende">
         <div className="arow arow--preview">
           <SubtitlePreview prefs={f.web} />
         </div>
+        <Row label="Lysstyrke">
+          <Select label="Lysstyrke" value={f.web.subtitleBrightness} onChange={v => f.w('subtitleBrightness', v)} options={[{'value': '100', 'label': '100 %'}, {'value': '85', 'label': '85 %'}, {'value': '70', 'label': '70 %'}, {'value': '55', 'label': '55 %'}]} />
+        </Row>
+        <Row label="Tekstfarge">
+          <Select label="Tekstfarge" value={f.web.subtitleInk} onChange={v => f.w('subtitleInk', v)} options={[{'value': 'white', 'label': 'Hvit'}, {'value': 'yellow', 'label': 'Gul'}, {'value': 'cyan', 'label': 'Lyseblå'}]} />
+        </Row>
+        <Row label="Skrift">
+          <Select label="Skrift" value={f.web.subtitleFont} onChange={v => f.w('subtitleFont', v)} options={[{'value': 'sans-serif', 'label': 'Standard'}, {'value': 'serif', 'label': 'Antikva'}, {'value': 'monospace', 'label': 'Fast bredde'}]} />
+        </Row>
         <Row label="Størrelse">
           <Select label="Størrelse" value={f.web.subtitleSize} onChange={(v) => f.w('subtitleSize', v)} options={[{ value: 'small', label: 'Liten' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Stor' }, { value: 'xlarge', label: 'Ekstra stor' }]} />
         </Row>
@@ -337,7 +361,7 @@ function SubtitlePreview({ prefs }: { prefs: WebPrefs }) {
   return (
     <div className="subprev" aria-hidden>
       <span style={{ position: 'absolute', left: 0, right: 0, textAlign: 'center', ...pos }}>
-        <span style={{ background: bg.bg, textShadow: bg.shadow, color: '#fff', padding: '2px 8px', fontWeight: 600, fontSize: 16 * Number(SUB_SIZE[prefs.subtitleSize]) }}>Hei, er det noen her?</span>
+        <span style={{ background: bg.bg, textShadow: bg.shadow, ...subtitleStyle(prefs), padding: '2px 8px', fontWeight: 600, fontSize: 16 * Number(SUB_SIZE[prefs.subtitleSize]) }}>Hei, er det noen her?</span>
       </span>
     </div>
   );

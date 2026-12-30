@@ -334,6 +334,13 @@ export function LivePlayerPage() {
 
   const current0 = channel?.now ?? null;
   const current = current0 && recMark[current0.id] ? { ...current0, recording: recMark[current0.id] } : current0;
+  function programStart() {
+    const ranges = videoRef.current?.seekable;
+    if (!current || current.placeholder || !ranges?.length) return null;
+    const last = ranges.length - 1;
+    const target = ranges.end(last) - (Date.now() - Date.parse(current.start)) / 1000;
+    return target >= ranges.start(last) && target <= ranges.end(last) ? target : null;
+  }
   const next = channel?.next ?? null;
   const pct = progressOf(current, now) * 100;
   const volIcon = muted || volume === 0 ? 'mute' : volume < 0.5 ? 'volumeLow' : 'volume';
@@ -428,6 +435,10 @@ export function LivePlayerPage() {
             )}
           </div>
           <div className="pbar__extra">
+            {programStart() !== null && <button className="live-golive" onClick={() => {
+              const target = programStart();
+              if (target !== null && videoRef.current) videoRef.current.currentTime = target;
+            }}>Fra start</button>}
             {current && !current.placeholder && !user?.isKid && (
               <div className="live-rec">
                 <button

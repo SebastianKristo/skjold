@@ -125,8 +125,8 @@ describe('compression: plan, codec and arguments', () => {
         assert.ok(p.targetBytes < 600e6, `${height}p ${codec}: ${p.targetBytes}`);
         assert.equal(p.targetBytes, 560e6);
         assert.equal(p.audioBps, 128_000);
-        // 840 MB/t = 1,867 Mbit/s; 5 % til MPEG-TS og 128 kbit/s lyd → ≈ 1,645 Mbit/s video
-        assert.ok(Math.abs(p.videoBps - 1_645_333) < 2, String(p.videoBps));
+        // 840 MB/t = 1,867 Mbit/s; 7 % til MPEG-TS og 128 kbit/s lyd → ≈ 1,608 Mbit/s video
+        assert.ok(Math.abs(p.videoBps - 1_608_000) < 2, String(p.videoBps));
         assert.equal(p.maxrateBps, Math.round(p.videoBps * 1.5));
       }
     }
@@ -169,7 +169,7 @@ describe('compression: plan, codec and arguments', () => {
     const plan = K.compressPlan({ bytesPerHour: 840e6, durationSec: 2400, height: 1080, codec: 'h264', audioStreams: 1 });
     const hw = K.compressArgs({ input: '/a.ts', output: '/b', plan, attempt: { codec: 'h264', encoder: 'h264_vaapi', hw: 'vaapi' }, vaapiDevice: '/dev/dri/renderD129', subtitles: [3] }).join(' ');
     assert.match(hw, /-vaapi_device \/dev\/dri\/renderD129 -i \/a\.ts/);
-    assert.match(hw, /-vf scale=-2:720,format=nv12,hwupload -c:v h264_vaapi -rc_mode VBR -b:v 1645k -maxrate 2468k -bufsize 3291k/);
+    assert.match(hw, /-vf scale=-2:720,format=nv12,hwupload -c:v h264_vaapi -rc_mode VBR -b:v 1608k -maxrate 2412k -bufsize 3216k/);
     assert.match(hw, /-map 0:v:0 -map 0:a\? -map 0:3 /);
     assert.match(hw, /-c:a aac -b:a 128k -ac 2 -c:s copy/);
     assert.match(hw, /-f mpegts -progress pipe:1 -nostats \/b$/);

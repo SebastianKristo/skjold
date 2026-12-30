@@ -25,6 +25,7 @@ export interface PartyMember {
   avatarUrl: string | null;
   avatar: User['avatar'] | null;
   isHost: boolean;
+  buffering?: boolean;
   online: boolean;
 }
 
@@ -78,6 +79,7 @@ export interface PartyRoom {
   /** «Gi kontroll til alle»: the host let everybody play, pause and seek */
   everyoneControls?: boolean;
   /** newest messages, oldest first (older servers: missing) */
+  queue?: PartyItem[];
   chat?: PartyChatMessage[];
   /** reactions from the last few seconds */
   reactions?: PartyReaction[];
@@ -94,6 +96,8 @@ export interface PartyRoom {
 const c = (code: string) => `/api/party/${encodeURIComponent(code)}`;
 
 export const party = {
+  queue: (code: string, action: 'add'|'remove'|'play', itemId: string) => request<PartyRoom>(c(code)+'/queue', {method:'POST',body:{action,itemId}}),
+  buffer: (code: string, itemId: string, buffering: boolean) => request(c(code)+'/buffer', {method:'POST',body:{itemId,buffering}}),
   mine: () => request<PartyRoom[]>('/api/party'),
   create: (mode: PartyMode, itemId?: string | null) => request<PartyRoom>('/api/party', { method: 'POST', body: { mode, itemId: itemId ?? null } }),
   get: (code: string) => request<PartyRoom>(c(code)),

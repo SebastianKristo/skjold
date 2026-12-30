@@ -1,6 +1,9 @@
+import {useStyle} from '../services';
+import {MyChannels} from '../components/Personal';
 // Direkte-TV (docs/DIREKTE-TV.md): «Nå» – kanalbrikker med det som går nå, fremdrift og neste program – og
 // «TV-guide» – kanaler som rader, tid bortover i halvtimer med en «nå»-linje, dagvelger for i dag + 6 dager og
 // programdetaljer med «Se nå» når programmet går.
+import { MultiTV, Reminder } from '../player/MultiTV';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { clock, isAiring, livetvApi, progressOf, span, type LiveChannel, type LiveProgram } from '../api/livetv';
@@ -14,16 +17,19 @@ import { RecordActions, RecordingsView } from './Recordings';
 import { useAsync, useDocumentTitle, useInterval } from '../utils/hooks';
 import '../styles/livetv.css';
 
-type View = 'now' | 'guide' | 'rec';
+type View = 'mine' | 'now' | 'guide' | 'rec';
 const TABS: { id: View; label: string }[] = [
   { id: 'now', label: 'Nå' },
+  { id:'mine', label:'Egne kanaler' },
   { id: 'guide', label: 'TV-guide' },
   { id: 'rec', label: 'Opptak' },
 ];
-const PATH: Record<View, string> = { now: '/tv', guide: '/tv/guide', rec: '/tv/opptak' };
+const PATH: Record<View, string> = { mine:'/tv/egne', now: '/tv', guide: '/tv/guide', rec: '/tv/opptak' };
 
 const DAY = 86_400_000;
-const PX_PER_MIN = 4; // en halvtime = 120 px
+function recent(id?:string):string[]{
+  try{const list=JSON.parse(localStorage.getItem('media.tv.'+id)??'[]');return Array.isArray(list)?list:[]}catch{return []}
+}
 const ROW_H = 64;
 const SIDE_W = 176;
 const startOfDay = (t: number) => {
@@ -37,13 +43,17 @@ const longFmt = new Intl.DateTimeFormat('nb-NO', { weekday: 'long', day: 'numeri
 export function LiveTvPage() {
   const loc = useLocation();
   const navigate = useNavigate();
-  const view: View = loc.pathname.startsWith('/tv/guide') ? 'guide' : loc.pathname.startsWith('/tv/opptak') ? 'rec' : 'now';
+  const view: View = loc.pathname === '/tv/egne' ? 'mine' : loc.pathname.startsWith('/tv/guide') ? 'guide' : loc.pathname.startsWith('/tv/opptak') ? 'rec' : 'now';
   useDocumentTitle(view === 'guide' ? 'TV-guide' : view === 'rec' ? 'Opptak' : 'Direkte-TV');
   const { user } = useAuth();
   const { system } = useAuth();
   const [selected, setSelected] = useState<LiveProgram | null>(null);
   const [selectedChannel, setSelectedChannel] = useState<LiveChannel | null>(null);
-  const play = useCallback((c: Pick<LiveChannel, 'id'>) => navigate(`/tv/play/${encodeURIComponent(c.id)}`), [navigate]);
+  const {liveRecent}=useStyle();
+  const play = useCallback((c: Pick<LiveChannel, 'id'>) => {
+    if(liveRecent&&user?.id)try{localStorage.setItem('media.tv.'+user.id,JSON.stringify([c.id,...recent(user.id).filter(x=>x!==c.id)].slice(0,12)))}catch{}
+    navigate(`/tv/play/${encodeURIComponent(c.id)}`);
+  }, [navigate,user?.id,liveRecent]);
 
   return (
     <div className="page livetv">
@@ -54,7 +64,8 @@ export function LiveTvPage() {
         tab={view}
         onTab={(t) => navigate(PATH[t])}
       />
-      {view === 'now' ? (
+      {view !== 'rec' && <MultiTV />}
+      {view === 'mine' ? <MyChannels/> : view === 'now' ? (
         <NowView onPlay={play} onProgram={(p, c) => (setSelected(p), setSelectedChannel(c))} />
       ) : view === 'rec' ? (
         <RecordingsView />
@@ -99,6 +110,23 @@ function NoChannels() {
 // ---------------------------------------------------------------- Nå
 
 function NowView({ onPlay, onProgram }: { onPlay: (c: LiveChannel) => void; onProgram: (p: LiveProgram, c: LiveChannel) => void }) {
+  const { user, updatePreferences } = useAuth();
+  const favorites = user?.preferences.favoriteChannels ?? [];
+  const [query,search]=useState('');
+  const {liveRecent}=useStyle();
+  const previous=liveRecent?recent(user?.id):[];
+  const [group, chooseGroup] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function toggle(id: string) {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await updatePreferences({ favoriteChannels: favorites.includes(id) ? favorites.filter(x => x !== id) : [...favorites, id] });
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Kunne ikke lagre kanalen');
+    } finally { setSaving(false); }
+  }
   const [tick, setTick] = useState(0);
   const { data, error, loading, reload } = useAsync((signal) => livetvApi.channels(signal), [tick]);
   const [now, setNow] = useState(Date.now());
@@ -108,9 +136,22 @@ function NowView({ onPlay, onProgram }: { onPlay: (c: LiveChannel) => void; onPr
   if (loading && !data) return <PageLoader />;
   if (error && !data) return <ErrorState error={error} onRetry={reload} />;
   if (!data?.length) return <NoChannels />;
+  const labels = (c: LiveChannel) => [...(c.geoLabel ? [c.geoLabel] : []), ...(c.now?.genres ?? [])];
+  const groups = [...new Set(data.flatMap(labels))].sort();
+  const visible=data.filter(c=>(!group || (group==='recent'?previous.includes(c.id):group==='fav'?favorites.includes(c.id):labels(c).includes(group.slice(6)))) &&
+    [c.number,c.name,c.now?.title,c.next?.title,...labels(c)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  if(group==='recent')visible.sort((a,b)=>previous.indexOf(a.id)-previous.indexOf(b.id));
   return (
+    <>
+    <input className="media-field" type="search" placeholder="Kanal, nummer eller program" aria-label="Søk i kanaler og programmer" value={query} onChange={e=>search(e.target.value)}/> <label>Vis kanaler <select className="select" value={group} onChange={e => chooseGroup(e.target.value)}>
+      <option value="">Alle</option>
+      <option value="fav">Favoritter</option>{previous.length>0&&<option value="recent">Sist sett</option>}
+      {groups.map(g => <option key={g} value={'group:'+g}>{g}</option>)}
+    </select></label>
+    {saveError && <p role="alert">{saveError}</p>}
+    {!visible.length && <p>Ingen kanaler i denne gruppen nå.</p>}
     <ul className="tvnow" aria-label="Kanaler">
-      {data.map((c) => {
+      {visible.map((c) => {
         const pct = progressOf(c.now, now) * 100;
         return (
           <li key={c.id} className="tvnow__tile">
@@ -143,16 +184,20 @@ function NowView({ onPlay, onProgram }: { onPlay: (c: LiveChannel) => void; onPr
                 <span className="tabular">Neste {clock(c.next.start)}</span> {c.next.title}
               </button>
             )}
+            <button className="tvnow__next" data-nav disabled={saving} aria-pressed={favorites.includes(c.id)}
+              onClick={() => toggle(c.id)}>{favorites.includes(c.id) ? '★ Favoritt' : '☆ Legg til som favoritt'}</button>
           </li>
         );
       })}
     </ul>
+    </>
   );
 }
 
 // ---------------------------------------------------------------- TV-guide
 
 function GuideView({ onProgram }: { onProgram: (p: LiveProgram, c: LiveChannel) => void }) {
+  const PX_PER_MIN=480/(useStyle().guideMinutes||120);
   const today = startOfDay(Date.now());
   const [day, setDay] = useState(0);
   const dayStart = today + day * DAY;
@@ -179,7 +224,7 @@ function GuideView({ onProgram }: { onProgram: (p: LiveProgram, c: LiveChannel) 
       el.scrollTo({ left: Math.max(0, x(t) - 30 * PX_PER_MIN), behavior: smooth ? 'smooth' : 'auto' });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dayStart],
+    [dayStart,PX_PER_MIN],
   );
   // Ny dag / første visning: i dag → nå, ellers kl. 18
   useLayoutEffect(() => {
@@ -330,6 +375,7 @@ function ProgramSheet({ program, channel, onClose, onPlay }: { program: LiveProg
             ))}
           </div>
         )}
+        <Reminder program={p} />
         <RecordActions program={p} onChanged={setP} />
         <div className="btn-row">
           {airing && (

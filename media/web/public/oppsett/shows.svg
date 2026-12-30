@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 270" xmlns:xlink="http://www.w3.org/1999/xlink">
+<defs>
+<linearGradient id="night" x2="0" y2="1"><stop stop-color="#142345"/><stop offset=".6" stop-color="#886588"/><stop offset=".9" stop-color="#ef9966"/></linearGradient>
+<radialGradient id="halo"><stop stop-color="#ffd1a1" stop-opacity=".9"/><stop offset="1" stop-color="#ffb47f" stop-opacity="0"/></radialGradient>
+<pattern id="windows" width="23" height="33" patternUnits="userSpaceOnUse"><rect width="23" height="33" fill="#121d38"/><path stroke="#ffbd82" stroke-width="4" d="M4 7H9M13 24H18M13 7H18"/><path stroke="#7098b9" stroke-width="4" d="M4 16H9M4 24H9"/></pattern>
+<path id="city" d="M0 270V90H55V160H83V105H142V183H167V138H233V80H261V140H307V180H359V107H406V155H428V62H468V100H480V179H539V151H588V190H654V159H685V195H723V146H771V95H782V70H816V95H824V166H843V113H909V153H933V64H960V270Z"/>
+</defs>
+<path fill="url(#night)" d="M0 0H960V270H0Z"/>
+<circle cx="654" cy="106" r="180" fill="url(#halo)"/><circle cx="654" cy="106" r="52" fill="#ffe6b7"/>
+<path d="M338 93L688 86L366 102M933 110L604 124L960 117" fill="#ffc6aa" opacity=".31"/>
+<use xlink:href="#city" transform="translate(0 68) scale(.8 .54)" fill="#584962"/><use xlink:href="#city" fill="url(#windows)"/>
+<path d="M790 70V34M802 70V12M456 62V26" stroke="#151c31" stroke-width="3"/><circle cx="802" cy="12" r="2" fill="#ff696b"/>
+<use xlink:href="#city" transform="translate(0 125) scale(1.18 .75)" fill="#0b1024"/>
+</svg>

@@ -1,3 +1,4 @@
+import { languageDefaults } from './services/options.js';
 import crypto from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
 import { get, run, json } from './db.js';
@@ -68,7 +69,7 @@ export function createUser(username: string, password: string, isAdmin: boolean)
     username.trim(),
     hashPassword(password),
     isAdmin ? 1 : 0,
-    JSON.stringify(defaultPreferences),
+    JSON.stringify({...defaultPreferences,...languageDefaults()}),
     now(),
   );
   return id;

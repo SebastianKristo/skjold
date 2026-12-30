@@ -128,6 +128,12 @@ export const PlaybackSettings = forwardRef<HTMLDivElement, PlaybackSettingsProps
             onChange={(v) => p.onSubtitle(v || null)}
           />
         </Row>
+        <Row label="Skrift" id="pset-font" disabled={styleOff}>
+          <Choice id="pset-font" value={p.webPrefs.subtitleFont} options={entries({'sans-serif':'Standard',serif:'Antikva',monospace:'Fast bredde'})} onChange={v=>p.onWebPrefs({subtitleFont:v})} disabled={styleOff}/>
+        </Row>
+        <Row label="Farge" id="pset-ink" disabled={styleOff}>
+          <Choice id="pset-ink" value={p.webPrefs.subtitleInk} options={entries({white:'Hvit',yellow:'Gul',cyan:'Lyseblå'})} onChange={v=>p.onWebPrefs({subtitleInk:v})} disabled={styleOff}/>
+        </Row>
         <Row label="Størrelse" id="pset-size" disabled={styleOff}>
           <Choice id="pset-size" value={p.webPrefs.subtitleSize} options={entries(SIZE)} onChange={(v) => p.onWebPrefs({ subtitleSize: v })} disabled={styleOff} />
         </Row>
