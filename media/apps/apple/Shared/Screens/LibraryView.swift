@@ -184,6 +184,7 @@ struct LibraryView: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
+            GlassGroup(spacing: 6) {
             HStack(spacing: 8) {
                 #if os(tvOS)
                 sortMenu
@@ -209,6 +210,7 @@ struct LibraryView: View {
             #if os(tvOS)
             .padding(.vertical, 20)
             #endif
+            }
         }
         .scrollClipDisabled()
         #if os(tvOS)
@@ -227,7 +229,6 @@ struct LibraryView: View {
                 Text(sort.label).lineLimit(1).fixedSize()
             }
             .libraryControl()
-
         }
         .skjoldPlainButton()
         .accessibilityLabel("Sorter: \(sort.label)")
@@ -361,7 +362,7 @@ extension View {
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
             .frame(minHeight: 34)
-            .background(active ? Theme.accent : Color.primary.opacity(0.085), in: RoundedRectangle(cornerRadius: 11))
+            .skjoldGlass(.clear, cornerRadius: 11, tint: active ? Theme.accent : Color.primary.opacity(0.075), interactive: true)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
     }

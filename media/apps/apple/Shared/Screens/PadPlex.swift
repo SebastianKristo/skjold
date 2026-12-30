@@ -596,7 +596,7 @@ private struct RecentMediaSearches: View {
                 }
             }
             .buttonStyle(.plain)
-            .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 15))
+            .skjoldGlass(.clear, cornerRadius: 15, tint: Color.primary.opacity(0.06))
         }
     }
 }
