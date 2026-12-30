@@ -4,30 +4,38 @@
 
 body.has-miniplayer {
   --mini-h: 84px;
+  --mini-side: clamp(14px, 1.5vw, 28px);
+  --mini-bottom: calc(16px + env(safe-area-inset-bottom));
+  --mini-space: calc(var(--mini-h) + var(--mini-bottom));
+  --mini-radius: 20px;
 }
 @media (max-width: 860px) {
   body.has-miniplayer {
     --mini-h: 68px;
+    --mini-side: 8px;
+    --mini-bottom: calc(8px + env(safe-area-inset-bottom));
+    --mini-radius: 16px;
   }
 }
 /* Pages and the sidebar end above the bar so nothing hides behind it. */
 body.has-miniplayer .main {
-  padding-bottom: calc(var(--tabbar-h) + var(--mini-h) + var(--s6));
+  padding-bottom: calc(var(--tabbar-h) + var(--mini-space) + var(--s6));
 }
 body.has-miniplayer .sidebar {
-  bottom: calc(var(--mini-h) + var(--shell-gap));
+  bottom: calc(var(--mini-space) + var(--shell-gap));
 }
 body.has-miniplayer .toasts {
-  bottom: calc(var(--mini-h) + 16px);
+  bottom: calc(var(--mini-space) + 16px);
 }
 
 .player.player--mini {
-  inset: auto 0 0 0;
-  height: calc(var(--mini-h) + env(safe-area-inset-bottom));
+  inset: auto max(var(--mini-side), env(safe-area-inset-right)) var(--mini-bottom) max(var(--mini-side), env(safe-area-inset-left));
+  height: var(--mini-h);
+  border-radius: var(--mini-radius);
   z-index: 55;
   overflow: visible;
-  background: linear-gradient(180deg, rgba(34, 34, 37, 0.97), rgba(18, 18, 19, 0.98));
-  box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, rgba(39, 39, 43, 0.91), rgba(20, 20, 23, 0.94));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 28px rgba(0, 0, 0, 0.42);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
   user-select: none;
@@ -35,7 +43,7 @@ body.has-miniplayer .toasts {
 }
 @keyframes mini-in {
   from {
-    transform: translateY(100%);
+    transform: translateY(calc(100% + var(--mini-bottom)));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -48,7 +56,7 @@ body.has-miniplayer .toasts {
 .player--mini .player__video {
   inset: auto;
   top: 10px;
-  left: max(16px, env(safe-area-inset-left));
+  left: 12px;
   width: 114px;
   height: 64px;
   border-radius: var(--r-sm);
@@ -65,14 +73,16 @@ body.has-miniplayer .toasts {
   grid-template-columns: 114px minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: var(--s4);
-  padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  padding: 10px 12px;
 }
 .mini__progress {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  left: var(--mini-radius);
+  right: var(--mini-radius);
   height: 3px;
+  border-radius: 3px;
+  overflow: hidden;
   background: rgba(255, 255, 255, 0.08);
 }
 .mini__progress span {
@@ -145,9 +155,9 @@ body.has-miniplayer .toasts {
 /* Panels open upwards from the bar */
 .player--mini .pset {
   left: auto;
-  right: max(12px, env(safe-area-inset-right));
+  right: 0;
   bottom: calc(100% + 8px);
-  width: min(620px, calc(100vw - 24px));
+  width: min(620px, 100%);
   max-height: min(70vh, 560px);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-pop);
@@ -161,8 +171,8 @@ body.has-miniplayer .toasts {
 }
 /* «Ser du fortsatt på?» over miniavspilleren */
 .player--mini .still {
-  inset: auto max(12px, env(safe-area-inset-right)) calc(100% + 14px) auto;
-  width: min(420px, calc(100vw - 24px));
+  inset: auto 0 calc(100% + 14px) auto;
+  width: min(420px, 100%);
   padding: var(--s5);
   border-radius: var(--r-lg);
   background: rgba(20, 20, 24, 0.92);

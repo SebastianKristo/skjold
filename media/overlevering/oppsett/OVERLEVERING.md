@@ -87,3 +87,5 @@ DELT web/src/components/AppShell.tsx og web/src/styles/layout.css. Bibliotekvalg
 Begge nivåene i bibliotekmenyen har nå 15 px tekst og 20 px ikoner. De åpnes og lukkes gradvis når brukeren tillater bevegelse. Profilknappen har ingen nedoverpil. Chrome-testen målte mellomliggende høyder i begge retninger og bekreftet at profilknappen åpner kontomenyen.
 
 Søkefelt og treffliste i web/src/styles/layout.css er samlet i én form med åpning nedover. Kontrollert i Chrome ved 1440 og 390 px med lik bredde, 0 px mellomrom og lukking med Escape.
+
+web/src/styles/miniplayer.css gir minispilleren avrundede hjørner, skygge og avstand fra skjermkanten. Kontrollert ved 320, 390, 880 og 1440 px i Chrome, inkludert minimering og stopp. Bildet bruker eksempeltittel, tid og fremdrift uten video. Webbygg og 27 tester besto.
