@@ -76,6 +76,7 @@ function Gate() {
           <Route path="search" element={<SearchPage />} />
           <Route path="downloads" element={<DownloadsPage />} />
           <Route path="calendar" element={<CalendarPage />} />
+          <Route path="tv/egne" element={<LiveTvPage />} />
           <Route path="tv" element={<LiveTvPage />} />
           <Route path="tv/guide" element={<LiveTvPage />} />
           <Route path="tv/opptak" element={<LiveTvPage />} />

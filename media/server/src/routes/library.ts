@@ -1,3 +1,4 @@
+import personalRoutes from './personal.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { all, get, run, json, searchNorm } from '../db.js';
@@ -107,6 +108,7 @@ export default async function libraryRoutes(app: FastifyInstance) {
     })),
   );
 
+  await personalRoutes(app);
   app.get<{ Querystring: Record<string, string> }>('/api/items', async (req) => {
     const q = req.query;
     const { base, params } = itemsFilter(q, req.user.id);

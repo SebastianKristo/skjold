@@ -103,6 +103,10 @@ const migrations: string[] = [
   `ALTER TABLE downloads ADD COLUMN delete_watched INTEGER NOT NULL DEFAULT 0;`,
   // 4: Skjold-økten (sid i id_token) for felles utlogging fra Skjold Cloud (routes/cloud.ts)
   `ALTER TABLE tokens ADD COLUMN skjold_sid TEXT; CREATE INDEX IF NOT EXISTS tokens_skjold_sid ON tokens(skjold_sid);`,
+  `CREATE TABLE personal_channels (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, created INTEGER NOT NULL, ids TEXT NOT NULL
+  ); CREATE INDEX personal_channels_user ON personal_channels(user_id);`,
 ];
 
 db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)');

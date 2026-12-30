@@ -1750,3 +1750,10 @@ Jellyfin 10.10 og 10.11 gjelder elementets metadata, ikke brukerdataene), `POST 
 (svaret lest tilbake før tilstanden lagres), og for «Sammenlign med Plex» `GET /UserItems/Resume` og `GET /Shows/NextUp`.
 
 Tabeller (`server/src/plex/store.ts`): `plex_users`, `plex_links`, `plex_state`, `plex_log`.
+
+## Personlige kanaler, år og tilbakeblikk (28.12.2026)
+
+Alle kall krever innlogging. GET /api/me/channels gir [{id,name,count,order,programs:[{id,title,start,end}]}]. Tid er millisekunder siden epoken. Første program går nå. POST samme sted med {name,ids} oppretter et fast utvalg med opptil 100 filmer eller episoder. Maks 12 kanaler per profil. DELETE /api/me/channels/:id fjerner bare egen kanal. Begge gir oppdatert liste. Tilgang til innhold kontrolleres på nytt ved lesing.
+
+GET /api/me/year?year=2026 gir {year,seconds,movies,episodes,days,streak,marathon,longestDay,discoveries,series,devices,genres,monthly}. Tid i sekunder, UTC, siste fire felter er lister av {name,seconds}. server=1 krever administrator. Sjangre estimeres fra de 200 mest sette titlene. Historikkens lagringstid og manglende metadata påvirker resultatet.
+POST /api/items/:id/recap tar {keyword?,until?}. Resultatet {until,language,lines:[{at,text}]} har sekunder og avgrenses til lagret posisjon. Uten visning eller tekstspor får klienten 400. Ingen eksterne KI-kall.

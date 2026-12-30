@@ -1,3 +1,4 @@
+import {MyChannels} from '../components/Personal';
 // Direkte-TV (docs/DIREKTE-TV.md): «Nå» – kanalbrikker med det som går nå, fremdrift og neste program – og
 // «TV-guide» – kanaler som rader, tid bortover i halvtimer med en «nå»-linje, dagvelger for i dag + 6 dager og
 // programdetaljer med «Se nå» når programmet går.
@@ -14,13 +15,14 @@ import { RecordActions, RecordingsView } from './Recordings';
 import { useAsync, useDocumentTitle, useInterval } from '../utils/hooks';
 import '../styles/livetv.css';
 
-type View = 'now' | 'guide' | 'rec';
+type View = 'mine' | 'now' | 'guide' | 'rec';
 const TABS: { id: View; label: string }[] = [
   { id: 'now', label: 'Nå' },
+  { id:'mine', label:'Egne kanaler' },
   { id: 'guide', label: 'TV-guide' },
   { id: 'rec', label: 'Opptak' },
 ];
-const PATH: Record<View, string> = { now: '/tv', guide: '/tv/guide', rec: '/tv/opptak' };
+const PATH: Record<View, string> = { mine:'/tv/egne', now: '/tv', guide: '/tv/guide', rec: '/tv/opptak' };
 
 const DAY = 86_400_000;
 const PX_PER_MIN = 4; // en halvtime = 120 px
@@ -37,7 +39,7 @@ const longFmt = new Intl.DateTimeFormat('nb-NO', { weekday: 'long', day: 'numeri
 export function LiveTvPage() {
   const loc = useLocation();
   const navigate = useNavigate();
-  const view: View = loc.pathname.startsWith('/tv/guide') ? 'guide' : loc.pathname.startsWith('/tv/opptak') ? 'rec' : 'now';
+  const view: View = loc.pathname === '/tv/egne' ? 'mine' : loc.pathname.startsWith('/tv/guide') ? 'guide' : loc.pathname.startsWith('/tv/opptak') ? 'rec' : 'now';
   useDocumentTitle(view === 'guide' ? 'TV-guide' : view === 'rec' ? 'Opptak' : 'Direkte-TV');
   const { user } = useAuth();
   const { system } = useAuth();
@@ -54,7 +56,7 @@ export function LiveTvPage() {
         tab={view}
         onTab={(t) => navigate(PATH[t])}
       />
-      {view === 'now' ? (
+      {view === 'mine' ? <MyChannels/> : view === 'now' ? (
         <NowView onPlay={play} onProgram={(p, c) => (setSelected(p), setSelectedChannel(c))} />
       ) : view === 'rec' ? (
         <RecordingsView />

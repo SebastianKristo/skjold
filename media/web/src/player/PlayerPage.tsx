@@ -1,3 +1,4 @@
+import {request as channelRequest} from '../api/client';
 import type HlsType from 'hls.js';
 import { consumeQueue, useQueue } from './queue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -193,7 +194,7 @@ function Player({ session }: { session: PlayerSession }) {
   const queue = useQueue();
   useEffect(() => consumeQueue(itemId), [itemId]);
   const queued = queue.find((x) => x.id !== itemId) ?? null;
-  const next = queued ?? info?.nextEpisode ?? null;
+  const next = session.channel ? null : queued ?? info?.nextEpisode ?? null;
   // Never render a subtitle client side when the server burned it into the picture.
   const activeSub = subTracks.find((t) => t.id === subtitleId && t.textBased && t.url && !(info?.subtitleBurnedIn && t.id === info.selectedSubtitleId)) ?? null;
   const subSrc = activeSub ? mediaUrl(activeSub.url, { offsetMs: activeSub.offsetMs }) : null;
@@ -859,7 +860,7 @@ function Player({ session }: { session: PlayerSession }) {
   };
 
   const credits = creditsSegment(segments);
-  const creditsMode = comfort.skipCredits;
+  const creditsMode = session.channel ? 'off' : comfort.skipCredits;
   const inCredits = !!credits && time >= credits.start;
   const creditsPlaying = !!credits && time > 0 && time >= credits.start && time < credits.end - 0.5;
   const nearEnd = duration > 60 && duration - time <= 30;
@@ -1152,9 +1153,25 @@ function Player({ session }: { session: PlayerSession }) {
       showNotice(`Spolte ${comfort.resumeRewind} sekunder tilbake`);
     }
   };
+  const channelAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => channelAbort.current?.abort(), [session.nonce]);
   const onEnded = () => {
     setPlaying(false);
     report('stop');
+    if (session.channel && !session.party) {
+      const channel = session.channel;
+      channelAbort.current?.abort();
+      const controller = channelAbort.current = new AbortController();
+      channelRequest<{ id: string; order: string[] }[]>('/api/me/channels', { signal: controller.signal }).then(rows => {
+        if (controller.signal.aborted) return;
+        const order = rows.find(row => row.id === channel)?.order ?? [];
+        const id = order[(order.indexOf(itemId) + 1) % order.length];
+        if (!id) return stopPlayback();
+        if (mini) host.open(id, { t: 0, mode: 'mini', channel });
+        else navigate('/play/' + encodeURIComponent(id) + '?channel=' + encodeURIComponent(channel) + '&t=0&cycle=' + Date.now(), { replace: true });
+      }).catch(() => { if (!controller.signal.aborted) setError('Kunne ikke hente neste program.'); });
+      return;
+    }
     // Etter tre episoder på rad av seg selv (eller med valget av) stopper vi her, og kortet venter på «Spill av neste».
     if (next && (nextMode ?? liveNextMode()) === 'countdown') autoAdvance();
     // Rulletekst «Spør»: «Hva nå?» når filmen er ferdig; ellers lukkes spilleren som før.
