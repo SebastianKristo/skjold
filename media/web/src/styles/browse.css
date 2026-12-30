@@ -1644,7 +1644,7 @@
   margin-left: 6px;
   padding: 1px 7px 1px 5px;
   border-radius: 999px;
-  background: var(--accent-soft);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--accent);
   font-size: 0.86em;
   font-weight: 600;
