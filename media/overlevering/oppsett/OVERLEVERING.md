@@ -97,3 +97,5 @@ Bibliotekoverskriften i web/src/pages/LibraryPage.tsx og web/src/styles/library.
 Web – MediaCard.tsx, delt Menu.tsx og browse.css. Plakatkort viser valg i selve bildet med rulling og lukking. Liggende kort beholder vanlig meny. Kontrollert i Chrome med simulerte søkeresultater ved 1440 og 390 px, samme plassering og størrelse, uendret nabokort, lukking og navigasjon til nedlasting. Ingen fysisk berøringsskjerm eller faktisk nedlasting testet. Webbygg og 27 tester besto.
 
 Oppdatert plakatmeny – dekker hele kortet, inkludert tittel og årstall. Menyrader og skillelinjer går kant til kant. Målt i Chrome ved 1440 og 390 px med eksempeldata. Rulling, lukking, plassering og navigasjon besto.
+
+Web – AppShell.tsx viser Favoritter, Samlinger, For deg og Se sammen under Mer, i tillegg til eventuelle løsnede biblioteker. Fjernet fire snarveier og automatisk åpning for de aktuelle sidene. Testet ved 1440 og 390 px i Chrome. Bygg og 27 tester besto.

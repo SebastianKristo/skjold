@@ -28,7 +28,6 @@ import { Appvelger } from './Appvelger';
 import { useLibraryMenuEntries } from './LibraryMenu';
 import { useSidebarLibraries } from './sidebarPrefs';
 import { useProfiles } from './ProfilePicker';
-import { freeFilmsVisible } from '../api/free';
 import { NyheterVert, visAlleNyheter } from '../nyheter/NyheterVert';
 import { arrApi } from '../api/arr';
 import { livetvApi } from '../api/livetv';
@@ -731,12 +730,13 @@ function Sidebar() {
   const { libraries, activeDownloads } = useShellData();
   const { user, system } = useAuth();
   const loc = useLocation();
-  const tab = new URLSearchParams(loc.search).get('tab');
-  const moreRoutes = ['/search', '/favorites', '/discover', '/se-sammen'];
   const side = useSidebarLibraries(libraries);
-  // Gratis filmer (docs/GRATIS-FILMER.md): bare når modulen er på og brukeren har tilgang
-  const showFree = freeFilmsVisible(system, user);
-  const onMore = side.unpinned.some((l) => loc.pathname === `/library/${encodeURIComponent(l.id)}`) || moreRoutes.includes(loc.pathname) || loc.pathname.startsWith('/se-sammen') || (showFree && loc.pathname.startsWith('/gratis')) || loc.pathname.startsWith('/collections') || loc.pathname.startsWith('/settings') || tab === 'categories';
+  const onMore =
+    side.unpinned.some((l) => loc.pathname === `/library/${encodeURIComponent(l.id)}`) ||
+    loc.pathname === '/favorites' ||
+    loc.pathname === '/discover' ||
+    loc.pathname.startsWith('/se-sammen') ||
+    loc.pathname.startsWith('/collections');
   const [moreOpen, setMoreOpen] = useState(() => readLocal('skjold.sidebarMore', false) || onMore);
   useEffect(() => {
     if (onMore) setMoreOpen(true);
@@ -747,11 +747,6 @@ function Sidebar() {
 
   const recording = useActiveRecordings((system?.liveTv?.channels ?? 0) > 0 && !user?.isKid);
   const today = useTodayCount();
-
-  const genreTarget = useMemo(() => {
-    const first = libraries?.find((l) => l.type === 'movies') ?? libraries?.[0];
-    return first ? libraryHref(first, 'categories') : '/movies?tab=categories';
-  }, [libraries]);
 
   return (
     <aside className="sidebar" aria-label="Sidemeny">
@@ -808,14 +803,10 @@ function Sidebar() {
             {side.unpinned.map((lib) => (
               <LibraryLink key={lib.id} lib={lib} active={libActive(lib)} />
             ))}
-            <SideLink to="/search" icon="search" label="Søk" active={loc.pathname === '/search'} />
-            <SideLink to={genreTarget} icon="tag" label="Sjangre" active={false} />
             <SideLink to="/favorites" icon="bookmark" label="Favoritter" active={loc.pathname === '/favorites'} />
             <SideLink to="/collections" icon="stack" label="Samlinger" active={loc.pathname.startsWith('/collections')} />
             <SideLink to="/discover" icon="sparkles" label="For deg" active={loc.pathname === '/discover'} />
             <SideLink to="/se-sammen" icon="users" label="Se sammen" active={loc.pathname.startsWith('/se-sammen')} />
-            {showFree && <SideLink to="/gratis" icon="filmReel" label="Gratis filmer" active={loc.pathname.startsWith('/gratis')} />}
-            <SideLink to="/settings" icon="settings" label="Innstillinger" active={loc.pathname.startsWith('/settings')} />
           </div>
         )}
       </nav>
