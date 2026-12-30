@@ -22,7 +22,6 @@ import { errorMessage, useAsync, useDocumentTitle, usePop } from '../../utils/ho
 import { usePalette } from './artwork';
 import { ExtrasShelf, TrailerButton, useExtras } from './Extras';
 import { pickSource, rememberedVersion, rememberVersion, versionName, versionSummary } from '../../utils/versions';
-import { SiblingStepper } from './SiblingStepper';
 import { ThemeMusicButton, themeEligible, useThemeMusic } from './ThemeMusic';
 import { admin } from '../../api/admin';
 import { MissingEpisodes } from '../../components/arr/MissingEpisodes';
@@ -356,11 +355,6 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
       </div>
 
       <div className="detail__content">
-        {(isEpisode || isSeason) && (
-          <div className="detail__siblings page">
-            <SiblingStepper item={item} />
-          </div>
-        )}
         <div className="detail__top page">
           <div className={`detail__art ${isEpisode ? 'detail__art--wide' : ''}`}>
             <div className="detail__poster">

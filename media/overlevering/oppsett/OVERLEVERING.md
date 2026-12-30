@@ -103,3 +103,5 @@ Web – AppShell.tsx viser Favoritter, Samlinger, For deg og Se sammen under Mer
 Detaljsidene – fjernet biblioteknavn, servernavn og bibliotekmeny over plakaten samt tilhørende oppslag i DetailPage.tsx. browse.css beholder plass til sesong- og episodevalg bare når de vises. Testet alle fire innholdstyper med eksempeldata i Chrome. Webbygg og 27 tester besto.
 
 Detaljsider – fjernet knappen for å gi eller endre vurdering. Eksisterende vurderinger beholdes. Kontrollert på fire innholdstyper med testdata i Chrome. Webbygg og 27 tester besto.
+
+Oppdatering – fjernet også SiblingStepper og plassen over sesonger og episoder i DetailPage.tsx og browse.css. Kontrollert i Chrome med eksempeldata. Webbygg og 27 tester besto.

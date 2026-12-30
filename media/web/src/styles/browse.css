@@ -91,30 +91,6 @@
   gap: 6px;
   min-width: 0;
 }
-.stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-  margin-right: 6px;
-}
-.stepper__list {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 36px;
-  padding: 0 8px;
-  border-radius: var(--r-lg);
-  color: rgba(255, 255, 255, 0.85);
-}
-.stepper__list:hover,
-.stepper__list[aria-expanded='true'] {
-  background: var(--fill-hover);
-  color: #fff;
-}
-.stepper__list:focus-visible {
-  border-radius: var(--r-lg);
-}
-
 /* ── Shelves (hubs) */
 .shelves {
   padding-bottom: 8px;
@@ -891,14 +867,6 @@
 .detail__content {
   position: relative;
   z-index: 1;
-}
-.detail__siblings:not(:empty) {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 12px;
-}
-.detail__siblings:empty {
-  display: none;
 }
 .detail__top {
   display: flex;
