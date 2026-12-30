@@ -2,6 +2,7 @@
 // over a near-black canvas, a rounded sidebar panel on the left and the content column on the right.
 // ≥1100 px: full sidebar (hamburger → icon rail) · 861–1099: icon rail (hamburger → overlay) · ≤860: drawer.
 // The «minimer» button hides the sidebar entirely (compact layout).
+import { getToken } from '../api/client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { api } from '../api/endpoints';
@@ -188,9 +189,11 @@ function TopBar({
           <Link to="/" className="topbar__brand" aria-label="Skjold Media – hjem">
             <Wordmark size={20} />
           </Link>
-          <button className="topbar__icon topbar__back" onClick={() => (canBack ? navigate(-1) : navigate('/'))} disabled={!canBack && loc.pathname === '/'} aria-label="Tilbake" title="Tilbake">
-            <Icon name="arrowLeft" size={22} />
-          </button>
+          {getToken() !== 'studio-session' && (
+            <button className="topbar__icon topbar__back" onClick={() => (canBack ? navigate(-1) : navigate('/'))} disabled={!canBack && loc.pathname === '/'} aria-label="Tilbake" title="Tilbake">
+              <Icon name="arrowLeft" size={22} />
+            </button>
+          )}
         </div>
         <TopSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
         <div className="topbar__right">
