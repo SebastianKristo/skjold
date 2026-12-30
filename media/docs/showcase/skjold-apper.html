@@ -4303,6 +4303,15 @@ function setupWizScreen(d) {
   const fan = `<div class="wz-fan">${WZ_STEPS.map((l, k) => `<button class="${k === i ? 'on' : k <= max ? 'done' : ''}" style="--bl:${WZ_BLADES[k]}" title="${l}" aria-label="${l}" ${k > 0 && k <= max ? `data-act="wz-${k}"` : ''}></button>`).join('')}</div>`;
   const dock = i === 7 ? `<button class="wz-skip" data-go="admin">Åpne innstillingene</button><button class="wz-cta" data-act="wz-done">Gå til Skjold ↗</button>`
     : `<button class="wz-back" data-act="wz-back" aria-label="Tilbake" ${i <= 1 ? 'disabled' : ''}>${ic('back')}</button><button class="wz-skip" data-act="wz-next">Hopp over</button><button class="wz-cta" data-act="wz-next">Fortsett ›</button>`;
+  if (d.os === 'web') {
+    const order = [1,3,2,4,6,5,7], pos = order.indexOf(i);
+    const labels = ['', 'Server', 'Avspilling', 'Samlingen', 'Undertekster', 'Enheter', 'Funksjoner', 'Ferdig'];
+    const menu = order.map((k,j) => `<button data-act="wz-${k}" style="display:block;padding:.85em;text-align:left;color:${k===i?'#ffd37b':'#ddd'}">${j<pos?'✓':j+1}　${labels[k]}</button>`).join('');
+    return `<div class="wz" style="background:linear-gradient(125deg,#341e59, #101017 43%)">
+      <div class="wz-top"><b>SKJOLD <i>MEDIA</i></b><progress style="accent-color:#ffd37b;width:44%" max="7" value="${pos+1}"></progress><span>${pos+1} / 7</span></div>
+      <div class="wz-grid" style="grid-template-columns:22% 1fr"><nav>${menu}</nav><main class="wz-main" data-k="${i}"><h1>${i===3?'Hva vil du se?':title}</h1><p>${sub}</p>${i===7?card(true):body}</main></div>
+      <div class="wz-dock">${i===7?dock:`<button class="wz-back" data-act="wz-${order[pos-1]||1}" ${pos?'':'disabled'}>${ic('back')}</button><button class="wz-skip" data-act="wz-${order[pos+1]}">Hopp over</button><button class="wz-cta" data-act="wz-${order[pos+1]}">Fortsett ›</button>`}</div></div>`;
+  }
   return `<div class="wz ${kind}"><div class="ob-bg"></div><div class="wz-top"${phone ? ` style="${obPad(d)};padding-bottom:.8em"` : ''}><b>SKJOLD <i>MEDIA</i></b>${fan}<span class="wz-cnt">0${i + 1} / 08</span></div>
     <div class="wz-grid ${i === 7 ? 'fin' : ''}"><main class="wz-main" data-k="${i}"><span class="wz-num">0${i + 1}</span><h1>${title}</h1><p>${sub}</p>${i === 7 ? card(true) : body}${hint ? `<p class="wz-hint">${hint}</p>` : ''}</main>${i === 7 ? '' : `<aside class="wz-aside">${card(false)}</aside>`}</div>
     <div class="wz-dock">${dock}</div></div>`;

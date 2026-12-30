@@ -1,3 +1,4 @@
+import { mediaSetup } from './mediaSetup.js';
 /**
  * Admin area (web /admin) and the user's devices (web /settings): dashboard, activity, logs, alerts, history,
  * maintenance, library health, markers, prepared downloads, providers, system info. See docs/API.md «Administrasjon».
@@ -259,6 +260,7 @@ async function attention(health: Awaited<ReturnType<typeof libraryHealth>>) {
 const adminOnly = { preHandler: async (req: FastifyRequest) => requireAdmin(req) };
 
 export default async function adminExtraRoutes(app: FastifyInstance) {
+  await app.register(mediaSetup);
   // ───────────── Devices (any user; admins may list everyone's)
   app.get<{ Querystring: { all?: string } }>('/api/me/devices', async (req) => {
     const everyone = req.query.all === '1' && req.user.isAdmin;
