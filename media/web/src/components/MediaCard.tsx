@@ -440,7 +440,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
             </button>
           )}
           <div className="card__tool card__tool--more">
-            <Menu label={`Flere valg for ${text.title}`} tooltip={false} portal dataNav={false} buttonClassName="card__tool-btn" trigger={<Icon name="moreVertical" size={19} />} items={menu} />
+            <Menu label={`Flere valg for ${text.title}`} tooltip={false} inCard={variant === 'poster'} dataNav={false} buttonClassName="card__tool-btn" trigger={<Icon name="moreVertical" size={19} />} items={menu} />
           </div>
         </div>
       </div>

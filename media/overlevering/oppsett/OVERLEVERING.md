@@ -93,3 +93,5 @@ web/src/styles/miniplayer.css gir minispilleren avrundede hjørner, skygge og av
 web/src/styles/layout.css og miniplayer.css deler nå --shell-gap. Minispilleren og sidepanelet starter begge ved 8 px i Chrome ved 1440 og 880 px bredde.
 
 Bibliotekoverskriften i web/src/pages/LibraryPage.tsx og web/src/styles/library.css viser bare Filmer eller TV-serier. Bekreftet begge i Chrome med sidemenyvalgene intakte. 27 webtester og bygg besto.
+
+Web – MediaCard.tsx, delt Menu.tsx og browse.css. Plakatkort viser valg i selve bildet med rulling og lukking. Liggende kort beholder vanlig meny. Kontrollert i Chrome med simulerte søkeresultater ved 1440 og 390 px, samme plassering og størrelse, uendret nabokort, lukking og navigasjon til nedlasting. Ingen fysisk berøringsskjerm eller faktisk nedlasting testet. Webbygg og 27 tester besto.

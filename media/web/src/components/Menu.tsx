@@ -56,6 +56,7 @@ interface Props {
    * `portal={false}` for en meny som skal følge med når siden rulles.
    */
   portal?: boolean;
+  inCard?: boolean;
   /** Optional heading shown at the top of the popover. */
   heading?: string;
   /** Show the label as a native tooltip on the trigger (default true). */
@@ -71,7 +72,8 @@ export function Menu({
   items,
   align = 'right',
   buttonClassName = 'icon-btn icon-btn--glass',
-  portal = true,
+  inCard = false,
+  portal = !inCard,
   heading,
   tooltip = true,
   dataNav = true,
@@ -248,13 +250,25 @@ export function Menu({
       aria-label={label}
       data-nav-scope
     >
+      {inCard && (
+        <div className="menu__card-head">
+          Valg
+          <button type="button" aria-label="Lukk meny" onClick={() => { setOpen(false); btn.current?.focus({ preventScroll: true }); }}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+      )}
       {heading && <div className="menu__heading">{heading}</div>}
       {renderItems(visible, false)}
     </div>
   );
 
   return (
-    <div className="menu" ref={wrap}>
+    <div className={inCard ? 'menu menu--card' : 'menu'} ref={wrap}
+      onBlur={inCard ? (e) => {
+        if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      } : undefined}
+    >
       <button
         ref={btn}
         type="button"
