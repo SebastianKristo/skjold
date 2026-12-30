@@ -196,6 +196,13 @@ function Player({ session }: { session: PlayerSession }) {
   const next = queued ?? info?.nextEpisode ?? null;
   // Never render a subtitle client side when the server burned it into the picture.
   const activeSub = subTracks.find((t) => t.id === subtitleId && t.textBased && t.url && !(info?.subtitleBurnedIn && t.id === info.selectedSubtitleId)) ?? null;
+  // Nettleseren tegner spor nummer to øverst. Valget følger bare denne avspillingen.
+  const extraRef = useRef<HTMLTrackElement>(null);
+  const [extraId, setExtraId] = useState('');
+  useEffect(() => setExtraId(''), [itemId, subtitleId]);
+  const extraOptions = subTracks.filter(t => activeSub && t.id !== activeSub.id && t.textBased && t.url);
+  const extra = extraOptions.find(t => t.id === extraId);
+  const extraSrc = extra?.url ? mediaUrl(extra.url, { offsetMs: extra.offsetMs }) : null;
   const subSrc = activeSub ? mediaUrl(activeSub.url, { offsetMs: activeSub.offsetMs }) : null;
   const burned = !!info && (info.subtitleBurnedIn ?? subTracks.some((t) => t.id === info.selectedSubtitleId && !t.textBased));
 
@@ -505,17 +512,26 @@ function Player({ session }: { session: PlayerSession }) {
     if (!v) return;
     const apply = () => {
       const mine = trackRef.current?.track;
-      for (const tt of Array.from(v.textTracks)) tt.mode = mine && tt === mine ? 'showing' : 'disabled';
+      for (const tt of Array.from(v.textTracks)) tt.mode = tt === mine || tt === extraRef.current?.track ? 'showing' : 'disabled';
     };
     apply();
     const el = trackRef.current;
+    const second = extraRef.current;
+    const placeExtra = () => {
+      for (const cue of Array.from(second?.track.cues ?? [])) {
+        if ('line' in cue) (cue as VTTCue).line = webPrefs.subtitlePosition === 'top' ? -5 : 1;
+      }
+    };
+    placeExtra();
+    second?.addEventListener('load', placeExtra);
     el?.addEventListener('load', apply);
     v.textTracks.addEventListener('addtrack', apply);
     return () => {
+      second?.removeEventListener('load', placeExtra);
       el?.removeEventListener('load', apply);
       v.textTracks.removeEventListener('addtrack', apply);
     };
-  }, [subSrc]);
+  }, [subSrc, extraSrc, webPrefs.subtitlePosition]);
 
   const showControls = controls || !playing || !!panel || scrubbing || !!error;
 
@@ -1247,6 +1263,15 @@ function Player({ session }: { session: PlayerSession }) {
             <Icon name="search" size={18} />
             <span>Søk etter undertekster …</span>
           </button>
+          {extraOptions.length > 0 && (
+            <label className="menu__item">
+              Ekstra tekstspor
+              <select data-nav value={extra?.id ?? ''} onChange={e => setExtraId(e.target.value)}>
+                <option value="">Av</option>
+                {extraOptions.map(t => <option key={t.id} value={t.id}>{subtitleLabel(t)}</option>)}
+              </select>
+            </label>
+          )}
           {activeSub && (
             <button className="menu__item" role="menuitem" onClick={() => navigate(`/subtitles/${encodeURIComponent(activeSub.id)}/edit?item=${encodeURIComponent(itemId)}`)} data-nav>
               <Icon name="edit" size={18} />
@@ -1358,6 +1383,9 @@ function Player({ session }: { session: PlayerSession }) {
       >
         {activeSub && subSrc && (
           <track key={subSrc} ref={trackRef} kind="subtitles" src={subSrc} srcLang={activeSub.language ?? 'und'} label={subtitleLabel(activeSub)} default />
+        )}
+        {extra && extraSrc && (
+          <track key={'ekstra-' + extraSrc} ref={extraRef} kind="subtitles" src={extraSrc} srcLang={extra.language ?? 'und'} label={subtitleLabel(extra)} />
         )}
       </video>
 

@@ -199,6 +199,7 @@ function TopBar({
           </button>
           <DownloadChip />
           <div className="topbar__tools">
+            <Link to="/kino" className="topbar__icon" title="Kinovisning" aria-label="Kinovisning"><Icon name="film" /></Link>
             <button
               className={`topbar__icon topbar__minimize ${minimized ? 'is-on' : ''}`}
               onClick={onToggleMinimized}
