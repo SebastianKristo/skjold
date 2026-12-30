@@ -227,17 +227,14 @@ function TopBar({
             dataNav={false}
             tooltip={false}
             trigger={
-              <>
-                <span className="topbar__avatar topbar__avatar--ring" onClick={() => markNewItemsSeen()}>
-                  <UserAvatar user={user} bg="var(--topbar-bg, var(--bg, #0b0b0c))" />
-                  {newCount > 0 && (
-                    <span className="topbar__badge" aria-label={`${newCount} nye titler`}>
-                      {newCount > 99 ? '99+' : newCount}
-                    </span>
-                  )}
-                </span>
-                <Icon name="chevronDown" size={14} className="topbar__avatar-chev" />
-              </>
+              <span className="topbar__avatar topbar__avatar--ring" onClick={() => markNewItemsSeen()}>
+                <UserAvatar user={user} bg="var(--topbar-bg, var(--bg, #0b0b0c))" />
+                {newCount > 0 && (
+                  <span className="topbar__badge" aria-label={`${newCount} nye titler`}>
+                    {newCount > 99 ? '99+' : newCount}
+                  </span>
+                )}
+              </span>
             }
             // Kontoen først, så «Server» med overskrift for administratorer (samme mål som skiftenøkkelen), så Logg ut
             items={[
@@ -930,16 +927,17 @@ function LibraryLink({ lib, active, onReorder }: { lib: Library; active: boolean
           </button>
         </div>
       </div>
-      {open && <LibraryActions items={items} close={close} />}
+      <LibraryActions items={items} open={open} close={close} />
     </div>
   );
 }
 
-function LibraryActions({ items, close }: { items: MenuEntry[]; close: () => void }) {
+function LibraryActions({ items, open, close }: { items: MenuEntry[]; open: boolean; close: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const parent = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (!open) setExpanded(false); }, [open]);
   return (
-    <div className="sidebar__actions" onKeyDown={(e) => {
+    <div className="sidebar__actions" aria-hidden={!open} ref={(node) => { if (node) node.inert = !open; }} onKeyDown={(e) => {
       if (expanded && e.key === 'Escape') {
         e.stopPropagation();
         setExpanded(false);
@@ -964,11 +962,11 @@ function LibraryActions({ items, close }: { items: MenuEntry[]; close: () => voi
                   item.onSelect();
                 }}
               >
-                {item.icon && <Icon name={item.icon} size={16} />}
+                {item.icon && <Icon name={item.icon} size={20} />}
                 {item.label}
-                {item.submenu && <Icon name="chevronRight" size={14} className="sidebar__chev" />}
+                {item.submenu && <Icon name="chevronRight" size={16} className="sidebar__chev" />}
               </button>
-              {item.submenu && expanded && <LibraryActions items={item.submenu} close={close} />}
+              {item.submenu && <LibraryActions open={open && expanded} items={item.submenu} close={close} />}
             </div>
           );
         })}

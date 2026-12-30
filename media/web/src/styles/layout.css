@@ -620,9 +620,15 @@ a.popover__row:hover,
 }
 .sidebar__actions {
   display: grid;
-  margin: 0 10px 6px 32px;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin: 0 6px 0 16px;
   border-left: 1px solid var(--surface-3);
   padding-left: 6px;
+}
+.sidebar__actions[aria-hidden='false'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
 }
 .sidebar__actions > div {
   min-height: 0;
@@ -632,10 +638,13 @@ a.popover__row:hover,
   display: flex;
   align-items: center;
   width: 100%;
-  gap: 9px;
-  padding: 9px 8px;
-  color: var(--text-2);
-  font-size: 13px;
+  gap: 8px;
+  padding: 10px 4px;
+  min-height: 42px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
   text-align: left;
   border-radius: var(--r-sm);
 }
@@ -655,11 +664,11 @@ a.popover__row:hover,
   transform: rotate(90deg);
 }
 .sidebar__actions .sidebar__actions {
-  margin: 0 0 0 15px;
+  margin: 0 0 0 8px;
 }
 .sidebar__section {
-  color: var(--text-3);
-  font: 600 10px var(--font-mono);
+  color: var(--text-2);
+  font: 600 11px var(--font-mono);
   text-transform: uppercase;
   letter-spacing: .12em;
   padding: 10px 8px 4px;
@@ -671,12 +680,11 @@ a.popover__row:hover,
 }
 @media (prefers-reduced-motion: no-preference) {
   .sidebar__actions {
-    animation: sidebar-expand 180ms ease-out;
+    transition: grid-template-rows 230ms cubic-bezier(.4, 0, .2, 1), opacity 160ms ease;
   }
-}
-@keyframes sidebar-expand {
-  from { grid-template-rows: 0fr; opacity: 0; }
-  to { grid-template-rows: 1fr; opacity: 1; }
+  .sidebar__actions[aria-hidden='false'] {
+    transition-duration: 270ms, 200ms;
+  }
 }
 /* «Endre rekkefølge» */
 .sidebar__reorder {
@@ -857,7 +865,6 @@ a.popover__row:hover,
     height: 22px;
   }
   .topbar__wrench,
-  .topbar__avatar-chev,
   .topbar__tools > .popover-wrap--activity {
     /* ingen plass på telefon: aktiviteten ligger under Innstillinger › Status */
     display: none;

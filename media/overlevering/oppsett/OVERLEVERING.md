@@ -83,3 +83,5 @@ Sebastian ba om å fjerne Hjem og Aktivitet fra toppen og beholde hilsenen og ta
 ## Sidepanel og topplinje
 
 DELT web/src/components/AppShell.tsx og web/src/styles/layout.css. Bibliotekvalgene og undermenyen åpnes i sidepanelet i begge webmoduser. Topplinjens tilbakepil skjules bare i OS. Chrome med simulert OS-port og to testbibliotek bekreftet plassering, Escape på begge nivåer, bytte mellom bibliotek og lukking utenfor. Webbygg og 27 tester besto.
+
+Begge nivåene i bibliotekmenyen har nå 15 px tekst og 20 px ikoner. De åpnes og lukkes gradvis når brukeren tillater bevegelse. Profilknappen har ingen nedoverpil. Chrome-testen målte mellomliggende høyder i begge retninger og bekreftet at profilknappen åpner kontomenyen.
