@@ -1172,6 +1172,16 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .iph .pgrid .pc b { font-size: 14px; }
 .iph .pgrid .pc small { font-size: 13px; }
 .iph .pgrid .qp { font-size: 8.5px; padding: 1px 5px; }
+.android-tools, .android-recent, .android-favorite { display:flex; align-items:center; margin:0 16px 12px; padding:0 14px; min-height:48px; gap:18px; background:rgba(128,128,128,.16); border-radius:16px; font-size:15px }
+.android-tools span, .android-recent button:first-child { margin-right:auto }
+.android-tools b, .android-favorite small { color:#d9a441 }
+.iph .ggrid.android-genres { grid-template-columns:1fr; padding:0 16px }
+.iph .android-genres .gt { aspect-ratio:auto; height:96px; background:#233639; color:white }
+.iph .android-genres .gt .posterart { position:absolute; inset:0 0 0 auto; width:50%; height:100%; clip-path:polygon(20% 0,100% 0,100% 100%,0 100%) }
+.iph .android-genres .gt span { bottom:26px; left:16px }
+.android-favorite { padding-left:0; text-align:left; overflow:hidden; width:calc(100% - 32px) }
+.android-favorite .a { width:80px; height:120px; position:relative; overflow:hidden }
+.android-favorite small, .android-favorite strong { display:block; margin-bottom:6px }
 .iph .ggrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 20px; }
 .iph .gt { position: relative; aspect-ratio: 16/10; border-radius: 16px; overflow: hidden; text-align: left; }
 .iph .gt::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(0,0,0,.78)); }
@@ -2990,16 +3000,19 @@ function phLib(d) {
     ].join('');
   } else if (mode === 'browse') {
     const all = shows ? [S, S2, S3, S, S2, S3, S, S2, S3] : [...M, ...M.slice(0, 5)];
-    body = `<div class="chips"><span>${ic('sort')} Tittel</span><span>${ic('eyeoff')} Usett</span></div><div class="pgrid">${all.map((it, i) => phCard(it, { played: !shows && i === 3 })).join('')}</div>`;
+    const tools = isM3(d) && d.w < 600
+      ? `<div class="android-tools"><span><b>↑</b> Tittel ⌄</span>${ic('eyeoff')}${ic('heart')}${ic('sliders')}</div>`
+      : `<div class="chips"><span>${ic('sort')} Tittel</span><span>${ic('eyeoff')} Usett</span></div>`;
+    body = tools + `<div class="pgrid">${all.map((it, i) => phCard(it, { played: !shows && i === 3 })).join('')}</div>`;
   } else {
     const g = shows ? [['Krim', 31, 215], ['Drama', 44, 175], ['Mysterie', 12, 40], ['Dokumentar', 9, 190], ['Komedie', 14, 280], ['Historisk', 6, 18]]
       : [['Drama', 120, 205], ['Thriller', 64, 12], ['Eventyr', 38, 160], ['Dokumentar', 51, 190], ['Sci-fi', 29, 230], ['Komedie', 73, 280]];
-    body = `<div class="ggrid">${g.map(([n, c, h]) => `<button class="gt" data-pmode="browse">${art({ t: '', y: '', h }, 'thumb')}<span>${n}<small>${c}</small></span></button>`).join('')}</div>`;
+    body = `<div class="ggrid${isM3(d) && d.w < 600 ? ' android-genres' : ''}">${g.map(([n, c, h]) => `<button class="gt" data-pmode="browse">${art({ t: '', y: '', h }, 'thumb')}<span>${n}<small>${c}${isM3(d) ? ' titler' : ''}</small></span></button>`).join('')}</div>`;
   }
   const lead = `<button class="lead" data-act="pmenu" aria-label="Bytt bibliotek">${ic(shows ? 'tv' : 'film')}</button>`;
   const menu = st.pmenu ? `<div class="libmenu glass menu">${[['movies', 'Filmer', 'film'], ['shows', 'Serier', 'tv']].map(([k, l, i]) => `<button data-pkind="${k}"><span class="ck">${kind === k ? ic('check') : ''}</span>${ic(i)} ${l}</button>`).join('')}${st.demo ? '' : `<div class="lmsec">Administrer</div><button data-act="phScan"><span class="ck"></span>${ic('refresh')} Skann bibliotekfiler</button>`}</div>` : '';
   return phWrap(d, phHead(phTitle(shows ? 'Serier' : 'Filmer', shows ? '86 serier' : '412 filmer')) + body, 170)
-    + phSeg([['rec', 'Anbefalt'], ['browse', 'Bla gjennom'], ['cat', 'Kategorier']], mode, 'pmode', lead) + menu;
+    + phSeg([['rec', 'Anbefalt'], ['browse', isM3(d) ? 'Bla' : 'Bla gjennom'], ['cat', 'Kategorier']], mode, 'pmode', lead) + menu;
 }
 
 function phForYou(d) {
@@ -3014,7 +3027,10 @@ function phForYou(d) {
     ].join('');
   } else {
     const list = mode === 'fav' ? [S, M[0], M[3], S3] : [M[4], M[2], S2, M[5], S3, M[6]];
-    body = `<div class="pgrid">${list.map((it) => phCard(it)).join('')}</div>`;
+    body = mode === 'fav' && isM3(d) && d.w < 600
+      ? `<div class="android-tools"><span>${list.length} titler</span>${ic('sliders')} Filtrer og sorter</div>`
+        + list.map(it => `<button class="android-favorite" data-open="${it.id}"><div class="a">${art(it, 'poster')}</div><div><small>${it.eps ? 'Serie' : 'Film'}</small><strong>${it.t}</strong>${it.y} · ★ ${it.r}</div></button>`).join('')
+      : `<div class="pgrid">${list.map((it) => phCard(it)).join('')}</div>`;
   }
   return phWrap(d, phHead(phTitle(mode === 'fy' ? 'Anbefalinger' : mode === 'fav' ? 'Favoritter' : 'Usett')) + body, 170)
     + phSeg([['fy', 'For deg'], ['fav', 'Favoritter'], ['un', 'Usett']], mode, 'fmode', `<span class="lead">${ic('layers')}</span>`);
@@ -3365,10 +3381,17 @@ function downloads(d) {
 }
 
 function search(d) {
+  if (isM3(d) && !st.androidResult) {
+    const recent = ['Vinterhavn', 'Nord', 'Fjord'].filter(q => !(st.removedQueries || []).includes(q));
+    return wrap(d, gut(d, `<h2>Søk</h2><div class="searchbox">${ic('search')} Filmer, serier og episoder</div>
+      ${recent.length ? '<h3>Nylige søk</h3>' : ''}
+      ${recent.map(q => `<div class="android-recent"><button data-act="android-query-${q}">↺  ${q}</button><button data-act="remove-query-${q}" aria-label="Fjern ${q}">${ic('x')}</button></div>`).join('')}
+      ${shelf('Populære søk', [S,M[0],M[3]].map(it => card(it,d,'poster',sizes(d).pw)).join(''),d)}`));
+  }
   if (d.tv) return tvSearch(d);
   const { pw } = sizes(d);
   const res = [M[1], S2, M[0], M[3]];
-  return wrap(d, gut(d, `<div class="searchbox" style="margin:1em 0 1.3em;${d.tv ? 'font-size:1.2em' : ''}">${ic('search')}<span>fjord</span><span class="muted" style="margin-left:auto;font-size:.85em">4 treff</span></div>
+  return wrap(d, gut(d, `<div class="searchbox" style="margin:1em 0 1.3em;${d.tv ? 'font-size:1.2em' : ''}">${ic('search')}<span>${isM3(d) ? st.androidResult : 'fjord'}</span>${isM3(d) ? `<button data-act="android-query-">${ic('x')}</button>` : ''}<span class="muted" style="margin-left:auto;font-size:.85em">4 treff</span></div>
     ${shelf('Filmer', res.filter((x) => !x.eps).map((x) => card(x, d, 'poster', pw)).join(''), d)}
     <div style="height:18px"></div>${shelf('Serier', [S2].map((x) => card(x, d, 'poster', pw)).join(''), d)}
     <div style="height:18px"></div>${shelf('Episoder', [S].map(() => card(S, d, 'thumb', sizes(d).tw, { cap: 'Vinterhavn<small>S1 · E2 · Fyrvokteren: «…ut fjorden i natt»</small>' })).join(''), d)}`));
@@ -4978,6 +5001,8 @@ scaler.addEventListener('click', (e) => {
   if (ds.act && ds.act.startsWith('padall-')) { st.padall = ds.act.slice(7); return render(); }
   if (ds.act && ds.act.startsWith('pstab-')) { st.pstab = ds.act.slice(6); return render(); }
   if (ds.act && ds.act.startsWith('plt-')) { st.plt = ds.act.slice(4); return render(); }
+  if (ds.act && ds.act.startsWith('remove-query-')) { (st.removedQueries ||= []).push(ds.act.slice(13)); return render(); }
+  if (ds.act && ds.act.startsWith('android-query-')) { st.androidResult = ds.act.slice(14); return render(); }
   if (ds.act && ds.act.startsWith('psq-')) { st.psq = ds.act.slice(4); return render(); }
   if (ds.act?.startsWith('pdEpisode-')) { st.selectedEpisode = +ds.act.split('-')[1]; return go('episode'); }
   if (ds.act === 'pdEpisodes') { st.selectedEpisode = null; return go('detail'); }
