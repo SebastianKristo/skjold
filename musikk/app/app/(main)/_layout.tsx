@@ -1,3 +1,4 @@
+import { useFarger } from '../../src/tema';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { Tabs } from 'expo-router/js-tabs';
@@ -10,7 +11,6 @@ import { Slot, Stack, useSegments } from 'expo-router';
 import { Shell } from '../../src/components/Shell';
 import { useBevarSide } from '../../src/bevarSide';
 import { useIsWide } from '../../src/hooks';
-import { colors } from '../../src/theme';
 
 export default function MainLayout() {
   useAuth();
@@ -23,6 +23,7 @@ export default function MainLayout() {
 // Shell tegner den flytende bunnlinjen. Samme navigator blir stående
 // når Fold åpnes. Bare undersidene inne i hver fane bruker stabelovergang.
 function AndroidFaner() {
+  const colors = useFarger();
   const gruppe = (useSegments() as string[])[1];
   useEffect(() => setCurrentTab(gruppe), [gruppe]);
   return (
@@ -41,6 +42,7 @@ function AndroidFaner() {
 }
 
 function MusikkLayout() {
+  const colors = useFarger();
   // Skallet bytter mellom telefon og bredt oppsett (iPhone Duo brettes ut, delt skjerm på iPad, Mac-vinduet dras
   // større). Da bygges navigasjonen på nytt; useBevarSide sørger for at du blir stående på samme side.
   useBevarSide(useIsWide());

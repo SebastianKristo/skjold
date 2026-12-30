@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../../src/tema';
 import { useWebPath } from '../../../../src/webPath';
 import { artistLager } from '../../../../src/artistLager';
 import { artistPublikum } from '../../../../src/artistTall';
@@ -19,13 +20,14 @@ import { AlbumCard } from '../../../../src/components/media';
 import { DiscAlbumCard, DiscSongRow } from '../../../../src/components/Download';
 import { Icon } from '../../../../src/components/Icon';
 import { Cover, ErrorView, Loading, T, noteScroll } from '../../../../src/components/ui';
-import { colors } from '../../../../src/theme';
 import type { Album, Track } from '../../../../src/types';
 
 // Artistside som i YT Music: stort artistbilde som glir over i svart, navnet nederst i bildet,
 // «Bland» og stor avspillingsknapp, så Populære sanger, Album og Singler. Det du mangler har nedlastingsknapp.
 
 export default function ArtistScreen() {
+  const s = useStil();
+  const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   const libVersion = useLibraryVersion();
   const lager = artistLager.forBibliotek(api, libVersion);
@@ -88,7 +90,7 @@ export default function ArtistScreen() {
       {a && wide ? (
         <View style={{ alignItems: 'center', paddingHorizontal: 32 }}>
           <T weight="extrabold" size={(disc?.name ?? a.name).length > 16 ? 44 : 64} numberOfLines={2} adjustsFontSizeToFit style={{ letterSpacing: 3, textTransform: 'uppercase', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 18 }}>{disc?.name ?? a.name}</T>
-          <T size={15} weight="semibold" color="rgba(255,255,255,0.8)" style={{ marginTop: 6, textAlign: 'center' }}>
+          <T size={15} weight="semibold" color={`rgba(${colors.blekk},0.8)`} style={{ marginTop: 6, textAlign: 'center' }}>
             {[publikum, disc ? `Du har ${owned} av ${total} utgivelser` : `${a.albums.length} album i biblioteket`, a.listening?.plays ? `${a.listening.plays} avspillinger av deg` : null].filter(Boolean).join(' · ')}
           </T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 26, marginTop: 20 }}>
@@ -96,7 +98,7 @@ export default function ArtistScreen() {
               <Icon name="shuffle" size={24} />
             </Pressable>
             <Pressable onPress={() => playAll(false)} disabled={busy} style={({ pressed }) => [s.bigPlay, pressed && { transform: [{ scale: 0.95 }] }]} accessibilityRole="button" accessibilityLabel={`Spill ${a.name}`}>
-              <Icon name="play" size={40} color={colors.bgDeep} />
+              <Icon name="play" size={40} color="#0B0B0C" />
             </Pressable>
             <Pressable onPress={() => shareItem({ kind: 'artist', title: a.name })} style={s.roundGlass} accessibilityRole="button" accessibilityLabel="Del">
               <Icon name="share" size={22} />
@@ -106,8 +108,8 @@ export default function ArtistScreen() {
       ) : a ? (
         <View style={{ paddingHorizontal: 20 }}>
           <T weight="extrabold" size={44} numberOfLines={2} style={{ letterSpacing: -1.6, lineHeight: 48 }}>{disc?.name ?? a.name}</T>
-          {publikum ? <T size={15} weight="semibold" color="rgba(255,255,255,0.85)" style={{ marginTop: 6 }}>{publikum}</T> : null}
-          <T size={14} color="rgba(255,255,255,0.65)" style={{ marginTop: 3 }}>
+          {publikum ? <T size={15} weight="semibold" color={`rgba(${colors.blekk},0.85)`} style={{ marginTop: 6 }}>{publikum}</T> : null}
+          <T size={14} color={`rgba(${colors.blekk},0.65)`} style={{ marginTop: 3 }}>
             {disc ? `Du har ${owned} av ${total} utgivelser` : `${a.albums.length} album i biblioteket`}
           </T>
           {a.listening?.plays ? (
@@ -228,14 +230,14 @@ function listenTime(min: number) {
   return `${h} t ${min % 60} min`;
 }
 
-const s = StyleSheet.create({
-  roundGlass: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+const useStil = lagStil(colors => StyleSheet.create({
+  roundGlass: { width: 56, height: 56, borderRadius: 28, backgroundColor: `rgba(${colors.blekk},0.16)`, alignItems: 'center', justifyContent: 'center' },
   bigPlay: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   mine: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,107,90,0.16)' },
   actions: { flexDirection: 'row', alignItems: 'center', marginTop: 20 },
   shuffle: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: colors.text },
   play: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 30, paddingBottom: 10 },
-  outline: { height: 34, paddingHorizontal: 16, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', justifyContent: 'center' },
+  outline: { height: 34, paddingHorizontal: 16, borderRadius: 17, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.35)`, justifyContent: 'center' },
   shelf: { paddingHorizontal: 20, gap: 16 },
-});
+}));

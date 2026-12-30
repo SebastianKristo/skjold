@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { bekreft } from '../../../src/prov';
 import { Avatar } from '../../../src/components/Avatar';
 import { useState } from 'react';
@@ -9,12 +10,14 @@ import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { showMenu } from '../../../src/components/Menu';
 import { Button, Card, Chip, ErrorView, Row, T } from '../../../src/components/ui';
-import { colors, fonts, radius } from '../../../src/theme';
+import { fonts, radius } from '../../../src/theme';
 import type { Role, User } from '../../../src/types';
 
 // Admin: brukere som deler de samme kildene. Hver bruker har egne favoritter, «Mest spilt» og Recap.
 
 export default function Users() {
+  const s = useStil();
+  const colors = useFarger();
   const users = useQuery(() => api.users(), []);
   const iOs = bakSkjoldOs(api.token);
   const [adding, setAdding] = useState(false);
@@ -81,6 +84,8 @@ export default function Users() {
 }
 
 function AddUser({ onDone }: { onDone: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
@@ -101,9 +106,9 @@ function AddUser({ onDone }: { onDone: () => void }) {
   };
   return (
     <Card style={{ marginHorizontal: 16, marginTop: 12, padding: 16, gap: 10 }}>
-      <TextInput keyboardAppearance="dark" value={username} onChangeText={setUsername} placeholder="Brukernavn" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Brukernavn" />
-      <TextInput keyboardAppearance="dark" value={displayName} onChangeText={setDisplayName} placeholder="Navn (valgfritt)" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn" />
-      <TextInput keyboardAppearance="dark" value={password} onChangeText={setPassword} placeholder="Passord (minst 8 tegn)" placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" style={s.input} accessibilityLabel="Passord" textContentType="newPassword" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={username} onChangeText={setUsername} placeholder="Brukernavn" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Brukernavn" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={displayName} onChangeText={setDisplayName} placeholder="Navn (valgfritt)" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={password} onChangeText={setPassword} placeholder="Passord (minst 8 tegn)" placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" style={s.input} accessibilityLabel="Passord" textContentType="newPassword" />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Chip label="Bruker" active={role === 'user'} onPress={() => setRole('user')} />
         <Chip label="Admin" active={role === 'admin'} onPress={() => setRole('admin')} />
@@ -115,6 +120,8 @@ function AddUser({ onDone }: { onDone: () => void }) {
 }
 
 function Rename({ user, onDone }: { user: User; onDone: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [username, setUsername] = useState(user.username);
   const [displayName, setDisplayName] = useState(user.displayName ?? '');
   const [msg, setMsg] = useState('');
@@ -123,8 +130,8 @@ function Rename({ user, onDone }: { user: User; onDone: () => void }) {
   return (
     <Card style={{ marginHorizontal: 16, marginTop: 12, padding: 16, gap: 10 }}>
       <T weight="semibold">Endre @{user.username}</T>
-      <TextInput keyboardAppearance="dark" value={displayName} onChangeText={setDisplayName} placeholder="Navn" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn" />
-      <TextInput keyboardAppearance="dark" value={username} onChangeText={setUsername} placeholder="Brukernavn" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Brukernavn" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={displayName} onChangeText={setDisplayName} placeholder="Navn" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={username} onChangeText={setUsername} placeholder="Brukernavn" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Brukernavn" />
       {msg ? <T size={13} color={colors.danger}>{msg}</T> : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button title="Avbryt" variant="ghost" onPress={onDone} />
@@ -135,6 +142,8 @@ function Rename({ user, onDone }: { user: User; onDone: () => void }) {
 }
 
 function ResetPassword({ user, onDone }: { user: User; onDone: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [password, setPassword] = useState('');
   const [msg, setMsg] = useState('');
   const save = () =>
@@ -143,7 +152,7 @@ function ResetPassword({ user, onDone }: { user: User; onDone: () => void }) {
     <Card style={{ marginHorizontal: 16, marginTop: 12, padding: 16, gap: 10 }}>
       <T weight="semibold">Nytt passord for @{user.username}</T>
       <T size={12} color={colors.textDim}>Brukeren blir logget ut på alle enheter.</T>
-      <TextInput keyboardAppearance="dark" value={password} onChangeText={setPassword} placeholder="Minst 8 tegn" placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" style={s.input} accessibilityLabel="Nytt passord" />
+      <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={password} onChangeText={setPassword} placeholder="Minst 8 tegn" placeholderTextColor={colors.textFaint} secureTextEntry autoCapitalize="none" style={s.input} accessibilityLabel="Nytt passord" />
       {msg ? <T size={13} color={colors.danger}>{msg}</T> : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button title="Avbryt" variant="ghost" onPress={onDone} />
@@ -153,9 +162,9 @@ function ResetPassword({ user, onDone }: { user: User; onDone: () => void }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
   role: { paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
   input: { height: 46, borderRadius: radius.md, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 15, borderWidth: 1, borderColor: colors.line },
-});
+}));

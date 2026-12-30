@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Platform, View, type GestureResponderEvent } from 'react-native';
 
@@ -5,6 +6,7 @@ import { Animated, Platform, View, type GestureResponderEvent } from 'react-nati
 // tykkere og lysere mens du drar. `live`: onChange mens du drar (volum); ellers når du slipper (spoling).
 
 export function AppleBar({ value, onChange, onDrag, live, label, height = 7 }: { value: number; onChange: (v: number) => void; onDrag?: (v: number | null) => void; live?: boolean; label: string; height?: number }) {
+  const colors = useFarger();
   const [w, setW] = useState(1);
   const [drag, setDrag] = useState<number | null>(null);
   const ref = useRef<ComponentRef<typeof View>>(null);
@@ -39,8 +41,8 @@ export function AppleBar({ value, onChange, onDrag, live, label, height = 7 }: {
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => onChange(Math.max(0, Math.min(1, v + (e.nativeEvent.actionName === 'increment' ? 0.05 : -0.05))))}
     >
-      <Animated.View style={{ height: h, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
-        <Animated.View style={{ height: '100%', width: `${v * 100}%`, backgroundColor: drag != null ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.62)' }} />
+      <Animated.View style={{ height: h, borderRadius: 99, backgroundColor: `rgba(${colors.blekk},0.22)`, overflow: 'hidden' }}>
+        <Animated.View style={{ height: '100%', width: `${v * 100}%`, backgroundColor: drag != null ? `rgba(${colors.blekk},0.95)` : `rgba(${colors.blekk},0.62)` }} />
       </Animated.View>
     </View>
   );

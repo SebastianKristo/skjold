@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { select, tap } from '../haptics';
 import { Platform, ActivityIndicator, Animated, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
@@ -8,11 +9,13 @@ import { api } from '../api';
 import { offline } from '../offline';
 import { logoSvg } from '../logos';
 import { Glass, LIQUID_GLASS } from './Glass';
-import { colors, fonts, placeholderColor, radius, sourceColor } from '../theme';
+import { fonts, placeholderColor, radius, sourceColor } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { DUR, inn } from '../motion';
 
-export function T({ style, weight = 'regular', size = 15, color = colors.text, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string }) {
+export function T({ style, weight = 'regular', size = 15, color: valgtFarge, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string }) {
+  const colors = useFarger();
+  const color = valgtFarge === undefined ? colors.text : valgtFarge;
   return <Text {...rest} style={[{ fontFamily: fonts[weight], fontSize: size, color }, style]} />;
 }
 
@@ -37,6 +40,8 @@ export function Logo({ id, size }: { id: string; size: number }) {
 export function Toppknapp({ icon, label, onPress, glass, overBilde, size, color }: {
   icon: IconName; label: string; onPress: () => void; glass?: boolean; overBilde?: boolean; size?: number; color?: string;
 }) {
+  const styles = useStiler();
+  const colors = useFarger();
   if (Platform.OS !== 'android') {
     const knapp = <IconButton icon={icon} label={label} size={size} color={color} onPress={onPress} />;
     return glass ? <Glass interactive radius={22} style={{ width: 44, height: 44 }}>{knapp}</Glass> : knapp;
@@ -44,7 +49,7 @@ export function Toppknapp({ icon, label, onPress, glass, overBilde, size, color 
   if (icon === 'plus' && !overBilde) return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); onPress(); }}
       style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: colors.accent }}>
-      <Icon name="plus" size={25} color="#300e0a" />
+      <Icon name="plus" size={25} color={colors.lys ? colors.bgDeep : '#300e0a'} />
     </Pressable>
   );
   if (icon === 'back') return (
@@ -71,7 +76,10 @@ export function Toppknapp({ icon, label, onPress, glass, overBilde, size, color 
   );
 }
 
-export function IconButton({ icon, onPress, label, size = 22, color = colors.text, style, active }: { icon: IconName; onPress?: () => void; label: string; size?: number; color?: string; style?: StyleProp<ViewStyle>; active?: boolean }) {
+export function IconButton({ icon, onPress, label, size = 22, color: valgtFarge, style, active }: { icon: IconName; onPress?: () => void; label: string; size?: number; color?: string; style?: StyleProp<ViewStyle>; active?: boolean }) {
+  const styles = useStiler();
+  const colors = useFarger();
+  const color = valgtFarge === undefined ? colors.text : valgtFarge;
   return (
     <Pressable onPress={onPress ? () => { tap(); onPress(); } : undefined} accessibilityRole="button" accessibilityLabel={label} hitSlop={6} style={({ pressed }) => [styles.iconBtn, active && { backgroundColor: colors.surface3 }, pressed && { opacity: 0.6 }, style]}>
       <Icon name={icon} size={size} color={color} />
@@ -79,9 +87,11 @@ export function IconButton({ icon, onPress, label, size = 22, color = colors.tex
   );
 }
 
-export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
+export function Chip({ label, active, onPress, stortTreff = false }: { label: string; active?: boolean; onPress?: () => void; stortTreff?: boolean }) {
+  const styles = useStiler();
+  const colors = useFarger();
   return (
-    <Pressable onPress={onPress ? () => { select(); onPress(); } : undefined} accessibilityRole="button" accessibilityState={{ selected: active }}>
+    <Pressable onPress={onPress ? () => { select(); onPress(); } : undefined} style={stortTreff ? styles.treff : undefined} accessibilityRole="button" accessibilityState={{ selected: active }}>
       {active ? (
         <View style={[styles.chip, { backgroundColor: colors.text }]}>
           <T size={13} weight="semibold" color={colors.bg}>{label}</T>
@@ -96,6 +106,8 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
 }
 
 export function Button({ title, onPress, variant = 'primary', icon, disabled, loading, style }: { title: string; onPress?: () => void; variant?: 'primary' | 'secondary' | 'ghost'; icon?: IconName; disabled?: boolean; loading?: boolean; style?: StyleProp<ViewStyle> }) {
+  const styles = useStiler();
+  const colors = useFarger();
   const bg = variant === 'primary' ? colors.accent : variant === 'secondary' ? colors.surface3 : 'transparent';
   const fg = variant === 'primary' ? colors.bgDeep : colors.text;
   if (LIQUID_GLASS && variant !== 'ghost') {
@@ -123,6 +135,8 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
 }
 
 export function SectionHeader({ title, kicker, action, onAction }: { title: string; kicker?: string; action?: string; onAction?: () => void }) {
+  const styles = useStiler();
+  const colors = useFarger();
   return (
     <View style={styles.sectionHeader}>
       <View style={{ flex: 1 }}>
@@ -139,6 +153,7 @@ export function SectionHeader({ title, kicker, action, onAction }: { title: stri
 }
 
 export function SourceBadge({ sourceId }: { sourceId: string }) {
+  const styles = useStiler();
   const label = sourceId.replace(/\d+$/, '').toUpperCase();
   return (
     <View style={[styles.badge, { backgroundColor: sourceColor(sourceId) }]}>
@@ -152,6 +167,8 @@ export function SourceBadge({ sourceId }: { sourceId: string }) {
  * Vises først etter 200 ms og toner inn, så raske svar ikke gir et blink.
  */
 export function Loading() {
+  const styles = useStiler();
+  const colors = useFarger();
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const t = setTimeout(() => inn(v, 1, DUR.middels).start(), 200);
@@ -167,6 +184,8 @@ export function Loading() {
 }
 
 export function ErrorView({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const styles = useStiler();
+  const colors = useFarger();
   return (
     <View style={[styles.center, { gap: 12 }]}>
       <T color={colors.textDim} style={{ textAlign: 'center' }}>{message}</T>
@@ -176,6 +195,7 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry?: () 
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  const styles = useStiler();
   return (
     <View style={[styles.center, { gap: 8, paddingVertical: 40 }]}>
       <T weight="bold" size={17}>{title}</T>
@@ -185,6 +205,8 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function Warnings({ warnings }: { warnings?: { sourceId: string; message: string }[] }) {
+  const styles = useStiler();
+  const colors = useFarger();
   if (!warnings?.length) return null;
   return (
     <View style={styles.warn}>
@@ -199,6 +221,7 @@ export function Warnings({ warnings }: { warnings?: { sourceId: string; message:
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const styles = useStiler();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
@@ -228,6 +251,8 @@ let lastScroll = 0;
 export const noteScroll = () => { lastScroll = Date.now(); };
 
 export function Row({ children, onPress, style, ...rest }: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const styles = useStiler();
+  const colors = useFarger();
   return (
     <TapPressable {...rest} onPress={onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }, style]}>
       {children}
@@ -235,9 +260,10 @@ export function Row({ children, onPress, style, ...rest }: PressableProps & { ch
   );
 }
 
-export const styles = StyleSheet.create({
+export const useStiler = lagStil(colors => StyleSheet.create({
   toppSirkel: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  treff: { minHeight: 44, justifyContent: 'center' },
   chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center' },
   button: { height: 46, paddingHorizontal: 18, borderRadius: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sectionHeader: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 16, paddingTop: 24, paddingBottom: 12, gap: 12 },
@@ -247,4 +273,4 @@ export const styles = StyleSheet.create({
   warn: { marginHorizontal: 16, marginTop: 12, padding: 12, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, gap: 4 },
   card: { backgroundColor: colors.surface2, borderRadius: radius.lg, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 60 },
-});
+}));

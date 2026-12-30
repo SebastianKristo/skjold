@@ -1,3 +1,4 @@
+import { HalvtSvar, lesJson } from './helSvar';
 import { bibliotek } from './demo/bibliotek';
 import { Asset as DemoAsset } from 'expo-asset';
 import { hentCloud } from './Installasjon';
@@ -11,7 +12,10 @@ import { tomSideDisk } from './sideDisk';
 import { bakSkjoldOs, oktenUte } from './skjoldOs';
 import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
+import { LAAS_STOPP, skalLaases } from './innlogging/laas';
 import { PLASSHOLDER as P } from './innlogging/plassholder';
+import { settTillit, tillitAvvist, type Utsteder } from '../modules/skjold-tillit';
+import { toast } from './toast';
 import { innloggingsAdresse, erGammelStandard, rangerAdresser, slag, velgAdresse } from './adressevalg';
 import { bildeNokkel, friskAdresse, utenToken } from './tokenUrl';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
@@ -158,6 +162,8 @@ class Api {
   osUrl = '';
   /** Tilgangen ble avvist av serveren, og brukeren må koble til på nytt. */
   utlopt = false;
+  /** Utstederen de lokale adressene er låst til. */
+  private utsteder: Utsteder | null = null;
   token = '';
   godkjennOkt = 0;
   private godkjenning?: Godkjenning;
@@ -213,6 +219,11 @@ class Api {
         await setItem(KEY_OS, this.osUrl).catch(() => undefined);
       }
     }
+    if (this.osUrl) {
+      try { this.utsteder = JSON.parse((await getItem(KEY_UTSTEDER)) ?? 'null'); } catch { this.utsteder = null; }
+    }
+    // Før første kall til serveren.
+    this.laasLokale();
     try {
       this.user = JSON.parse(user ?? 'null');
     } catch {
@@ -345,6 +356,12 @@ class Api {
     // Serveren ble glemt eller endret mens vi prøvde: svaret gjelder ikke lenger.
     if (sett() !== for_) return;
     if (!next) logg('adresse', 'ingen av adressene svarer');
+    // Den lokale adressen svarte med et annet sertifikat. Ingenting er sendt dit. Vis det bare når ingen adresse virker:
+    // på et annet nett kan det være en helt annen maskin som har samme adresse.
+    if (tillitAvvist()) {
+      logg('adresse', 'kjennemerket stemmer ikke');
+      if (!next) toast(LAAS_STOPP, 8000);
+    }
     if (!this.demo && next && next !== this.serverUrl) {
       logg('adresse', `bytter fra ${slag(this.serverUrl)} til ${slag(next)}`);
       this.serverUrl = next;
@@ -373,6 +390,7 @@ class Api {
     this.externalUrl = external.trim() ? normalizeUrl(external) : '';
     const nye = [this.localUrl, this.externalUrl];
     this.fjernet = nye.some(Boolean) && gamle.includes(this.serverUrl) && !nye.includes(this.serverUrl) ? this.serverUrl : '';
+    this.laasLokale();
     this.emit();
     await setItem(KEY_LOCAL, this.localUrl || null);
     await setItem(KEY_EXTERNAL, this.externalUrl || null);
@@ -434,16 +452,27 @@ class Api {
 
   /** Gir `{ twoFactor: true }` når passordet stemmer, men brukeren har tofaktor og koden mangler. */
   /** `os`: Skjold OS tilgangen kom fra, adressene den oppga for Musikk, og utstederen når den er hentet. */
-  async useSkjoldDevice(url: string, token: string, profile: unknown, os?: { url: string; lokal: string; ekstern: string; utsteder?: { pin: string; der: string } | null }) {
+  async useSkjoldDevice(url: string, token: string, profile: unknown, os?: { url: string; lokal: string; ekstern: string; utsteder?: Utsteder | null }) {
     if (!url.startsWith("https://") || !ENHET.test(token) || !profile || typeof profile !== "object") throw Error("Ugyldig enhetsøkt");
     await this.setAddresses(os ? os.lokal : url, os ? os.ekstern : "");
     await this.settOs(os?.url ?? '', os?.utsteder);
     await this.adopt(url, {token, user: profile as User});
   }
 
+  /**
+   * Lås de lagrede lokale adressene til utstederen fra Skjold OS (modules/skjold-tillit). `ekstra` brukes mens en ny
+   * paring prøves, før noe er lagret. Offentlige adresser har alltid vanlig kontroll.
+   */
+  laasLokale(ekstra?: { adresser: string[]; utsteder: Utsteder | null }) {
+    const adresser = ekstra?.adresser ?? [this.localUrl, this.externalUrl];
+    settTillit(adresser.filter(skalLaases).flatMap((a) => a.match(/^https:\/\/([^/:]+)/i)?.[1] ?? []), ekstra ? ekstra.utsteder : this.utsteder);
+  }
+
   /** Skjold OS denne innloggingen hører til. Tom adresse glemmer den og utstederen. */
-  private async settOs(url: string, utsteder?: { pin: string; der: string } | null) {
+  private async settOs(url: string, utsteder?: Utsteder | null) {
     this.osUrl = url;
+    this.utsteder = url ? utsteder ?? null : null;
+    this.laasLokale();
     if (Platform.OS === 'web') return;
     await setItem(KEY_OS, url || null);
     await setItem(KEY_UTSTEDER, url && utsteder ? JSON.stringify(utsteder) : null);
@@ -678,6 +707,8 @@ class Api {
   }
 
   demo?: ReturnType<typeof bibliotek>;
+  /** Serveren svarte ikke sist, og telefonen klarer seg selv (sok.ts). Første vellykkede svar slår det av. */
+  utenServer = false;
   private original?: {serverUrl:string;localUrl:string;externalUrl:string;user:User|null};
   private lyd:string[]=[];
   private motiv:string[]=[];
@@ -752,7 +783,7 @@ class Api {
     return gone;
   }
 
-  private async req<T>(path: string, init: { method?: string; body?: unknown } = {}, again = false): Promise<T> {
+  private async req<T>(path: string, init: { method?: string; body?: unknown } = {}, again = false, avkuttet = false): Promise<T> {
     if (this.demo) return this.demo.kall(path,init.method || 'GET',init.body) as T;
     const token = this.token;
     const method = init.method ?? 'GET';
@@ -766,8 +797,13 @@ class Api {
           ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      }, method === 'GET' ? FRIST_HENT : FRIST_ENDRE, async (res) => ({ res, body: res.status === 204 || res.status === 401 ? {} : await res.json().catch(() => ({})) })));
+      }, method === 'GET' ? FRIST_HENT : FRIST_ENDRE, async (res) => ({ res, body: res.status === 204 || res.status === 401 ? {} : await lesJson(res, res.ok && method === 'GET') })));
     } catch (e) {
+      // Forbindelsen brøt midt i svaret (vanlig på mobilnett): prøv én gang til.
+      if (e instanceof HalvtSvar) {
+        if (!avkuttet) return this.req<T>(path, init, again, true);
+        throw new ApiError(0, 'Svaret fra serveren kom ikke helt fram. Prøv igjen.');
+      }
       if (e instanceof ApiError) throw e;
       throw new ApiError(0, 'Fikk ikke kontakt med serveren');
     }
@@ -789,6 +825,7 @@ class Api {
     }
     if (res.status === 204) return undefined as T;
     if (!res.ok) throw new ApiError(res.status, body.error ?? unreachable(res.status));
+    this.utenServer = false;
     return body as T;
   }
 
@@ -853,7 +890,7 @@ class Api {
    * kommer med en gang (YouTube gir ofte bilder på over 2000 px). Andre nettadresser brukes som de er.
    */
   imageUrl(url: string, size = 400) {
-    if (!this.serverUrl || !/^https:\/\/[^/]*(googleusercontent\.com|ggpht\.com|ytimg\.com|mzstatic\.com)\//i.test(url)) return url;
+    if (!this.serverUrl || this.utenServer || !/^https:\/\/[^/]*(googleusercontent\.com|ggpht\.com|ytimg\.com|mzstatic\.com)\//i.test(url)) return url;
     return `${this.serverUrl}/api/img?${new URLSearchParams({ u: url, s: String(size), t: this.token })}`;
   }
 
@@ -1001,7 +1038,7 @@ class Api {
       .then((r) => ({ ...r, tracks: r.tracks.map((x) => (x.url?.startsWith('/') ? { ...x, url: this.absolute(x.url) } : x)) }));
   lyrics = (t: Track) =>
     this.req<{ lyrics: Lyrics | null }>(
-      `/api/lyrics/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,
+      `/api/lyrics/${encodeURIComponent(t.id)}?unison=1&${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,
     );
   /** Våre egne serveradresser (den som brukes nå, lokal og ekstern). */
   private servere() {

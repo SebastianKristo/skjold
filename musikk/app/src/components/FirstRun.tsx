@@ -1,3 +1,4 @@
+import { Kontoramme, skrivebord } from './Kontoramme';
 // Velkomst og «Logg inn med Skjold» etter Studio-fasiten (Velkomst.html og Innlogging.html), bygget i React Native.
 // Bakgrunnen går helt ut under statusfeltet og hjemindikatoren. Innholdet holder seg innenfor trygge områder.
 // Appen sender aldri passord: brukeren godkjenner i Skjold OS med en kode (src/innlogging).
@@ -150,7 +151,7 @@ function Skyv({ onFerdig, rolig }: { onFerdig: () => void; rolig: boolean }) {
       </View>
       <Animated.View style={{ width: '72%', transform: [{ translateX: x }] }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Logg inn med Skjold" onPress={onFerdig}
-          style={({ pressed }) => ({ minHeight: 56, borderRadius: 28, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 12, opacity: pressed ? 0.9 : 1 })}>
+          style={({ pressed }) => ({ minHeight: 56, borderRadius: 28, backgroundColor: skrivebord ? '#ff7866' : '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 12, opacity: pressed ? 0.9 : 1 })}>
           <Stolper hoyde={20} />
           <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={{ color: '#101014', fontFamily: fonts.semibold, fontSize: 16, flexShrink: 1 }}>Logg inn med Skjold</Text>
         </Pressable>
@@ -203,7 +204,7 @@ function Tilbake({ f, onPress }: { f: Farger; onPress: () => void }) {
 
 /** `login` åpner serversteget i app/login.tsx. `lokal` styrer Skjold-enheter på samme nett uten konto. */
 export function FirstRun({ done, login, lokal, start = 'velkomst', utlopt }: { name: string; done: () => void; login?: () => void; lokal?: () => void; start?: 'velkomst' | 'valg' | 'adresse'; utlopt?: boolean }) {
-  const mork = useColorScheme() !== 'light';
+  const mork = useColorScheme() !== 'light' || skrivebord;
   const f = farger(mork);
   const rolig = useReducedMotion();
   const safe = useSafeAreaInsets();
@@ -327,14 +328,15 @@ export function FirstRun({ done, login, lokal, start = 'velkomst', utlopt }: { n
       <StatusBar barStyle="light-content" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never" bounces={false}
-          contentContainerStyle={{ flexGrow: 1, paddingBottom: safe.bottom + 16 }}>
-          <View style={brett ? { width: kolonne, alignSelf: 'center', marginTop: safe.top + 24, borderRadius: 36, overflow: 'hidden' } : undefined}>
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: skrivebord ? 0 : safe.bottom + 16 }}>
+          {!skrivebord && <View style={brett ? { width: kolonne, alignSelf: 'center', marginTop: safe.top + 24, borderRadius: 36, overflow: 'hidden' } : undefined}>
             <Topp hoyde={brett ? toppHoyde - safe.top : toppHoyde} bredde={brett ? kolonne : width} topp={brett ? 0 : safe.top} lav={lav} rolig={rolig} demo={steg === 'velkomst' && Platform.OS === 'web' ? () => void demo() : undefined} opptatt={opptatt} />
-          </View>
-          <Animated.View style={{ flexGrow: 1, width: kolonne, alignSelf: 'center', paddingHorizontal: 24, paddingLeft: 24 + (brett ? 0 : safe.left), paddingRight: 24 + (brett ? 0 : safe.right), paddingTop: lav ? 22 : 30, gap: 14, opacity: inn, transform: [{ translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>
+          </View>}
+          <Kontoramme demo={steg === 'velkomst' ? () => void demo() : undefined} opptatt={opptatt}>
+          <Animated.View style={{ ...(skrivebord ? {} : { flexGrow: 1, width: kolonne, alignSelf: 'center' as const, paddingHorizontal: 24, paddingLeft: 24 + (brett ? 0 : safe.left), paddingRight: 24 + (brett ? 0 : safe.right), paddingTop: lav ? 22 : 30 }), gap: 14, opacity: inn, transform: [{ translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>
             {steg === 'velkomst' ? (
               <>
-                <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={{ ...overskrift, fontSize: 32, lineHeight: 38 }}>Din musikk overalt</Text>
+                <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={{ ...overskrift, fontSize: skrivebord ? 44 : 32, lineHeight: skrivebord ? 52 : 38 }}>Din musikk overalt</Text>
                 <Text maxFontSizeMultiplier={1.8} style={brod}>Samle album, spillelister og podkaster i ett bibliotek.</Text>
                 {feil ? <Text accessibilityLiveRegion="polite" style={{ color: colors.danger, fontFamily: fonts.medium, fontSize: 14 }}>{feil}</Text> : null}
                 <View style={{ flexGrow: 1, minHeight: 24 }} />
@@ -390,6 +392,7 @@ export function FirstRun({ done, login, lokal, start = 'velkomst', utlopt }: { n
               </>
             ) : null}
           </Animated.View>
+          </Kontoramme>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>

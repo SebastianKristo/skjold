@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -26,6 +27,7 @@ function anslag(width: number, height: number, bottom: number, left: number, rig
 }
 
 export function SpillerArk({ children }: { children: (api: ArkApi) => ReactNode }) {
+  const colors = useFarger();
   const { width, height } = useWindowDimensions();
   const { bottom, left, right } = useSafeAreaInsets();
   const rolig = useReduceMotion();
@@ -80,7 +82,7 @@ export function SpillerArk({ children }: { children: (api: ArkApi) => ReactNode 
   // Klipp den store spilleren uten å strekke omslaget. Den ekte minispilleren ligger under.
   const innhold = useAnimatedStyle(() => ({ opacity: rolig ? 1 : Math.min(1, (1 - p.value) * 2) }));
   return (
-    <Animated.View style={[{ position: 'absolute', overflow: 'hidden', backgroundColor: android ? '#262626' : '#262629' }, ramme]}>
+    <Animated.View style={[{ position: 'absolute', overflow: 'hidden', backgroundColor: colors.lys ? colors.surface2 : android ? '#262626' : '#262629' }, ramme]}>
       <Animated.View style={[{ width, height }, innhold]}>{children(api)}</Animated.View>
     </Animated.View>
   );

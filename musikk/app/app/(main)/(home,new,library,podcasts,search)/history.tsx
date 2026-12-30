@@ -1,3 +1,4 @@
+import { useFarger } from '../../../src/tema';
 import { toast } from '../../../src/toast';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -7,7 +8,6 @@ import { player } from '../../../src/player';
 import { Screen } from '../../../src/components/Screen';
 import { TrackRow } from '../../../src/components/media';
 import { ErrorView, T } from '../../../src/components/ui';
-import { colors } from '../../../src/theme';
 import type { Track } from '../../../src/types';
 
 // Historikk (som «Nylig spilt» i Apple Music og YT Music): alt du har spilt, nyeste først, delt opp i dager.
@@ -29,6 +29,7 @@ function dayLabel(iso: string) {
 }
 
 export default function History() {
+  const colors = useFarger();
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { toast } from '../toast';
 import { success } from '../haptics';
 import { dismissTrack } from '../dismissed';
@@ -25,6 +26,8 @@ import { showMenu, type MenuAction } from './Menu';
 import { Cover, Row, SourceBadge, T, noteScroll, TapPressable } from './ui';
 
 export function AlbumCard({ album, size = 140, onOpen }: { album: Album; size?: number; onOpen?: () => void }) {
+  const styles = useStiler();
+  const colors = useFarger();
   const [hover, setHover] = useState(false);
   const playAlbum = () => api.album(album.id).then((a) => { if (a.tracks.length) player.playList(a.tracks, 0); }).catch(() => undefined);
   return (
@@ -66,6 +69,7 @@ export function AlbumRow({ albums, size = 140 }: { albums: Album[]; size?: numbe
 }
 
 export function PlaylistRow({ playlist }: { playlist: Playlist }) {
+  const colors = useFarger();
   return (
     <Row onPress={() => go(`/playlist/${encodeURIComponent(playlist.id)}`)} accessibilityRole="button">
       <Cover coverId={playlist.coverId} seed={playlist.id} size={56} rounded={10} />
@@ -111,6 +115,8 @@ export function TrackRow(p: TrackRowProps) {
 const lenkeTil = (sti: string) => (e: GestureResponderEvent) => { (e as unknown as { stopPropagation?: () => void })?.stopPropagation?.(); go(sti); };
 
 function TrackRowInner({ track, onPress, showCover = true, index, select, onLongPress, column }: TrackRowProps) {
+  const mstyles = useMstylesStil();
+  const colors = useFarger();
   const current = useCurrentId() === track.id;
   const [hover, setHover] = useState(false);
   const showBox = Boolean(select && (hover || select.active || select.checked));
@@ -123,7 +129,7 @@ function TrackRowInner({ track, onPress, showCover = true, index, select, onLong
       onHoverOut={() => setHover(false)}
       accessibilityRole="button"
       accessibilityLabel={`Spill ${track.title}`}
-      style={[{ minHeight: 62 }, select?.checked && { backgroundColor: 'rgba(255,255,255,0.06)' }]}
+      style={[{ minHeight: 62 }, select?.checked && { backgroundColor: `rgba(${colors.blekk},0.06)` }]}
     >
       {showCover ? (
         <Cover coverId={track.coverId} seed={track.albumId ?? track.id} size={48} rounded={8} />
@@ -290,16 +296,16 @@ export function trackMenu(t: Track, opts: { naviger?: (path: string) => void } =
   });
 }
 
-const styles = StyleSheet.create({
+const useStiler = lagStil(colors => StyleSheet.create({
   hoverPlay: {
     position: 'absolute', right: 8, bottom: 8, width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accent,
     alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 8,
   },
-});
+}));
 
-const mstyles = StyleSheet.create({
-  box: { width: 22, height: 22, marginHorizontal: 6, borderRadius: 4, borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', alignItems: 'center', justifyContent: 'center' },
+const useMstylesStil = lagStil(colors => StyleSheet.create({
+  box: { width: 22, height: 22, marginHorizontal: 6, borderRadius: 4, borderWidth: 2, borderColor: `rgba(${colors.blekk},0.6)`, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   // Kolonnen på brede skjermer: litt smalere enn tittelen, så lengden står nær.
   col: { flex: 0.8, minWidth: 0, paddingHorizontal: 12 },
-});
+}));

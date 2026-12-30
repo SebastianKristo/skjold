@@ -1,7 +1,7 @@
+import { lagStil, useFarger } from '../tema';
 import { useLinjedrag } from './useLinjedrag';
 import { StyleSheet, View } from 'react-native';
 import { formatDuration } from '../hooks';
-import { colors } from '../theme';
 import { IconButton, T } from '../components/ui';
 
 export type Transport = 'previous' | 'playpause' | 'next';
@@ -12,7 +12,9 @@ export function Avspilling({ spiller, posisjon = 0, varighet = 0, lyst = false, 
   spiller: boolean; posisjon?: number; varighet?: number; direkte?: boolean; tidUnder?: boolean; lyst?: boolean;
   spol?: (sek: number) => void; send: (handling: Transport) => void;
 }) {
-  const blekk = lyst ? colors.bgDeep : colors.text;
+  const s = useStil();
+  const colors = useFarger();
+  const blekk = lyst ? '#0B0B0C' : colors.text;
   const tekst = lyst ? blekk : colors.textDim;
   const drag = useLinjedrag(varighet, spol);
   const tidNa = Math.max(0, Math.min(drag.verdi ?? posisjon, varighet));
@@ -40,16 +42,16 @@ export function Avspilling({ spiller, posisjon = 0, varighet = 0, lyst = false, 
     <View style={s.rad}>
       <IconButton icon="prev" color={blekk} label="Forrige" size={26} onPress={() => send('previous')} />
       <IconButton style={[s.spill, lyst && { backgroundColor: '#FFF0CB' }]} icon={spiller ? 'pause' : 'play'} label={spiller ? 'Pause' : 'Spill'}
-        size={28} color={colors.bgDeep} onPress={() => send('playpause')} />
+        size={28} color={lyst ? '#0B0B0C' : colors.bgDeep} onPress={() => send('playpause')} />
       <IconButton icon="next" color={blekk} label="Neste" size={26} onPress={() => send('next')} />
     </View>
   </>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   tidslinje: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   spor: { height: 4, borderRadius: 2 },
   knott: { position: 'absolute', right: -5, top: -3, width: 10, height: 10, borderWidth: 3, borderRadius: 5 },
   rad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
   spill: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.text },
-});
+}));

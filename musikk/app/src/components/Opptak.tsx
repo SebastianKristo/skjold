@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { bekreft, prov } from '../prov';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
@@ -9,7 +10,7 @@ import { api } from '../api';
 import { useQuery } from '../hooks';
 import { go } from '../nav';
 import { toast } from '../toast';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 import type { OpptakKategori, OpptakStatus, RadioKanal } from '../radioTypes';
 
 export const PRIVAT = 'Opptak er bare for privat bruk.';
@@ -34,6 +35,8 @@ export function useOpptak() {
  * Sangene deles opp når kanalen bytter tittel, og lagres i KLANG_OPPTAK_DIR.
  */
 export function OpptakPanel({ k }: { k: RadioKanal }) {
+  const s = useStil();
+  const colors = useFarger();
   const q = useOpptak();
   const d: OpptakStatus | undefined = q.data;
   const [apen, setApen] = useState(false);
@@ -147,6 +150,8 @@ export function OpptakPanel({ k }: { k: RadioKanal }) {
 
 /** Lista over opptak: pågående, planlagte og lagrede sanger gruppert etter kategori. */
 export function OpptakListe() {
+  const s = useStil();
+  const colors = useFarger();
   const q = useOpptak();
   const d = q.data;
   if (!d) return q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : <Loading />;
@@ -221,7 +226,7 @@ export function OpptakListe() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   knapp: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingHorizontal: 14, borderRadius: 16, backgroundColor: colors.surface2 },
   opptar: { borderWidth: 1, borderColor: colors.accent, backgroundColor: 'rgba(255,107,90,0.12)' },
   rod: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.accent },
@@ -234,4 +239,4 @@ const s = StyleSheet.create({
   overskrift: { marginTop: 14, marginBottom: 4 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   sang: { paddingVertical: 6 },
-});
+}));

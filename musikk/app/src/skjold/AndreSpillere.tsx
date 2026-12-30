@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { finnCast, velgCast } from '../cast/chromecast';
 import { Hoyttalere } from './Hoyttalere';
 import { TaOver } from './TaOver';
@@ -21,7 +22,6 @@ import { Pressable } from '../components/Trykk';
 import { Button, T } from '../components/ui';
 import { useQuery } from '../hooks';
 import { player, usePlayerValue } from '../player';
-import { colors } from '../theme';
 
 export function useUtganger() {
   const [synlig, settSynlig] = useState(false);
@@ -42,6 +42,7 @@ export function useUtganger() {
 export function AndreSpillere({ oppdatert, server, sky }: {
   oppdatert?: EnhetRad[]; server: ReturnType<typeof useUtganger>; sky: Output[];
 }) {
+  const colors = useFarger();
   const [cast, settCast] = useState<Output[]>([]);
   const [castFeil, settCastFeil] = useState('');
   const [venter, settVenter] = useState(false);
@@ -147,6 +148,7 @@ export function AndreSpillere({ oppdatert, server, sky }: {
 
 // Åpning skal ikke flytte køen. Bruk samme styringsvei som Cast til brukeren velger utgang.
 function Spillerstyring({ o, aktiv }: { o: Output; aktiv: boolean }) {
+  const colors = useFarger();
   const [status, settStatus] = useState<OutputStatus>();
   const [feil, settFeil] = useState('');
   const [ny, oppdater] = useState(0);

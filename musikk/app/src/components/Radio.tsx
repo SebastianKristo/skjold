@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { bekreft } from '../prov';
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -12,7 +13,7 @@ import { useDebounced, useQuery, useSvar } from '../hooks';
 import { kanalForkortelse, playRadio, useRadioNa, velgRom } from '../radio';
 import { toast } from '../toast';
 import { go, åpneSpiller } from '../nav';
-import { colors, fonts, placeholderColor } from '../theme';
+import { fonts, placeholderColor } from '../theme';
 import type { RadioFavoritt, RadioKanal } from '../radioTypes';
 
 const android = Platform.OS === 'android';
@@ -92,6 +93,8 @@ export function kanalMeny(k: RadioKanal, favoritter: RadioFavoritt[], etter: () 
 
 /** Én kanal i en liste: logo, navn, sjanger og format, og DIREKTE-merket. */
 export function KanalRad({ k, onPress, onMenu, aktiv }: { k: RadioKanal; onPress: () => void; onMenu: () => void; aktiv?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   return (
     <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [s.rad, pressed && { backgroundColor: colors.surface }]} accessibilityRole="button" accessibilityLabel={`Spill ${k.navn}`}>
       <KanalLogo k={k} size={48} />
@@ -109,6 +112,8 @@ export function KanalRad({ k, onPress, onMenu, aktiv }: { k: RadioKanal; onPress
 
 /** Radio i Media-fanen: favoritt 1–4, søk, sjangre, norske kanaler og egne kanaler. */
 export function RadioView({ inputRef }: { inputRef: React.RefObject<React.ComponentRef<typeof TextInput> | null> }) {
+  const s = useStil();
+  const colors = useFarger();
   const [q, setQ] = useState('');
   const dq = useDebounced(q.trim(), 300);
   const [valg, setValg] = useState(0);
@@ -239,7 +244,7 @@ function FavLogo({ k }: { k: RadioKanal }) {
   return <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>{w ? <KanalLogo k={k} size={w} rounded={14} /> : null}</View>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   topp: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
   androidPluss: { width: 52, height: 52, backgroundColor: colors.accent, borderRadius: 26, borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   pluss: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
@@ -255,4 +260,4 @@ const s = StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
   opptakIkon: { width: 48, height: 48, borderRadius: 12, backgroundColor: 'rgba(255,107,90,0.14)', alignItems: 'center', justifyContent: 'center' },
   direkte: { borderWidth: 1, borderColor: colors.accent, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-});
+}));

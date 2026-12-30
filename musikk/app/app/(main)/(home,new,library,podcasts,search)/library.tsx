@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { bibliotekRute } from '../../../src/brettLayout';
 import { spillelisteMeny } from '../../../src/components/SpillelisteMeny';
 import { flyttListe } from '../../../src/spillelisteValg';
@@ -14,7 +15,7 @@ import { go } from '../../../src/nav';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { Cover, ErrorView, Loading, T } from '../../../src/components/ui';
-import { colors, fonts, radius } from '../../../src/theme';
+import { fonts, radius } from '../../../src/theme';
 import { OFFLINE_SUPPORTED, useOffline } from '../../../src/offline';
 
 const android = Platform.OS === 'android';
@@ -29,6 +30,8 @@ type Item = { kind: Kind; id: string; title: string; subtitle: string; coverId?:
 const LABEL: Record<Kind, string> = { playlist: 'Spilleliste', album: 'Album', artist: 'Artist' };
 
 export default function Library() {
+  const s = useStil();
+  const colors = useFarger();
   const off = useOffline();
   const dl = OFFLINE_SUPPORTED ? off.usage() : null;
   // Mobil: bare spillelistene som standard; album og artister via filtrene (som i Spotify).
@@ -171,7 +174,7 @@ export default function Library() {
 
       {creating ? (
         <View style={s.newRow}>
-          <TextInput keyboardAppearance="dark" value={name} onChangeText={setName} autoFocus placeholder="Navn på ny spilleliste" placeholderTextColor={colors.textFaint} style={s.input} onSubmitEditing={() => void create()} returnKeyType="done" accessibilityLabel="Navn på ny spilleliste" />
+          <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={name} onChangeText={setName} autoFocus placeholder="Navn på ny spilleliste" placeholderTextColor={colors.textFaint} style={s.input} onSubmitEditing={() => void create()} returnKeyType="done" accessibilityLabel="Navn på ny spilleliste" />
           <Pressable onPress={() => void create()} style={s.make} accessibilityRole="button"><T weight="bold" color={colors.bgDeep}>Lag</T></Pressable>
         </View>
       ) : null}
@@ -204,7 +207,7 @@ export default function Library() {
           ) : null}
           {!filter ? (
             <Pressable onPress={() => go('/history')} style={{ width: cell }} accessibilityRole="button">
-              <View style={{ width: cell, height: cell, borderRadius: 8, backgroundColor: '#2C2638', alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: cell, height: cell, borderRadius: 8, backgroundColor: colors.lys ? colors.surface2 : '#2C2638', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="history" size={28} color={colors.gold} />
               </View>
               <View style={{ marginTop: 6 }}>
@@ -215,7 +218,7 @@ export default function Library() {
           ) : null}
           {!filter ? (
             <Pressable onPress={() => go('/merker')} style={{ width: cell }} accessibilityRole="button">
-              <View style={{ width: cell, height: cell, borderRadius: 8, backgroundColor: '#3B2918', alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: cell, height: cell, borderRadius: 8, backgroundColor: colors.lys ? colors.surface2 : '#3B2918', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="star" size={28} color={colors.gold} />
               </View>
               <View style={{ marginTop: 6 }}>
@@ -321,17 +324,17 @@ function FavCover({ size }: { size: number }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   chips: { paddingHorizontal: 16, gap: android ? 6 : 8, paddingTop: 8 },
-  chip: android ? { minHeight: 44, paddingHorizontal: 12, borderRadius: 24, backgroundColor: '#2b292a', flexDirection: 'row', alignItems: 'center', gap: 5 } : { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center' },
+  chip: android ? { minHeight: 44, paddingHorizontal: 12, borderRadius: 24, backgroundColor: colors.lys ? colors.surface2 : '#2b292a', flexDirection: 'row', alignItems: 'center', gap: 5 } : { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface2, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.1)`, justifyContent: 'center' },
   chipOn: { ...(android && { borderRadius: 14 }), backgroundColor: colors.accent, borderColor: colors.accent },
   clear: { width: android ? 44 : 36, justifyContent: 'center', paddingHorizontal: 0, alignItems: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 8 },
   sort: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 32 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 7 },
-  pressed: { backgroundColor: 'rgba(255,255,255,0.04)' },
+  pressed: { backgroundColor: `rgba(${colors.blekk},0.04)` },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingTop: 8 },
   newRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 14 },
   input: { flex: 1, height: android ? 50 : 44, borderRadius: android ? 26 : radius.sm, backgroundColor: android ? '#2b292a' : colors.surface2, color: colors.text, paddingHorizontal: 12, fontFamily: fonts.regular, fontSize: 16 },
   make: { height: android ? 50 : 44, paddingHorizontal: 18, borderRadius: android ? 17 : radius.sm, backgroundColor: colors.accent, justifyContent: 'center' },
-});
+}));

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { Image } from 'expo-image';
@@ -6,7 +7,6 @@ import { Icon } from './Icon';
 import { Cover, T } from './ui';
 import { showMenu, type MenuAction } from './Menu';
 import { shareItem } from '../share';
-import { colors } from '../theme';
 import { toast } from '../toast';
 import { api } from '../api';
 import { go } from '../nav';
@@ -21,6 +21,8 @@ export const podcastPath = (feedUrl: string) => `/podcast/${encodeURIComponent(f
 
 /** Kvadratisk podkastkort: bilde, navn og hvem som lager den. */
 export function ShowCard({ show, size }: { show: PodcastShow; size: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const open = () => go(podcastPath(show.feedUrl));
   const spillNyeste = async () => {
     try {
@@ -114,6 +116,8 @@ export function episodeMenu(e: PodcastEpisode, { show, showName = true }: EpOpts
 
 /** Episode i en liste: dato og lengde, tittel, kort beskrivelse, fremdrift og en avspillingsknapp. */
 export function EpisodeRow({ e, show, queue, showName }: { e: PodcastEpisode } & EpOpts) {
+  const s = useStil();
+  const colors = useFarger();
   const { current, playingThis, p, pos, frac, play, menu, id } = useEpisode(e, { show, queue, showName });
   return (
     <Pressable onPress={play} onLongPress={menu} style={({ pressed }) => [s.ep, pressed && { backgroundColor: colors.surface }]} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
@@ -158,6 +162,8 @@ export function EpisodeRow({ e, show, queue, showName }: { e: PodcastEpisode } &
 
 /** «Nye episoder» (som Apple Podcasts): stort kort med bildet øverst, tittel, beskrivelse og avspillingsknapp. */
 export function EpisodeCard({ e, width, queue, compact = false }: { compact?: boolean; e: PodcastEpisode; width: number; queue?: PodcastEpisode[] }) {
+  const s = useStil();
+  const colors = useFarger();
   const { current, playingThis, pos, frac, play, menu } = useEpisode(e, { queue, showName: true });
   const height = Math.round(width * (compact ? 4 / 3 : 1.32));
   const art = e.image ? api.imageUrl(e.image, 900) : undefined;
@@ -169,9 +175,9 @@ export function EpisodeCard({ e, width, queue, compact = false }: { compact?: bo
       <LinearGradient colors={[colors.bgDeep + '00', colors.bgDeep + '8C', colors.bgDeep + 'D9']} locations={[0.35, 0.55, 1]} style={StyleSheet.absoluteFill} />
       <View style={s.cardBody}>
         <Cover coverId={e.image} seed={e.feedUrl} size={compact ? 46 : 56} rounded={8} />
-        <T size={compact ? 11 : 13} weight="semibold" color="rgba(255,255,255,0.65)" style={{ marginTop: 10 }} numberOfLines={1}>{[formatEpisodeDate(e.publishedAt), e.show].filter(Boolean).join(' · ')}</T>
+        <T size={compact ? 11 : 13} weight="semibold" color={`rgba(${colors.blekk},0.65)`} style={{ marginTop: 10 }} numberOfLines={1}>{[formatEpisodeDate(e.publishedAt), e.show].filter(Boolean).join(' · ')}</T>
         <T weight="extrabold" size={compact ? 15 : 18} numberOfLines={2} color={current ? colors.accent : colors.text} style={{ marginTop: 2, lineHeight: compact ? 18 : 22 }}>{e.title}</T>
-        {e.description ? <T size={compact ? 13 : 14} color="rgba(255,255,255,0.75)" numberOfLines={compact ? 1 : 2} style={{ marginTop: 4, lineHeight: compact ? 16 : 19 }}>{e.description}</T> : null}
+        {e.description ? <T size={compact ? 13 : 14} color={`rgba(${colors.blekk},0.75)`} numberOfLines={compact ? 1 : 2} style={{ marginTop: 4, lineHeight: compact ? 16 : 19 }}>{e.description}</T> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
           <View style={[s.pill, compact && { height: 28, paddingHorizontal: 10, gap: 5 }]}>
             <Icon name={playingThis ? 'pause' : 'play'} size={15} />
@@ -180,7 +186,7 @@ export function EpisodeCard({ e, width, queue, compact = false }: { compact?: bo
           </View>
           <View style={{ flex: 1 }} />
           <Pressable onPress={menu} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Valg for ${e.title}`}>
-            <Icon name="more" size={22} color="rgba(255,255,255,0.8)" />
+            <Icon name="more" size={22} color={`rgba(${colors.blekk},0.8)`} />
           </Pressable>
         </View>
       </View>
@@ -190,6 +196,8 @@ export function EpisodeCard({ e, width, queue, compact = false }: { compact?: bo
 
 /** «Fortsett å spille»: omslag til venstre, tittel og en knapp med fremdrift og tid igjen. */
 export function ContinueCard({ e, width }: { e: PodcastEpisode; width: number }) {
+  const s = useStil();
+  const colors = useFarger();
   const { current, playingThis, pos, frac, play, menu } = useEpisode(e, { showName: true });
   return (
     <Pressable onPress={play} onLongPress={menu} style={({ pressed }) => [{ width, flexDirection: 'row', gap: 14, alignItems: 'center' }, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`Fortsett ${e.title}`}>
@@ -213,14 +221,14 @@ export function ContinueCard({ e, width }: { e: PodcastEpisode; width: number })
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   cardBody: { position: 'absolute', left: 16, right: 16, bottom: 16 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.18)' },
-  pillTrack: { width: 28, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: `rgba(${colors.blekk},0.18)` },
+  pillTrack: { width: 28, height: 4, borderRadius: 2, backgroundColor: `rgba(${colors.blekk},0.25)`, overflow: 'hidden' },
   podme: { position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 6, height: 18, borderRadius: 4, backgroundColor: '#E5004B', justifyContent: 'center' },
   badge: { position: 'absolute', top: 6, right: 6, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   ep: { paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  play: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center' },
+  play: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: `rgba(${colors.blekk},0.3)`, alignItems: 'center', justifyContent: 'center' },
   track: { width: 56, height: 4, borderRadius: 2, backgroundColor: colors.surface3, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.accent },
-});
+}));

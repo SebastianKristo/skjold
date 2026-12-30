@@ -6,7 +6,7 @@ import { toast } from '../toast';
 import { enhet } from './enheter';
 import { felter, importer, verdier, type Plugin } from './pluginvalg';
 import { kanMaale, velgFil } from './romopptak';
-import { Linje, Seksjon, skjoldStil } from './ui';
+import { Linje, Seksjon, useSkjoldStil } from './ui';
 
 export function Installerte({ vert }: { vert: string }) {
   const q = useQuery(async () => {
@@ -20,6 +20,7 @@ export function Installerte({ vert }: { vert: string }) {
 }
 
 function Innstillinger({ p, vert, oppdater }: { p: Plugin; vert: string; oppdater: () => void }) {
+  const skjoldStil = useSkjoldStil();
   const [utkast, sett] = useState<Record<string, unknown>>({});
   const [venter, vent] = useState(false);
   const [vis, aapne] = useState(false);

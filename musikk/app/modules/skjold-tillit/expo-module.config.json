@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SkjoldTillitModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.skjoldtillit.SkjoldTillitModule"]
+  }
+}

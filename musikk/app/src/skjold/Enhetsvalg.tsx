@@ -1,3 +1,4 @@
+import { useFarger } from '../tema';
 import { useEffect, useState } from 'react';
 import { Switch, TextInput, View } from 'react-native';
 import { Button, Chip, T } from '../components/ui';
@@ -9,7 +10,7 @@ import { Pressable } from '../components/Trykk';
 import { I_MAC_APPEN, lanFetch } from '../../modules/klang-lan';
 import { enhetUrl } from './logikk';
 import { lyser, byttLys, flyttFavoritt, sammeFavoritter, effekter, favoritter, stripeFarge, type Favoritt, type Stripe } from './tilbehor';
-import { Linje, Seksjon, skjoldStil } from './ui';
+import { Linje, Seksjon, useSkjoldStil } from './ui';
 
 const farger = [
   ['Gull', colors.gold], ['Korall', colors.accent], ['Rosa', colors.pink], ['Fiolett', colors.violet],
@@ -17,6 +18,8 @@ const farger = [
 ] as const;
 
 export function TouchLys({ vert }: { vert: string }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [lys, sett] = useState<Stripe>();
   const [farge, skriv] = useState('');
   const [lagrer, vent] = useState(false);
@@ -77,6 +80,8 @@ export function TouchLys({ vert }: { vert: string }) {
 }
 
 export function Radiofavoritter({ vert }: { vert: string }) {
+  const skjoldStil = useSkjoldStil();
+  const colors = useFarger();
   const [liste, sett] = useState<Favoritt[]>([]);
   const [venter, vent] = useState(false);
   const [feil, visFeil] = useState('');

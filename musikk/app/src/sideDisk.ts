@@ -2,6 +2,7 @@
 // Ligger i mellomlageret (systemet kan rydde det), uten innloggingsnøkkel, og slettes ved utlogging.
 import { Platform } from 'react-native';
 import type { Disk } from './sideLager';
+import { helSide } from './utenServer';
 
 type FS = typeof import('expo-file-system');
 const fs: FS | null = Platform.OS === 'web' ? null : (() => { try { return require('expo-file-system') as FS; } catch { return null; } })();
@@ -23,7 +24,7 @@ export function sideDisk(konto: string, hemmelig: string): Disk | undefined {
         const f = new fs.File(mappe(), `${key}.json`);
         if (!f.exists) return undefined;
         const v = JSON.parse(f.textSync()) as { konto: string; tid: number; data: unknown };
-        return v.konto === konto && Date.now() - v.tid < LENGST ? v.data : undefined;
+        return v.konto === konto && Date.now() - v.tid < LENGST && helSide(key, v.data) ? v.data : undefined;
       } catch { return undefined; }
     },
     skriv(key, data) {

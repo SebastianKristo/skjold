@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -9,7 +10,7 @@ import { useQuery } from '../hooks';
 import { OFFLINE_SUPPORTED, formatBytes, offline } from '../offline';
 import { episodeTrack } from '../podcast';
 import { toast } from '../toast';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 import type { PodcastEpisode } from '../types';
 import type { AutoRegel, LagringStatus } from '../radioTypes';
 
@@ -87,6 +88,8 @@ export function autoMeny(feedUrl: string, podkast: string, regel: AutoRegel | nu
 
 /** Linje på podkastsiden: hvor mange som er lagret på serveren, og knappen for automatisk lagring. */
 export function AutoLagring({ feedUrl, podkast }: { feedUrl: string; podkast: string }) {
+  const s = useStil();
+  const colors = useFarger();
   const st = useQuery(() => api.podkastLagring(feedUrl), [feedUrl]);
   const d = st.data;
   const laster = d?.jobber.some((j) => j.status === 'kø' || j.status === 'laster');
@@ -122,6 +125,8 @@ export function AutoLagring({ feedUrl, podkast }: { feedUrl: string; podkast: st
 
 /** Innstillinger → Podkaster og radio: mappa, formatet, bruken og reglene for automatisk lagring. */
 export function PodkastLagringKort() {
+  const s = useStil();
+  const colors = useFarger();
   const st = useQuery(() => api.podkastLagring(), []);
   const d: LagringStatus | undefined = st.data;
   const kjor = () => api.podkastAutoKjor().then((r) => { toast(`${r.hentet} nye lagres, ${r.slettet} ryddet bort.`); st.reload(); }).catch((e: Error) => toast(e.message));
@@ -180,6 +185,7 @@ export function PodkastLagringKort() {
 
 /** Innstillinger → Podkaster og radio: radiokatalogen, favorittene og mappa for opptak. */
 export function RadioKort() {
+  const colors = useFarger();
   const st = useQuery(() => api.radioOpptak(), []);
   const d = st.data;
   return (
@@ -201,6 +207,8 @@ export function RadioKort() {
 }
 
 function Linje({ navn, verdi, mono }: { navn: string; verdi: string; mono?: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   return (
     <View style={s.linje}>
       <T size={13} color={colors.textDim}>{navn}</T>
@@ -209,8 +217,8 @@ function Linje({ navn, verdi, mono }: { navn: string; verdi: string; mono?: bool
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   auto: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.surface },
   regel: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
   linje: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-});
+}));

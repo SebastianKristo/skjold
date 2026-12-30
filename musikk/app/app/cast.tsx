@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../src/tema';
 import { LyrionPaNettet, useLyrionPaNettet } from '../src/cast/LyrionPaNettet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -21,7 +22,6 @@ import { isChromecast } from '../src/cast/remote';
 import { finnPaNettet, LAN_SOK } from '../src/cast/lan';
 import { I_MAC_APPEN } from '../modules/klang-lan';
 import { delOpp } from '../src/cast/lanLogikk';
-import { colors } from '../src/theme';
 import type { Output } from '../src/types';
 
 // Skjold Cast som AirPlay-menyen: en glasskapsel med sangen øverst og enhetene som piller under.
@@ -33,12 +33,14 @@ const isPad = Platform.OS === 'ios' && Platform.isPad;
 const thisDevice = Platform.OS === 'ios' ? (isPad ? 'iPad-høyttaler' : 'iPhone-høyttaler') : Platform.OS === 'web' ? 'Denne nettleseren' : 'Telefonens høyttaler';
 const what = (o: Output) => (o.kind === 'skjold' ? (o.product ? PRODUCT[o.product] ?? `Skjold ${o.product}` : 'Skjold') : o.kind === 'dlna' ? `DLNA · ${o.model ?? 'spiller'}` : o.model ?? 'Squeezebox');
 const ikonFor = (o: Output): IconName | 'cast' => (o.kind === 'skjold' ? 'cast' : o.kind === 'dlna' ? 'dlna' : 'speaker');
-const DARK = colors.bg;
+
 
 /** Pille for én enhet. Den valgte er lys og fungerer som volumslider (som AirPlay). */
 function DeviceRow({
   icon, title, detail, selected, busy, dim, volume, onPress, onVolume,
 }: { icon: IconName | 'cast'; title: string; detail?: string; selected?: boolean; busy?: boolean; dim?: boolean; volume: number; onPress: () => void; onVolume: (v: number) => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [w, setW] = useState(1);
   const [drag, setDrag] = useState<number | null>(null);
   const ref = useRef<ComponentRef<typeof View>>(null);
@@ -62,7 +64,7 @@ function DeviceRow({
   if (!selected) {
     return (
       <Pressable onPress={onPress} style={({ pressed }) => [s.row, s.rowIdle, pressed && { transform: [{ scale: 0.98 }] }, dim && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={title}>
-        {content(colors.text, 'rgba(255,255,255,0.6)')}
+        {content(colors.text, `rgba(${colors.blekk},0.6)`)}
       </Pressable>
     );
   }
@@ -90,15 +92,16 @@ function DeviceRow({
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => onVolume(Math.max(0, Math.min(1, v + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))))}
     >
-      {content(colors.text, 'rgba(255,255,255,0.6)')}
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { width: `${v * 100}%`, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.86)' }]}>
-        <View style={{ width: w, height: '100%' }}>{content(DARK, colors.surface + '99')}</View>
+      {content(colors.text, `rgba(${colors.blekk},0.6)`)}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { width: `${v * 100}%`, overflow: 'hidden', backgroundColor: `rgba(${colors.blekk},0.86)` }]}>
+        <View style={{ width: w, height: '100%' }}>{content(colors.bg, colors.surface + '99')}</View>
       </View>
     </View>
   );
 }
 
 function Waveform({ playing }: { playing: boolean }) {
+  const colors = useFarger();
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!playing) { t.stopAnimation(); t.setValue(0); return; }
@@ -112,7 +115,7 @@ function Waveform({ playing }: { playing: boolean }) {
         <Animated.View
           key={i}
           style={{
-            width: 2.5, height: 22, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.55)',
+            width: 2.5, height: 22, borderRadius: 2, backgroundColor: `rgba(${colors.blekk},0.55)`,
             transform: [{ scaleY: playing ? t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.3 + d * 0.3, 1 - d * 0.4, 0.3 + d * 0.3] }) : 0.35 }],
           }}
         />
@@ -127,6 +130,8 @@ function tilbakeFraCast() {
 }
 
 export default function Cast() {
+  const s = useStil();
+  const colors = useFarger();
   const { width, height } = useWindowDimensions();
   const out = usePlayerValue((st) => st.output);
   const connecting = usePlayerValue((st) => Boolean(st.connecting));
@@ -263,7 +268,7 @@ export default function Cast() {
         <Cover coverId={t?.coverId} seed={t?.albumId ?? t?.id ?? 'skjold'} size={height < 450 ? 40 : 58} rounded={12} />
         <View style={{ flex: 1, minWidth: 0 }}>
           {t ? <Marquee weight="bold" size={17}>{t.title}</Marquee> : <T weight="bold" size={17}>Skjold Cast</T>}
-          <T size={15} color="rgba(255,255,255,0.6)" numberOfLines={1}>{t ? t.artist : 'Velg hvor musikken skal spilles'}</T>
+          <T size={15} color={`rgba(${colors.blekk},0.6)`} numberOfLines={1}>{t ? t.artist : 'Velg hvor musikken skal spilles'}</T>
         </View>
         {cardW >= 330 && <Waveform playing={playing && !connecting} />}
         <Pressable onPress={lukkCast} accessibilityRole="button" accessibilityLabel="Lukk Cast" style={s.lukk}>
@@ -282,14 +287,14 @@ export default function Cast() {
       contentInsetAdjustmentBehavior="never"
       contentContainerStyle={{ gap: 8, paddingBottom: iphone ? Math.max(safe.bottom, 16) : 4, paddingHorizontal: iphone ? 16 : 0 }} showsVerticalScrollIndicator>
       <DeviceRow icon={isPad ? 'devices' : 'phone'} title={thisDevice} selected={!out} volume={volume} onPress={() => pick(null)} onVolume={setVol} />
-      {lokaleLyrion.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET</T> : null}
+      {lokaleLyrion.length ? <T size={12} weight="semibold" color={`rgba(${colors.blekk},0.6)`} style={s.section}>PÅ DETTE NETTET</T> : null}
       {lokaleLyrion.map(row)}
-      {lokaleDlna.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET · DLNA</T> : null}
+      {lokaleDlna.length ? <T size={12} weight="semibold" color={`rgba(${colors.blekk},0.6)`} style={s.section}>PÅ DETTE NETTET · DLNA</T> : null}
       {lokaleDlna.map(row)}
-      {lokale.length && outputs.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>HJEMME</T> : null}
+      {lokale.length && outputs.length ? <T size={12} weight="semibold" color={`rgba(${colors.blekk},0.6)`} style={s.section}>HJEMME</T> : null}
       {grupper.map((g) => (
         <View key={g.tittel ?? 'hjemme'} style={{ gap: 10 }}>
-          {g.tittel && (grupper.length > 1 || lokale.length) ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>{g.tittel}</T> : null}
+          {g.tittel && (grupper.length > 1 || lokale.length) ? <T size={12} weight="semibold" color={`rgba(${colors.blekk},0.6)`} style={s.section}>{g.tittel}</T> : null}
           {g.liste.map(row)}
         </View>
       ))}
@@ -307,18 +312,18 @@ export default function Cast() {
       ) : null}
       {/* Søk på nytt: Skjold-finner, Skjold-enhetene, nettsøket (DLNA og Lyrion). */}
       <Pressable onPress={() => void søkPåNytt()} disabled={søker} style={({ pressed }) => [s.sok, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Søk på nytt etter spillere">
-        {søker ? <ActivityIndicator size="small" color={colors.textDim} /> : <Icon name="refresh" size={16} color="rgba(255,255,255,0.75)" />}
-        <T size={13} weight="semibold" color="rgba(255,255,255,0.75)">{søker ? 'Søker etter spillere …' : 'Søk på nytt'}</T>
+        {søker ? <ActivityIndicator size="small" color={colors.textDim} /> : <Icon name="refresh" size={16} color={`rgba(${colors.blekk},0.75)`} />}
+        <T size={13} weight="semibold" color={`rgba(${colors.blekk},0.75)`}>{søker ? 'Søker etter spillere …' : 'Søk på nytt'}</T>
       </Pressable>
       {leter ? (
         <View style={s.leter} accessibilityLiveRegion="polite">
           <ActivityIndicator size="small" color={colors.textDim} />
-          <T size={13} color="rgba(255,255,255,0.6)">Leter …</T>
+          <T size={13} color={`rgba(${colors.blekk},0.6)`}>Leter …</T>
         </View>
       ) : null}
       {LAN_SOK && <LyrionPaNettet sok={direkte} />}
       {Platform.OS === 'ios' && LAN_SOK && !leter && !lokale.length && !outputs.some(o => o.connected) ? (
-        <T size={13} color="rgba(255,255,255,0.75)">På samme Wi-Fi? Gi Musikk tilgang til Lokalt nettverk i Innstillinger og velg «Søk på nytt».</T>
+        <T size={13} color={`rgba(${colors.blekk},0.75)`}>På samme Wi-Fi? Gi Musikk tilgang til Lokalt nettverk i Innstillinger og velg «Søk på nytt».</T>
       ) : null}
       {list.data && !leter && !list.data.configured && !outputs.length && !lokale.length ? (
         admin ? (
@@ -327,7 +332,7 @@ export default function Cast() {
               <View style={{ width: 30, alignItems: 'center' }}><Icon name="settings" size={22} /></View>
               <View style={{ flex: 1 }}>
                 <T weight="bold" size={17}>Finn Skjold-enheter og Lyrion</T>
-                <T size={12} color="rgba(255,255,255,0.6)">Skjold-enheter og Squeezebox spiller via Lyrion. Åpne innstillingene for utganger.</T>
+                <T size={12} color={`rgba(${colors.blekk},0.6)`}>Skjold-enheter og Squeezebox spiller via Lyrion. Åpne innstillingene for utganger.</T>
               </View>
             </View>
           </Pressable>
@@ -337,16 +342,16 @@ export default function Cast() {
               <View style={{ width: 30, alignItems: 'center' }}><Icon name="speaker" size={22} /></View>
               <View style={{ flex: 1 }}>
                 <T weight="bold" size={17}>Finn Skjold-enheter og Lyrion</T>
-                <T size={12} color="rgba(255,255,255,0.6)">Be administratoren koble til Lyrion.</T>
+                <T size={12} color={`rgba(${colors.blekk},0.6)`}>Be administratoren koble til Lyrion.</T>
               </View>
             </View>
           </View>
         )
       ) : null}
       {/* Feilteksten fra serveren (f.eks. «Fant ingen Lyrion …» med råd om Docker), når det ikke finnes noe å vise. */}
-      {list.data?.error && !lokale.length && !outputs.length ? <T size={12} color="rgba(255,255,255,0.6)" style={{ paddingHorizontal: 8 }}>{list.data.error}</T> : null}
+      {list.data?.error && !lokale.length && !outputs.length ? <T size={12} color={`rgba(${colors.blekk},0.6)`} style={{ paddingHorizontal: 8 }}>{list.data.error}</T> : null}
       {Platform.OS === 'web' ? (
-        <T size={12} color="rgba(255,255,255,0.5)" style={{ paddingHorizontal: 8 }}>
+        <T size={12} color={`rgba(${colors.blekk},0.5)`} style={{ paddingHorizontal: 8 }}>
           {I_MAC_APPEN
             ? 'Mac-appen leter også på nettet Mac-en er på: Skjold-enheter, Lyrion og DLNA-spillere.'
             : 'Nettleseren viser bare det serveren finner. Mac-appen og appene for iPhone, iPad og Android finner også enhetene på nettet du er på.'}
@@ -357,12 +362,12 @@ export default function Cast() {
       {lydFeil ? (
         <View style={{ paddingHorizontal: 8, paddingTop: 4, gap: 2 }} accessibilityRole="alert">
           <T size={13} weight="bold" color="#FFB4A9">{lydFeil.melding}</T>
-          <T size={12} color="rgba(255,255,255,0.75)">{lydFeil.årsak}</T>
-          <T size={12} color="rgba(255,255,255,0.6)">{lydFeil.råd}</T>
+          <T size={12} color={`rgba(${colors.blekk},0.75)`}>{lydFeil.årsak}</T>
+          <T size={12} color={`rgba(${colors.blekk},0.6)`}>{lydFeil.råd}</T>
           {lydFeil.prøvd?.length ? (
             <View style={{ gap: 1, paddingTop: 2 }}>
-              <T size={11} weight="semibold" color="rgba(255,255,255,0.6)">Prøvd:</T>
-              {lydFeil.prøvd.map((p) => <T key={p} size={11} color="rgba(255,255,255,0.55)">{p}</T>)}
+              <T size={11} weight="semibold" color={`rgba(${colors.blekk},0.6)`}>Prøvd:</T>
+              {lydFeil.prøvd.map((p) => <T key={p} size={11} color={`rgba(${colors.blekk},0.55)`}>{p}</T>)}
             </View>
           ) : null}
           {lydFeil.innstilling && admin ? (
@@ -388,14 +393,14 @@ export default function Cast() {
         }) }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [rolig || iphone ? 1 : 0.96, 1] }) }] }}>
         {iphone ? (
           <Animated.View style={{ width, height: utvidelse.interpolate({ inputRange: [0, 1], outputRange: [liten, liten + ekstra] }),
-            backgroundColor: '#201e21', borderTopLeftRadius: 40, borderTopRightRadius: 40, overflow: 'hidden' }}>
+            backgroundColor: colors.lys ? colors.surface : '#201e21', borderTopLeftRadius: 40, borderTopRightRadius: 40, overflow: 'hidden' }}>
             {topp}
             {liste}
           </Animated.View>
         ) : (
           <Glass radius={44} tint="rgba(120,118,128,0.4)" style={[s.card, { width: cardW, maxHeight: Math.min(height - safe.top - safe.bottom - 30, height * (phone ? 0.68 : 0.85)) }]}>
             {/* Frostet som AirPlay-kortet: det som ligger bak, blir kraftig uskarpt (ikke gjennomsiktig glass). */}
-            <BlurView pointerEvents="none" intensity={70} tint="dark" style={[StyleSheet.absoluteFill, { borderRadius: 44, overflow: 'hidden', backgroundColor: 'rgba(96,94,104,0.42)' }]} />
+            <BlurView pointerEvents="none" intensity={70} tint={colors.lys ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { borderRadius: 44, overflow: 'hidden', backgroundColor: 'rgba(96,94,104,0.42)' }]} />
             {topp}
             {liste}
             {kobleFra}
@@ -406,18 +411,18 @@ export default function Cast() {
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
-  grep: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', backgroundColor: 'rgba(255,255,255,0.42)', marginBottom: 12 },
-  lukk: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.13)', alignItems: 'center', justifyContent: 'center' },
-  card: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' },
+  grep: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', backgroundColor: `rgba(${colors.blekk},0.42)`, marginBottom: 12 },
+  lukk: { width: 44, height: 44, borderRadius: 22, backgroundColor: `rgba(${colors.blekk},0.13)`, alignItems: 'center', justifyContent: 'center' },
+  card: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.22)` },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14, paddingHorizontal: 4 },
   row: { minHeight: 54, borderRadius: 33, overflow: 'hidden', justifyContent: 'center' },
-  rowIdle: { backgroundColor: 'rgba(255,255,255,0.1)' },
-  feilKnapp: { alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.16)' },
-  rowSel: { backgroundColor: 'rgba(255,255,255,0.42)' },
+  rowIdle: { backgroundColor: `rgba(${colors.blekk},0.1)` },
+  feilKnapp: { alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: `rgba(${colors.blekk},0.16)` },
+  rowSel: { backgroundColor: `rgba(${colors.blekk},0.42)` },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16, paddingVertical: 6, minHeight: 54 },
   section: { paddingHorizontal: 8, paddingTop: 6, letterSpacing: 0.6 },
-  sok: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
+  sok: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: `rgba(${colors.blekk},0.08)` },
   leter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
-});
+}));

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,13 +12,15 @@ import { api } from '../api';
 import { useQuery } from '../hooks';
 import { player, usePlayerValue } from '../player';
 import { useSpillesNa, velgRom } from '../radio';
-import { colors, fonts, placeholderColor } from '../theme';
+import { fonts, placeholderColor } from '../theme';
 import type { RadioKanal } from '../radioTypes';
 
 const SOV = [15, 30, 60];
 
 /** Spilleren for radio: stor logo, DIREKTE-merke, «spilles nå», rom og sovetimer. Ingen tidslinje. */
 export function RadioSpiller({ k, onClose }: { k: RadioKanal; onClose: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const playing = usePlayerValue((s) => s.playing);
@@ -114,7 +117,7 @@ export function RadioSpiller({ k, onClose }: { k: RadioKanal; onClose: () => voi
   );
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   topp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44 },
   live: { position: 'absolute', left: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: colors.bg + 'BF' },
   prikk: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
@@ -124,4 +127,4 @@ const s = StyleSheet.create({
   brikker: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   brikke: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.surface2 },
   aktiv: { backgroundColor: colors.text },
-});
+}));

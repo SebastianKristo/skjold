@@ -178,6 +178,8 @@ export const innlogging = {
         const urls = [adresser.ekstern, adresser.lokal].filter(Boolean);
         if (!urls.length) throw new InnloggingFeil('annet', 'Skjold OS oppga ingen adresse til Musikk. Sjekk at Musikk kjører på serveren.');
         const utsteder = await hentUtsteder(base, (svar as { trust?: unknown }).trust, signal);
+        // Den lokale adressen låses til utstederen før noe sendes dit.
+        api.laasLokale({ adresser: urls, utsteder });
         let meg: Response | null = null;
         let tjeneste = '';
         for (const url of urls) {
@@ -190,7 +192,7 @@ export const innlogging = {
         }
         if (!meg) {
           if (adresser.ekstern) throw new InnloggingFeil('ingen-kontakt');
-          throw new InnloggingFeil('annet', 'Fikk ikke kontakt med Musikk på hjemmenettet. Sjekk at du er hjemme, og at sertifikatet fra Skjold OS er installert på enheten.');
+          throw new InnloggingFeil('annet', 'Fikk ikke kontakt med Musikk på hjemmenettet. Sjekk at du er på hjemmenettet, og prøv igjen.');
         }
         if (!meg.ok || meg.redirected) throw new InnloggingFeil(feilkode(meg.status, 'innlogging') ?? 'ugyldig-svar');
         const profil = await meg.json().catch(() => null);
@@ -204,6 +206,8 @@ export const innlogging = {
       throw new InnloggingFeil('utlopt');
     } finally {
       venter = false;
+      // Tilbake til det som er lagret, enten den nye koblingen eller det som gjaldt før.
+      api.laasLokale();
     }
   },
 

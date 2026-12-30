@@ -374,9 +374,10 @@ export interface ChartFull {
 
 export interface Lyrics {
   synced: boolean;
-  lines: { startMs?: number; text: string }[];
-  /** Hvor teksten kom fra: musikkfilene/kilden eller LRCLIB. */
-  provider?: 'kilde' | 'lrclib';
+  lines: { startMs?: number; text: string; words?: { startMs: number; endMs: number; text: string }[] }[];
+  unison?: { videoId: string; keyId: string; displayName: string };
+  /** Hvor teksten kom fra: musikkfilene/kilden, Unison eller LRCLIB. */
+  provider?: 'kilde' | 'lrclib' | 'unison';
 }
 
 export interface LyricsScanState {

@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../tema';
 import { SvgXml } from 'react-native-svg';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Linking, Modal, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
@@ -6,7 +7,6 @@ import { Glass } from '../components/Glass';
 import { Pressable } from '../components/Trykk';
 import { Icon, type IconName } from '../components/Icon';
 import { T } from '../components/ui';
-import { colors } from '../theme';
 import { DUR, KURVE, useReduceMotion } from '../motion';
 import { hentCloud } from '../Installasjon';
 import { api } from '../api';
@@ -25,6 +25,8 @@ export function SkjoldMerke() {
 export function Veiviser({ steg, overskrift, tilbake, lukk, children }: {
   steg: OppsettSteg; overskrift?: string; tilbake: () => void; lukk: () => void; children: ReactNode;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   const nr = stegNummer(steg);
   const { height } = useWindowDimensions();
   const rolig = useReduceMotion();
@@ -78,10 +80,13 @@ export function Veiviser({ steg, overskrift, tilbake, lukk, children }: {
 }
 
 export function Bunn({ children }: { children: ReactNode }) {
+  const s = useStil();
   return <View style={s.bunn}>{children}</View>;
 }
 
 function Kodefelt({ kode, skriv, aktiv }: { kode: string; skriv: (s: string) => void; aktiv: boolean }) {
+  const s = useStil();
+  const colors = useFarger();
   const [fokus, settFokus] = useState(false);
   return <View style={{ height: 60, justifyContent: 'center' }}>
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', gap: 7 }}>
@@ -92,11 +97,12 @@ function Kodefelt({ kode, skriv, aktiv }: { kode: string; skriv: (s: string) => 
     <TextInput value={kode} editable={aktiv} onChangeText={v => skriv(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0,6))}
       accessibilityLabel="Koblingskode, seks tegn" style={[StyleSheet.absoluteFill, { color: 'transparent', backgroundColor: 'transparent' }]}
       onFocus={() => settFokus(true)} onBlur={() => settFokus(false)} caretHidden autoCapitalize="characters"
-      autoCorrect={false} keyboardAppearance="dark" textContentType="oneTimeCode" />
+      autoCorrect={false} keyboardAppearance={colors.lys ? 'light' : 'dark'} textContentType="oneTimeCode" />
   </View>;
 }
 
 export function Feltgruppe({ tittel, hoyre, children }: { tittel: string; hoyre?: ReactNode; children: ReactNode }) {
+  const s = useStil();
   return <View style={s.gruppe}>
     <View style={[s.rad, { justifyContent: 'space-between' }]}>
       <T weight="semibold" size={14}>{tittel}</T>{hoyre}
@@ -109,6 +115,8 @@ export function Neste({ title, onPress, loading, disabled, variant }: {
   title: string; onPress: () => void; loading?: boolean; disabled?: boolean;
   variant?: 'secondary' | 'ghost'; icon?: IconName;
 }) {
+  const s = useStil();
+  const colors = useFarger();
   return <Pressable accessibilityRole="button" disabled={disabled || loading} onPress={onPress}
     style={[s.knapp, { backgroundColor: variant === 'ghost' ? 'transparent' : variant ? colors.surface3 : colors.gold, opacity: disabled ? 0.65 : 1 }]}>
     {loading ? <ActivityIndicator color={variant ? colors.text : colors.bg} /> :
@@ -117,6 +125,8 @@ export function Neste({ title, onPress, loading, disabled, variant }: {
 }
 
 export function Veivalg({ ikon, navn, tekst, velg }: { ikon: IconName; navn: string; tekst: string; velg: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   return <Pressable style={[s.rad, s.valg]} onPress={velg} accessibilityRole="button">
     <Icon name={ikon} color={colors.gold} size={24} />
     <View style={{ flex: 1, gap: 4 }}>
@@ -128,6 +138,7 @@ export function Veivalg({ ikon, navn, tekst, velg }: { ikon: IconName; navn: str
 }
 
 export function Kabel({ vert, oppsett, vent, neste }: { vert: string; oppsett: boolean; vent: () => void; neste: () => void }) {
+  const colors = useFarger();
   const [info, vis] = useState<ReturnType<typeof kabelStatus>>();
   const [feil, settFeil] = useState('');
   const [venter, settVenter] = useState(false);
@@ -162,6 +173,8 @@ export function Kabel({ vert, oppsett, vent, neste }: { vert: string; oppsett: b
 }
 
 export function Skyvalg({ vert, id, ny, videre }: { ny: boolean; vert: string; id: string; videre: () => void }) {
+  const s = useStil();
+  const colors = useFarger();
   const [info, vis] = useState<ReturnType<typeof skyStatus>>();
   const [demo, settDemo] = useState(false);
   const [kode, skriv] = useState('');
@@ -254,7 +267,7 @@ export function Skyvalg({ vert, id, ny, videre }: { ny: boolean; vert: string; i
   </>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   side: { flex: 1, width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 8 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 10, paddingVertical: 6 },
   pil: { borderRadius: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
@@ -267,4 +280,4 @@ const s = StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   valg: { backgroundColor: colors.surface2, borderRadius: 18, padding: 16 },
   knapp: { minHeight: 56, borderRadius: 28, padding: 12, alignItems: 'center', justifyContent: 'center' },
-});
+}));

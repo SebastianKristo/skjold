@@ -137,6 +137,32 @@ function patch(source) {
       }
       self.updateStatus(with: ["currentTime": self.currentTime])`);
   }
+  // Oppgrader også en tidligere patchet installasjon.
+  if (!source.includes('url.fragment == "skjold-mp3"')) {
+    const marker = '      item = AVPlayerItem(url: url)';
+    const progress = '        self.quickStartItem = nil';
+    if (source.split(marker).length !== 2 || source.split(progress).length !== 2) {
+      throw Error('Kontroller MP3-start i expo-audio');
+    }
+    source = source.replace(marker, `      if url.fragment == "skjold-mp3",
+         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+        parts.fragment = nil
+        let stream = parts.url ?? url
+        if #available(iOS 17.0, tvOS 17.0, macOS 14.0, *) {
+          let asset = AVURLAsset(url: stream, options: [AVURLAssetOverrideMIMETypeKey: "audio/mpeg"])
+          item = AVPlayerItem(asset: asset)
+        } else {
+          item = AVPlayerItem(url: stream)
+        }
+        // Be om en kort startbuffer. Vanlig bufring overtar etter første fremdrift.
+        item?.preferredForwardBufferDuration = 0.5
+      } else {
+        item = AVPlayerItem(url: url)
+      }`).replace(progress, `        if item.preferredForwardBufferDuration > 0 {
+          item.preferredForwardBufferDuration = 0
+        }
+` + progress);
+  }
   if (source.includes('func replaceTracks(')) return source;
   const marker = '  func add(source: AudioSource) {';
   if (!source.includes(marker)) throw Error('Mangler add i expo-audio');

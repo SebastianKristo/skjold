@@ -84,7 +84,7 @@ test('halvt sveip på minispilleren gir ett klikk selv når fingeren beveger seg
     },
     '../brettLayout': layout,
     '../motion': { reduceMotion: () => true },
-    '../theme': { colors: {} },
+    '../tema': { useFarger: () => ({}), lagStil: lag => () => lag({}) },
     '../haptics': { select: () => clicks++ },
   };
   const mod = {};

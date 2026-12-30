@@ -1,15 +1,16 @@
+import { useFarger } from '../src/tema';
 import { createElement, useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../src/api';
 import { T } from '../src/components/ui';
-import { colors } from '../src/theme';
 
 /**
  * Leseren for e-bøker på web: serverens leser (epub.js) i en iframe over hele vinduet. «Lukk» i leseren sender
  * en beskjed hit, og vi går tilbake. På iPhone og Android åpnes leseren i nettleservinduet i stedet (books.ts).
  */
 export default function Reader() {
+  const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   useEffect(() => {
     if (Platform.OS !== 'web') return;

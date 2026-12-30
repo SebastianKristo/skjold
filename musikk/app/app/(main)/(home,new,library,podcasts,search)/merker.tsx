@@ -1,3 +1,4 @@
+import { lagStil, useFarger } from '../../../src/tema';
 import { Picker } from '@react-native-picker/picker';
 import { useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -9,9 +10,11 @@ import { Screen } from '../../../src/components/Screen';
 import { Cover, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
 import { useQuery } from '../../../src/hooks';
 import { lyttermerker } from '../../../src/merker';
-import { colors, fonts } from '../../../src/theme';
+import { fonts } from '../../../src/theme';
 
 export default function Merker() {
+  const s = useStil();
+  const colors = useFarger();
   const [offset, velg] = useState(0);
   const now = new Date();
   const dato = new Date(now.getFullYear(), now.getMonth() - offset, 1);
@@ -122,7 +125,7 @@ export default function Merker() {
   </Screen>;
 }
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   knapp: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, maxWidth: 148, paddingHorizontal: 14, borderRadius: 22, backgroundColor: colors.surface2 },
   bak: { flex: 1, backgroundColor: '#0009', justifyContent: 'center', alignItems: 'center', padding: 16 },
   ark: { backgroundColor: colors.surface, borderRadius: 26, padding: 14, gap: 12, width: '100%', maxWidth: 420, maxHeight: '90%' },
@@ -130,4 +133,4 @@ const s = StyleSheet.create({
   rutenett: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   maaned: { flexBasis: '30%', flexGrow: 1, height: 48, borderRadius: 16, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   valg: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-});
+}));

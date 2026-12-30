@@ -1,15 +1,17 @@
+import { useFarger } from '../tema';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { offline } from '../offline';
 import { api } from '../api';
-import { colors, placeholderColor } from '../theme';
+import { placeholderColor } from '../theme';
 
 /**
  * Fargen fra omslaget som glir over i bakgrunnen øverst på siden (Spotify). `sharp` viser bildet
  * skarpt i stedet (artistbilde øverst, som i YT Music).
  */
 export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: string; image?: string; seed: string; height: number; sharp?: boolean }) {
+  const colors = useFarger();
   // På iOS ligger forlengelsen bak rullefeltet slik at oppdateringsindikatoren er synlig.
   const bleed = sharp && Platform.OS === 'ios' ? 0 : BLEED;
   // Gradienten går over hele flaten; f() gjør om en plass i selve bildet til en plass i hele flaten.
@@ -38,7 +40,7 @@ export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: st
         ) : null}
       </View>
       <LinearGradient
-        colors={sharp ? [colors.bg + '26', colors.bg + '26', colors.bg + '0D', colors.bg + 'BF', colors.bg] : [colors.bg + '33', colors.bg + '33', colors.bg + '8C', colors.bg]}
+        colors={colors.lys ? (sharp ? [colors.bg + '44', colors.bg + '44', colors.bg + '30', colors.bg + 'E6', colors.bg] : [colors.bg + 'AC', colors.bg + 'AC', colors.bg + 'D0', colors.bg]) : sharp ? [colors.bg + '26', colors.bg + '26', colors.bg + '0D', colors.bg + 'BF', colors.bg] : [colors.bg + '33', colors.bg + '33', colors.bg + '8C', colors.bg]}
         locations={sharp ? [0, f(0), f(0.35), f(0.8), 1] : [0, f(0), f(0.55), 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -47,12 +49,13 @@ export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: st
 }
 
 export function ArtistForlengelse({ image, coverId, height }: { image?: string; coverId?: string; height: number }) {
+  const colors = useFarger();
   const uri = image ? api.imageUrl(image, 900) : coverId ? api.coverUrl(coverId, 900) : undefined;
   if (!uri) return null;
   return (
     <View pointerEvents="none" style={[s.wrap, { top: 0, height, backgroundColor: colors.bg }]}>
       <Image source={{ uri, cacheKey: api.imageKey(uri) }} cachePolicy="memory-disk" style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" blurRadius={16} />
-      <LinearGradient colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0.18)', colors.bg]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={colors.lys ? [colors.bg + 'B0', colors.bg + 'C0', colors.bg] : ['rgba(0,0,0,0.42)', 'rgba(0,0,0,0.18)', colors.bg]} style={StyleSheet.absoluteFill} />
     </View>
   );
 }

@@ -1,0 +1,59 @@
+.musikk-konto {
+  --marg: clamp(36px, 7.6vw, 160px);
+  position: relative; isolation: isolate; flex: 1 0 auto;
+  min-height: 100vh; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: clamp(92px, 14vh, 135px) var(--marg) 38px;
+  background: #101012; color: #fbfaf9;
+  font-family: Sora_700Bold, system-ui, sans-serif;
+}
+.musikk-konto header {
+  position: absolute; top: clamp(22px, 5vh, 66px); left: var(--marg); right: var(--marg);
+  display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -.045em;
+}
+.musikk-konto header button {
+  margin-left: auto; background: #10101299; border: 1px solid #ffffff40;
+  border-radius: 24px; color: inherit; font: 14px Sora_600SemiBold, sans-serif;
+  padding: 10px 18px; cursor: pointer;
+}
+.musikk-konto header button:hover { background: #494448; }
+.musikk-konto .konto-felt { width: min(37vw, 438px); }
+.musikk-konto .kunst {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1;
+  background: radial-gradient(ellipse 52% 86% at 83% 42%, #87372d 0%, #472324 44%, transparent 84%);
+}
+.musikk-konto .album {
+  position: absolute; top: min(50%, 50vh); left: 72.5%;
+  width: min(31vw, 60vh, 540px); aspect-ratio: 1;
+  transform: translate(-68%, -50%) rotate(-8deg);
+
+}
+.musikk-konto .omslag, .musikk-konto .vinyl { position: absolute; inset: 0; }
+.musikk-konto .omslag {
+  overflow: hidden;
+  border-radius: 5px; box-shadow: inset 1px 1px 1px #ffffff4d, inset -1px -1px 2px #0006, 0 22px 44px #0009, 3px 3px 6px #0006;
+}
+.musikk-konto .omslag::after { content: ''; position: absolute; inset: 0 auto 0 1.2%; width: 1.2%; background: linear-gradient(90deg, transparent, #18040938, #ffffff16, transparent); }
+.musikk-konto .vinyl {
+  inset: 1.6%; border-radius: 50%; transform: translateX(48%);
+  box-shadow: 0 18px 35px #0009, inset 0 0 0 2px #171416, inset 0 0 0 3px #ffffff44;
+  background:
+    repeating-radial-gradient(circle, #ffffff15 0, transparent 1px, #0004 1.6px, transparent 2.6px),
+    conic-gradient(from 15deg, #100e11, #585258 30deg, #151418 56deg, #08080a 94deg, #312d31 132deg, #101014 160deg, #131215 194deg, #494448 220deg, #110f13 260deg, #353034 310deg, #100e11);
+}
+.musikk-konto .vinyl::after {
+  content: ''; position: absolute; inset: 33%; border-radius: 50%;
+  background: radial-gradient(circle, #111 0 3%, #f98264 3.5% 42%, #ef5c45 43% 44%, #fb7157 45% 68%, #b53c30 70%);
+  box-shadow: 0 0 0 8px #0b0b0e, 0 0 0 9px #ffffff40;
+}
+
+@media (max-width: 900px) {
+  .musikk-konto { --marg: 5vw; }
+  .musikk-konto .konto-felt { width: 43vw; }
+  .musikk-konto .album { left: 75%; width: min(29vw, 60vh); }
+}
+@media (max-width: 700px) {
+  .musikk-konto .album { display: none; }
+  .musikk-konto .konto-felt { width: min(100%, 430px); margin: auto; }
+  .musikk-konto header { font-size: 16px; }
+}

@@ -1,3 +1,5 @@
+import { filterkant } from '../../../src/filterkant';
+import { lagStil, useFarger } from '../../../src/tema';
 import { albumRutenett, quickGrid } from '../../../src/brettLayout';
 import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
@@ -6,18 +8,17 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import { getItem, setItem } from '../../../src/storage';
 import { showMenu } from '../../../src/components/Menu';
 import { setWidgetRecent, setWidgetEpisode } from '../../../src/widgets';
-import { Animated, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { api } from '../../../src/api';
+import { api, ApiError } from '../../../src/api';
 import { greeting, useIsWide, useLibraryPage, useQuery } from '../../../src/hooks';
 import { Screen } from '../../../src/components/Screen';
 import { markMonthlyRecapSeen, recapUrl, usePendingMonthlyRecap } from '../../../src/monthlyRecap';
 import { Glass } from '../../../src/components/Glass';
 import { AlbumCard, AlbumRow } from '../../../src/components/media';
 import { Chip, Cover, ErrorView, IconButton, Loading, SectionHeader, T } from '../../../src/components/ui';
-import { colors } from '../../../src/theme';
 import type { Track } from '../../../src/types';
 import { player, usePlayer, useCurrentId, usePlayerValue } from '../../../src/player';
 import { menuProps } from '../../../src/components/media';
@@ -28,7 +29,11 @@ import { inn, useReduceMotion } from '../../../src/motion';
 import { ArtistShelf, ChartsShelf, MoreLikeHeader, Shelf, SongCard, TrendingShelf } from '../../../src/components/HomeShelves';
 import { YUBAL_ENABLED } from '../../../src/features';
 import { NowShelf } from '../../../src/components/NowShelf';
-import { useOffline } from '../../../src/offline';
+import { Hyller } from '../../../src/components/Hyllevern';
+import { LokaleEnheter } from '../../../src/components/LokaleEnheter';
+import { useUtenServer } from '../../../src/useUtenServer';
+import { harHjem, lokaleLister, ryddLister } from '../../../src/utenServer';
+import { OFFLINE_SUPPORTED, useOffline } from '../../../src/offline';
 import { episodeMenu } from '../../../src/components/Podcast';
 import { episodeTrack } from '../../../src/podcast';
 import { oppstart } from '../../../src/oppstart';
@@ -36,13 +41,22 @@ import { oppstart } from '../../../src/oppstart';
 type Filter = 'alt' | 'nye' | 'mest' | 'tilfeldig';
 
 export default function Home() {
-  const home = useLibraryPage('home', () => api.home());
+  const s = useStil();
+  const colors = useFarger();
+  const home = useLibraryPage('home', async () => {
+    const svar = await api.home();
+    if (!harHjem(svar)) throw new ApiError(502, 'Serveren ga et ufullstendig svar.');
+    return svar;
+  });
   const [filter, setFilter] = useState<Filter>('alt');
   const wide = useIsWide();
-  const dlCount = useOffline().usage().count;
-  const pods = useQuery(() => api.podcasts().catch(() => null), [api.serverUrl]);
+  const utenServer = useUtenServer(home);
+  const pods = useQuery(async () => ryddLister(await api.podcasts().catch(() => null), ['inProgress', 'latest']), [api.serverUrl]);
   // «Akkurat nå»: lister etter vær og tid på døgnet (eldre servere uten dette: ingenting vises).
-  const now = useQuery(() => api.now().catch(() => null), [api.serverUrl]);
+  const now = useQuery(async () => {
+    const svar = ryddLister(await api.now().catch(() => null), ['lister']);
+    return svar && { ...svar, lister: svar.lister.map((l) => ryddLister(l, ['tracks'])!) };
+  }, [api.serverUrl]);
   useEffect(() => setWidgetEpisode(pods.data?.latest), [pods.data?.latest]);
   const newEps = [...(pods.data?.inProgress ?? []), ...(pods.data?.latest ?? []).filter((e) => !pods.data?.inProgress.some((x) => x.guid === e.guid))].slice(0, 12);
   const contentW = useContentWidth();
@@ -54,9 +68,12 @@ export default function Home() {
   const recapYear = month === 0 ? year - 1 : year;
   const showRecap = month === 11 || month === 0;
 
-  const d = home.data;
+  const d = useMemo(() => {
+    const h = ryddLister(home.data, ['quickTracks', 'jumpBackIn', 'favoriteArtists', 'likedAlbums', 'forgotten', 'recentlyAdded', 'mostPlayed', 'random', 'playlists']);
+    return h && { ...h, moreLike: h.moreLike?.artist && Array.isArray(h.moreLike.albums) ? h.moreLike : null };
+  }, [home.data]);
   // Startbildet slippes når Hjem har noe å vise.
-  const harNoe = Boolean(d || home.error);
+  const harNoe = Boolean(d || home.error || utenServer);
   useEffect(() => { if (harNoe) oppstart.meldKlar(); }, [harNoe]);
   // Det du spiller mest først, fylt opp med nylig lagt til og tilfeldige: 3 sider à 6 (som YT Music).
   const skjulte = useSkjulte();
@@ -70,8 +87,8 @@ export default function Home() {
   const me = api.user;
   const myName = me?.displayName || me?.username || '';
   const avatar = myName ? (
-    <LinearGradient colors={[colors.gold, colors.accent, colors.violet]} style={s.avatar}>
-      <T weight="extrabold" size={20} color={colors.bgDeep}>{myName.slice(0, 1).toUpperCase()}</T>
+    <LinearGradient colors={['#FFC247', '#FF6B5A', '#9B5CF6']} style={s.avatar}>
+      <T weight="extrabold" size={20} color="#0B0B0C">{myName.slice(0, 1).toUpperCase()}</T>
     </LinearGradient>
   ) : undefined;
   const albums = (list: typeof d extends undefined ? never : NonNullable<typeof d>['recentlyAdded']) =>
@@ -80,17 +97,18 @@ export default function Home() {
   const monthly = usePendingMonthlyRecap();
   // Widgetene («Hør på nytt»): det du har hørt på sist.
   useEffect(() => {
-    if (!d?.jumpBackIn) return;
+    if (!d?.jumpBackIn?.length) return;
     setWidgetRecent(d.jumpBackIn.map((a) => ({ kind: 'album', id: a.id, title: a.title, subtitle: a.artist, cover: a.coverId ?? undefined })));
   }, [d?.jumpBackIn]);
   // «Din spilleliste» på Hjem: den du velger (husket), ellers den første.
 
-  const lists = useLibraryPage('playlists', () => api.playlists());
+  const lister = useLibraryPage('playlists', () => api.playlists());
+  const lists = { ...lister, data: useMemo(() => ryddLister(lister.data, ['playlists']), [lister.data]) };
   const [listId, setListId] = useState<string | null>(null);
   useEffect(() => { getItem('klang.homePlaylist').then((v) => v && setListId(v)); }, []);
   const chosen = lists.data?.playlists.find((p) => p.id === listId) ?? lists.data?.playlists.find((p) => (p.trackCount ?? 0) > 0);
   const list = useQuery(() => (chosen ? api.playlist(chosen.id) : Promise.resolve(null)), [chosen?.id, api.serverUrl]);
-  const myList = list.data && list.data.tracks.length ? list.data : null;
+  const myList = list.data?.tracks?.length ? list.data : null;
   const chooseList = () => pickPlaylist({
     title: 'Din spilleliste på Hjem',
     current: chosen?.id,
@@ -117,49 +135,47 @@ export default function Home() {
   // Snarveiene øverst: mest sanger, men også en spilleliste og et album innimellom.
   const quickExtras: QuickExtra[] = [
     ...quickLists.map((p) => ({ kind: 'playlist' as const, id: p.id, title: p.name, coverId: p.coverId })),
-    ...(d?.jumpBackIn ?? d?.recentlyAdded ?? []).slice(0, 3).map((a) => ({ kind: 'album' as const, id: a.id, title: a.title, coverId: a.coverId })),
+    ...(d?.jumpBackIn?.length ? d.jumpBackIn : d?.recentlyAdded ?? []).slice(0, 3).map((a) => ({ kind: 'album' as const, id: a.id, title: a.title, coverId: a.coverId })),
   ];
+  const oppdater = () => { home.reload(); now.reload(); pods.reload(); lists.reload(); list.reload(); };
+  if (utenServer) return (
+    <Screen title={greeting()} brand omslagslys onRefresh={oppdater} refreshing={home.loading}>
+      <LokalHjem grid={grid} wide={wide} size={cardSize} venter={home.loading} igjen={oppdater} />
+    </Screen>
+  );
   return (
     <Screen
       title={greeting()}
-      onRefresh={() => { home.reload(); now.reload(); pods.reload(); lists.reload(); list.reload(); }}
+      onRefresh={oppdater}
       refreshing={home.loading && !home.preview && Boolean(d)}
       brand
+      omslagslys
     >
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-        <Chip label="Alt" active={filter === 'alt'} onPress={() => setFilter('alt')} />
+      <Filterrad>
+        <Chip stortTreff label="Alt" active={filter === 'alt'} onPress={() => setFilter('alt')} />
         {/* «Nytt» har ikke lenger egen fane på mobil (Skjold fikk plassen). Den åpnes herfra. */}
-        <Chip label="Nytt" onPress={() => go('/new')} />
+        <Chip stortTreff label="Nytt" onPress={() => go('/new')} />
         {showRecap ? (
-          <Pressable onPress={() => router.push(`/recap?year=${recapYear}`)} accessibilityRole="button">
-            <LinearGradient colors={[colors.gold, colors.accent, colors.pink, colors.violet]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.recapChip}>
-              <T size={13} weight="bold" color={colors.bgDeep}>Recap {recapYear}</T>
+          <Pressable style={s.treff} onPress={() => router.push(`/recap?year=${recapYear}`)} accessibilityRole="button">
+            <LinearGradient colors={['#FFC247', '#FF7968', '#F45D8F', '#AC78F9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.recapChip}>
+              <T size={13} weight="bold" color="#0B0B0C">Recap {recapYear}</T>
             </LinearGradient>
           </Pressable>
         ) : null}
         {monthly ? (
-          <Pressable onPress={() => { markMonthlyRecapSeen(monthly.year, monthly.month); router.push(recapUrl(monthly.year, monthly.month) as never); }} accessibilityRole="button">
-            <LinearGradient colors={['#56E1FF', '#2C6BFF', '#8A2BE2']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.recapChip}>
+          <Pressable style={s.treff} onPress={() => { markMonthlyRecapSeen(monthly.year, monthly.month); router.push(recapUrl(monthly.year, monthly.month) as never); }} accessibilityRole="button">
+            <LinearGradient colors={['#176E9C', '#245ACE', '#7322B9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.recapChip}>
               <T size={13} weight="bold" color="#fff">Recap {monthly.name}</T>
             </LinearGradient>
           </Pressable>
         ) : null}
-        <Chip label="Nylig lagt til" active={filter === 'nye'} onPress={() => setFilter('nye')} />
-        <Chip label="Mest spilt" active={filter === 'mest'} onPress={() => setFilter('mest')} />
-        <Chip label="Tilfeldig" active={filter === 'tilfeldig'} onPress={() => setFilter('tilfeldig')} />
-      </ScrollView>
+        <Chip stortTreff label="Nylig lagt til" active={filter === 'nye'} onPress={() => setFilter('nye')} />
+        <Chip stortTreff label="Mest spilt" active={filter === 'mest'} onPress={() => setFilter('mest')} />
+        {YUBAL_ENABLED ? <Chip stortTreff label="YouTube Music" onPress={() => go('/yt-musikk')} /> : null}
+        <Chip stortTreff label="Tilfeldig" active={filter === 'tilfeldig'} onPress={() => setFilter('tilfeldig')} />
+      </Filterrad>
 
       {home.loading && !d ? <Loading /> : null}
-      {home.error && dlCount ? (
-        <Pressable onPress={() => go('/downloads')} style={s.offline} accessibilityRole="button">
-          <Icon name="download" size={22} color={colors.teal} />
-          <View style={{ flex: 1 }}>
-            <T weight="bold">Frakoblet</T>
-            <T size={13} color={colors.textDim}>Spill de {dlCount} sangene du har lastet ned</T>
-          </View>
-          <Icon name="chevronRight" size={18} color={colors.textDim} />
-        </Pressable>
-      ) : null}
       {home.error && !d ? <ErrorView message={home.error} onRetry={home.reload} /> : null}
       {home.error && d ? (
         <Pressable onPress={home.reload} style={s.gammelt} accessibilityRole="button">
@@ -167,6 +183,7 @@ export default function Home() {
         </Pressable>
       ) : null}
 
+      <Hyller innhold={d}>
       {d && filter === 'alt' && quick.length ? (
         <QuickPages key={`${grid.columns}-${grid.rowsPer}`} tracks={quick} extras={quickExtras} onSwap={swapQuick} grid={grid} />
       ) : null}
@@ -176,7 +193,7 @@ export default function Home() {
       {d && filter === 'alt' && myList ? (
         <Shelf wide={wide} kicker="Din spilleliste" title={myList.name} action="Bytt" onAction={chooseList}>
           {myList.tracks.slice(0, 20).map((t, i) => <SongCard key={`${t.id}-${i}`} track={t} size={cardSize} onPress={() => player.playList(myList.tracks, i)} />)}
-          <Pressable onPress={() => go(`/playlist/${encodeURIComponent(myList.id)}`)} style={{ width: cardSize, height: cardSize, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.07)', alignItems: 'center', justifyContent: 'center', gap: 6 }} accessibilityRole="button">
+          <Pressable onPress={() => go(`/playlist/${encodeURIComponent(myList.id)}`)} style={{ width: cardSize, height: cardSize, borderRadius: 12, backgroundColor: `rgba(${colors.blekk},0.07)`, alignItems: 'center', justifyContent: 'center', gap: 6 }} accessibilityRole="button">
             <Icon name="chevronRight" size={26} />
             <T size={13} weight="semibold">Hele lista</T>
           </Pressable>
@@ -237,6 +254,7 @@ export default function Home() {
       {d && (filter === 'alt' || filter === 'tilfeldig') && d.random.length ? (
         <Shelf grid={loddrett ? { gap: ruter.gap, onWidth: settAlbumBredde } : undefined} wide={wide} kicker="Fra fellesskapet" title="Anbefalt i dag" action="Nye forslag" onAction={home.reload}>{albums(d.random)}</Shelf>
       ) : null}
+      </Hyller>
       {d && !d.recentlyAdded.length && !d.random.length ? (
         <View style={{ padding: 24, gap: 12 }}>
           <T weight="bold" size={18}>Ingen musikk ennå</T>
@@ -250,10 +268,81 @@ export default function Home() {
   );
 }
 
+function Filterrad({ children }: { children: React.ReactNode }) {
+  const colors = useFarger();
+  const s = useStil();
+  const rad = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const rolig = useReduceMotion();
+  const [bredde, settBredde] = useState(0);
+  const [innhold, settInnhold] = useState(0);
+  const [x, settX] = useState(0);
+  const neste = filterkant(bredde, innhold, x);
+  return (
+    <View style={{ marginBottom: -4 }}>
+      <ScrollView ref={rad} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}
+        onLayout={e => settBredde(e.nativeEvent.layout.width)} onContentSizeChange={w => settInnhold(w)}
+        onScroll={e => settX(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
+        {children}
+      </ScrollView>
+      {neste != null && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Vis flere filtre" style={s.kant}
+          onPress={() => rad.current?.scrollTo({ x: neste, animated: !rolig })}>
+          {/* Egen flate i stedet for en toning til bakgrunnen: bakgrunnen har farge fra omslaget. */}
+          <View style={s.pil}><Icon name="chevronRight" size={18} color={colors.text} /></View>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function LokalHjem({ grid, wide, size, venter, igjen }: {
+  grid: ReturnType<typeof quickGrid>; wide: boolean; size: number; venter: boolean; igjen: () => void;
+}) {
+  const s = useStil();
+  const colors = useFarger();
+  const off = useOffline();
+  const spor = off.tracks();
+  const lister = lokaleLister(spor, off.egneSpillelister());
+  return (
+    <>
+      <Filterrad>
+        {OFFLINE_SUPPORTED && <Chip stortTreff label="Nedlastet" onPress={() => go('/downloads')} />}
+        <Chip stortTreff label="Skjold" onPress={() => router.navigate('/skjold' as never)} />
+        {YUBAL_ENABLED && <Chip stortTreff label="YouTube Music" onPress={() => go('/yt-musikk?lokal=1')} />}
+      </Filterrad>
+      <Pressable style={s.offline} accessibilityRole="button" disabled={venter} onPress={igjen}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T weight="bold">{venter ? 'Venter på serveren …' : 'Ingen kontakt med serveren'}</T>
+          <T size={13} color={colors.textDim}>{venter ? 'Du kan bruke det som finnes lokalt.' : 'Prøver igjen automatisk.'}</T>
+        </View>
+        {!venter && <T weight="semibold" color={colors.teal}>Prøv igjen</T>}
+      </Pressable>
+      {spor.length > 0 && <QuickPages grid={grid} tracks={spor.slice(0, 27)} extras={[]} />}
+      {lister.length > 0 && (
+        <Shelf wide={wide} title="Nedlastede spillelister">
+          {lister.map(p => (
+            <Pressable key={p.id} onPress={() => go('/downloads?liste=' + encodeURIComponent(p.id))}
+              style={{ width: size }} accessibilityRole="button">
+              <Cover coverId={p.coverId ?? p.tracks[0]?.coverId} seed={p.id} size={size} rounded={8} />
+              <T weight="bold" size={13} numberOfLines={2} style={{ marginTop: 8 }}>{p.name}</T>
+              <T size={12} color={colors.textDim}>{p.tracks.length} av {p.trackIds.length} lastet ned</T>
+            </Pressable>
+          ))}
+        </Shelf>
+      )}
+      {!spor.length && OFFLINE_SUPPORTED && <T color={colors.textDim} style={{ marginHorizontal: 16 }}>
+        Ingen sanger er lastet ned på denne enheten.
+      </T>}
+      <LokaleEnheter />
+    </>
+  );
+}
+
 /** Snarveier i sider som man sveiper mellom, med prikker under. */
 type QuickExtra = { kind: 'playlist' | 'album'; id: string; title: string; coverId?: string | null };
 
 function QuickPages({ tracks, extras, grid, onSwap }: { tracks: Track[]; extras: QuickExtra[]; grid: ReturnType<typeof quickGrid>; onSwap?: (id: string) => void }) {
+  const s = useStil();
   const [page, setPage] = useState(0);
   const { columns, rowsPer, gap, tile, pageWidth } = grid;
   const per = rowsPer * columns;
@@ -306,6 +395,7 @@ function QuickPages({ tracks, extras, grid, onSwap }: { tracks: Track[]; extras:
 
 /** En spilleliste eller et album blant snarveiene: trykk åpner, med et lite merke i hjørnet. */
 function CollectionTile({ item, size, onSwap }: { item: QuickExtra; size: number; onSwap?: (id: string) => void }) {
+  const s = useStil();
   return (
     <Pressable
       onPress={() => go(`/${item.kind}/${encodeURIComponent(item.id)}`)}
@@ -315,7 +405,7 @@ function CollectionTile({ item, size, onSwap }: { item: QuickExtra; size: number
       accessibilityLabel={`${item.kind === 'playlist' ? 'Spilleliste' : 'Album'}: ${item.title}`}
     >
       <Cover coverId={item.coverId} seed={item.id} size={size} rounded={10} />
-      <LinearGradient colors={['transparent', 'rgba(0,0,0,0.72)']} style={s.tileShade} pointerEvents="none" />
+      <LinearGradient colors={['transparent', 'rgba(0,0,0,0.61)', 'rgba(0,0,0,0.83)']} locations={[0, 0.52, 1]} style={s.tileShade} pointerEvents="none" />
       {onSwap ? (
         // Trykk på ≡-merket (eller hold på flisen) for å velge hvilken spilleliste som vises her.
         <Pressable onPress={() => onSwap(item.id)} hitSlop={10} style={s.kindBadge} accessibilityRole="button" accessibilityLabel={`Bytt spilleliste (${item.title})`}>
@@ -325,7 +415,7 @@ function CollectionTile({ item, size, onSwap }: { item: QuickExtra; size: number
         <View style={s.kindBadge}><Icon name={item.kind === 'playlist' ? 'list' : 'disc'} size={12} color="#fff" /></View>
       )}
       <View style={s.tileLabel}>
-        <T size={13} weight="bold" numberOfLines={1} style={s.tileText}>{item.title}</T>
+        <T size={13} weight="bold" numberOfLines={2} color="#FAFAFA" style={s.tileText}>{item.title}</T>
       </View>
     </Pressable>
   );
@@ -352,45 +442,87 @@ function QuickTile(p: QuickTileProps) {
   );
 }
 
+// Én animasjon styrer alle stolpene. Første og siste høyde er like i hver rad.
+const bolgeHoyder = [
+  [4, 7, 3, 6, 2, 5, 4],
+  [8, 3, 9, 5, 10, 4, 8],
+  [12, 7, 4, 11, 6, 9, 12],
+  [6, 10, 5, 3, 9, 4, 6],
+  [3, 5, 7, 4, 2, 6, 3],
+];
+
+function SpillerBolge() {
+  const rolig = useReduceMotion();
+  const fase = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    fase.setValue(0);
+    if (rolig) return;
+    const puls = Animated.loop(Animated.timing(fase, {
+      toValue: 6, duration: 1080, easing: Easing.linear,
+      isInteraction: false, useNativeDriver: Platform.OS !== 'web',
+    }));
+    puls.start();
+    return () => puls.stop();
+  }, [fase, rolig]);
+
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 1 }}>
+      {bolgeHoyder.map((h, i) => (
+        <Animated.View key={i} style={{
+          width: 2, height: 12, borderRadius: 1, backgroundColor: '#FF6B5A',
+          transform: [{ scaleY: fase.interpolate({
+            inputRange: [0, 1, 2, 3, 4, 5, 6], outputRange: h.map(v => v / 12),
+          }) }],
+        }} />
+      ))}
+    </View>
+  );
+}
+
 function QuickTileInner({ track, size, onPress }: QuickTileProps) {
+  const s = useStil();
+  const colors = useFarger();
   const current = useCurrentId() === track.id;
-  const playing = usePlayerValue((s) => s.playing);
+  const playing = usePlayerValue((s) => current && s.playing);
   return (
     <Pressable
       onPress={onPress}
       {...menuProps(track)}
       style={{ width: size, height: size, borderRadius: 10, overflow: 'hidden' }}
       accessibilityRole="button"
-      accessibilityLabel={`Spill ${track.title} av ${track.artist}`}
+      accessibilityLabel={`${playing ? 'Spiller nå' : 'Spill'} ${track.title} av ${track.artist}`}
     >
       <Cover coverId={track.coverId} seed={track.albumId ?? track.id} size={size} rounded={10} />
       {/* Bare tekst over en mørk toning nederst, så navnet er lesbart på alle omslag */}
-      <LinearGradient colors={['transparent', 'rgba(0,0,0,0.72)']} style={s.tileShade} pointerEvents="none" />
+      <LinearGradient colors={['transparent', 'rgba(0,0,0,0.61)', 'rgba(0,0,0,0.83)']} locations={[0, 0.52, 1]} style={s.tileShade} pointerEvents="none" />
       <View style={s.tileLabel}>
-        {current && playing ? <Icon name="bars" size={12} color={colors.accent} /> : null}
-        <T size={13} weight="bold" numberOfLines={1} color={current ? colors.accent : colors.text} style={s.tileText}>{track.title}</T>
+        {playing ? <SpillerBolge /> : null}
+        <T size={13} weight="bold" numberOfLines={2} color={current ? '#FF6B5A' : '#FAFAFA'} style={s.tileText}>{track.title}</T>
       </View>
     </Pressable>
   );
 }
 
 
-const s = StyleSheet.create({
+const useStil = lagStil(colors => StyleSheet.create({
   kindBadge: { position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   epTrack: { height: 3, marginTop: 6, borderRadius: 2, backgroundColor: colors.surface3, overflow: 'hidden' },
   epFill: { height: '100%', backgroundColor: colors.accent },
   gammelt: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
   offline: { flexDirection: 'row', alignItems: 'center', gap: 12, margin: 16, padding: 16, borderRadius: 14, backgroundColor: 'rgba(61,214,198,0.12)', borderWidth: 1, borderColor: 'rgba(61,214,198,0.35)' },
   avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  tileShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '50%' },
+  tileShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '76%' },
   tileLabel: { position: 'absolute', left: 10, right: 10, bottom: 9, flexDirection: 'row', alignItems: 'center', gap: 5 },
   tileText: { flex: 1, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 12 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)' },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: `rgba(${colors.blekk},0.25)` },
   dotOn: { width: 18, backgroundColor: colors.text },
-  chips: { paddingHorizontal: 16, gap: 8, paddingTop: 8 },
+  chips: { paddingHorizontal: 16, gap: 8, paddingTop: 4, alignItems: 'center' },
+  treff: { minHeight: 44, justifyContent: 'center' },
+  pil: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface2, borderWidth: StyleSheet.hairlineWidth, borderColor: `rgba(${colors.blekk},0.16)` },
+  kant: { position: 'absolute', right: 0, top: 4, bottom: 0, width: 44, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 5 },
   recapChip: { height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' },
   quick: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
   tile: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.surface2 },
   linkBtn: { alignSelf: 'flex-start', backgroundColor: colors.accent, borderRadius: 20, paddingHorizontal: 18, height: 40, justifyContent: 'center' },
-});
+}));
