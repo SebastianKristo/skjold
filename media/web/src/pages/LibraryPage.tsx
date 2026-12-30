@@ -5,7 +5,6 @@ import type { Genre, ItemSummary, LetterIndex, RecommendedRow, SortKey } from '.
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { Img } from '../components/Img';
-import { LibraryMenu } from '../components/LibraryMenu';
 import { MediaCard } from '../components/MediaCard';
 import { Menu } from '../components/Menu';
 import { posterVars, usePosterSize } from '../components/PageHeader';
@@ -67,25 +66,7 @@ function useLibraryFilters() {
   };
 }
 
-/** Stien øverst på biblioteksidene: «BIBLIOTEK / FILMER» i IBM Plex Mono. */
-function LibraryCrumb({ parts }: { parts: string[] }) {
-  return (
-    <nav className="lib-crumb" aria-label="Plassering">
-      {parts.map((p, i) => (
-        <span key={i} className="lib-crumb__part" aria-current={i === parts.length - 1 ? 'page' : undefined}>
-          {i > 0 && (
-            <span className="lib-crumb__sep" aria-hidden>
-              /
-            </span>
-          )}
-          {p}
-        </span>
-      ))}
-    </nav>
-  );
-}
-
-/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Silo-oppsett: sti, «Bland» og faner øverst. */
+/** Et bibliotek (`libraryId`) eller alle av en type (`/movies`, `/shows`). Silo-oppsett: medietype, «Bland» og faner øverst. */
 export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'movie' | 'show' }) {
   const { libraries } = useShellData();
   const [params, setParams] = useSearchParams();
@@ -146,13 +127,8 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
 
   return (
     <div className="library" style={posterVars(size)}>
-      {/* Bibliotekene beholder Silo-hodet (eierens valg 30.11.2026): stien i mono til venstre, «Bland» og fanene i en
-          kapsel til høyre. Alle andre sider bruker PageHeader. */}
       <header className="lib-head page">
-        <div className="lib-head__id">
-          <LibraryCrumb parts={['Bibliotek', title]} />
-          <LibraryMenu library={lib} />
-        </div>
+        <h1 className="lib-head__title">{type === 'movie' ? 'Filmer' : 'TV-serier'}</h1>
         <div className="lib-head__tools">
           <button className="btn lib-shuffle" onClick={() => void shuffle()} disabled={shuffling} data-nav>
             {shuffling ? <Spinner size={16} /> : <Icon name="shuffle" size={17} strokeWidth={2} />}
