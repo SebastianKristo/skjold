@@ -33,12 +33,11 @@ const DownloadDialog = lazy(() => import('./DownloadDialog').then((m) => ({ defa
 const EditMetadataDialog = lazy(() => import('./EditMetadataDialog').then((m) => ({ default: m.EditMetadataDialog })));
 const IdentifyDialog = lazy(() => import('./IdentifyDialog').then((m) => ({ default: m.IdentifyDialog })));
 const MediaInfoDialog = lazy(() => import('./MediaInfoDialog').then((m) => ({ default: m.MediaInfoDialog })));
-const RatingDialog = lazy(() => import('./RatingDialog').then((m) => ({ default: m.RatingDialog })));
 const SegmentsDialog = lazy(() => import('./SegmentsDialog').then((m) => ({ default: m.SegmentsDialog })));
 const SubtitlesDialog = lazy(() => import('./SubtitlesDialog').then((m) => ({ default: m.SubtitlesDialog })));
 const ThemeDialog = lazy(() => import('./ThemeDialog').then((m) => ({ default: m.ThemeDialog })));
 
-type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'rating' | 'mediainfo' | 'theme';
+type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'mediainfo' | 'theme';
 
 export function DetailPage() {
   const { id = '' } = useParams();
@@ -440,9 +439,6 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
                   {b}
                 </span>
               ))}
-              <button className="rate-pill" onClick={() => setDialog('rating')} data-nav>
-                <Icon name="star" size={15} /> {myRating != null ? 'Endre vurdering' : 'Gi vurdering'}
-              </button>
             </div>
 
             <div className="detail__actions">
@@ -629,7 +625,6 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
           onDeleted={() => navigate(item.showId && !isShow ? `/item/${encodeURIComponent(item.seasonId ?? item.showId)}` : '/', { replace: true })}
         />
       )}
-      {dialog === 'rating' && <RatingDialog itemId={item.id} title={isEpisode || isSeason ? `${mainTitle} – ${subtitle}` : mainTitle} rating={myRating} onClose={() => setDialog(null)} onSaved={setMyRating} />}
       </Suspense>
     </div>
   );

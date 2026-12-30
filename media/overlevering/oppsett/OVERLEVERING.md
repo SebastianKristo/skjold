@@ -101,3 +101,5 @@ Oppdatert plakatmeny – dekker hele kortet, inkludert tittel og årstall. Menyr
 Web – AppShell.tsx viser Favoritter, Samlinger, For deg og Se sammen under Mer, i tillegg til eventuelle løsnede biblioteker. Fjernet fire snarveier og automatisk åpning for de aktuelle sidene. Testet ved 1440 og 390 px i Chrome. Bygg og 27 tester besto.
 
 Detaljsidene – fjernet biblioteknavn, servernavn og bibliotekmeny over plakaten samt tilhørende oppslag i DetailPage.tsx. browse.css beholder plass til sesong- og episodevalg bare når de vises. Testet alle fire innholdstyper med eksempeldata i Chrome. Webbygg og 27 tester besto.
+
+Detaljsider – fjernet knappen for å gi eller endre vurdering. Eksisterende vurderinger beholdes. Kontrollert på fire innholdstyper med testdata i Chrome. Webbygg og 27 tester besto.
