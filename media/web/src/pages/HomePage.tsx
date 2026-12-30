@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { HomeRow, ItemSummary, Library, PlaybackSession } from '../api/types';
@@ -41,76 +41,9 @@ function greeting(hour = new Date().getHours()): string {
   return 'God natt';
 }
 
-/** Det Hjem vet etter at radene er hentet: tallene under hilsenen og bildet som gir fargen bak toppen. */
 interface HomeSummary {
   going: number;
   newEpisodes: number;
-  art: string | null;
-}
-
-/**
- * Fargen bak toppen: gjennomsnittet av et lite utsnitt av bildet, gjort mørkt og mettet nok til å ligge bak hvit tekst.
- * Bildene kommer fra serveren selv (/api/images/…), så lerretet kan leses. Huskes per bilde.
- */
-const tintCache = new Map<string, string | null>();
-function useArtTint(src: string | null): string | null {
-  const [tint, setTint] = useState<string | null>(() => (src ? tintCache.get(src) ?? null : null));
-  useEffect(() => {
-    if (!src) return setTint(null);
-    if (tintCache.has(src)) return setTint(tintCache.get(src) ?? null);
-    let alive = true;
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      let out: string | null = null;
-      try {
-        const c = document.createElement('canvas');
-        c.width = 12;
-        c.height = 18;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        if (g) {
-          g.drawImage(img, 0, 0, 12, 18);
-          const d = g.getImageData(0, 0, 12, 18).data;
-          let r = 0, gr = 0, b = 0, n = 0;
-          for (let i = 0; i < d.length; i += 4) {
-            r += d[i];
-            gr += d[i + 1];
-            b += d[i + 2];
-            n++;
-          }
-          out = calmTint(r / n, gr / n, b / n);
-        }
-      } catch {
-        out = null;
-      }
-      tintCache.set(src, out);
-      if (alive) setTint(out);
-    };
-    img.onerror = () => {
-      tintCache.set(src, null);
-      if (alive) setTint(null);
-    };
-    img.src = src;
-    return () => {
-      alive = false;
-    };
-  }, [src]);
-  return tint;
-}
-
-/** RGB → en rolig farge (HSL med lyshet ~30 % og metning mellom 30 og 60 %). */
-function calmTint(r: number, g: number, b: number): string {
-  const [R, G, B] = [r / 255, g / 255, b / 255];
-  const max = Math.max(R, G, B), min = Math.min(R, G, B);
-  const l = (max + min) / 2;
-  let h = 0, sat = 0;
-  if (max !== min) {
-    const d = max - min;
-    sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    h = max === R ? (G - B) / d + (G < B ? 6 : 0) : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
-    h *= 60;
-  }
-  return `hsl(${Math.round(h)} ${Math.round(Math.min(0.6, Math.max(0.3, sat)) * 100)}% 30%)`;
 }
 
 export function HomePage() {
@@ -120,7 +53,6 @@ export function HomePage() {
   const [size] = usePosterSize();
   const { user } = useAuth();
   const [summary, setSummary] = useState<HomeSummary | null>(null);
-  const tint = useArtTint(tab === 'home' ? summary?.art ?? null : null);
   useDocumentTitle(tab === 'activity' ? 'Aktivitet' : 'Hjem');
 
   const name = (user?.displayName?.trim() || user?.username || '').split(/\s+/)[0];
@@ -129,8 +61,7 @@ export function HomePage() {
     : '';
 
   return (
-    <div className="home" style={{ ...posterVars(size), ...(tint ? ({ '--home-tint': tint } as CSSProperties) : {}) }}>
-      <div className={`home__glow ${tint ? 'is-on' : ''}`} aria-hidden />
+    <div className="home" style={posterVars(size)}>
       <PageHeader
         className="page home__head"
         title={
@@ -229,15 +160,11 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
     return () => ctrl.abort();
   }, [libraries]);
 
-  // Tallene under hilsenen og bildet til første kort i «Fortsett å se» (fargen bak toppen)
   useEffect(() => {
     if (!data) return;
-    const first = continueItems(data.continueWatching, data.nextUp)[0];
-    const art = first ? (first.type === 'episode' && first.showId ? `/api/images/items/${encodeURIComponent(first.showId)}/poster` : first.posterUrl ?? first.thumbUrl ?? first.backdropUrl) : null;
     onSummary({
       going: continueItems(data.continueWatching, data.nextUp).length,
       newEpisodes: (data.recentlyReleasedEpisodes ?? []).filter((e) => !e.userData?.played).length,
-      art: art ?? null,
     });
   }, [data, onSummary]);
 
