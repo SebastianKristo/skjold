@@ -190,6 +190,15 @@ final class AppModel {
         return APIClient(baseURL: base ?? URL(string: "http://localhost:7979")!, token: token)
     }
 
+    #if os(macOS)
+    // A locally preferred route may be an IP address. WebAuthn must use the
+    // HTTPS origin entered for this same account, not a discovered LAN address.
+    var passkeyClient: APIClient {
+        guard let url = serverURL, url.scheme == "https", url.host == MacPasskey.domain else { return api }
+        return APIClient(baseURL: url, token: token)
+    }
+    #endif
+
     var preferences: Preferences { user?.preferences ?? Preferences() }
 
     var isAdmin: Bool { user?.isAdmin == true }
@@ -550,6 +559,15 @@ final class AppModel {
     /// «Logg inn med passkey» / «Logg inn med Skjold»: the server's web page in ASWebAuthenticationSession,
     /// then POST /api/auth/exchange with the returned code. Throws CancellationError when the user closes it.
     func signInInBrowser(_ method: WebSignInMethod) async throws {
+        #if os(macOS)
+        if method == .passkey {
+            let client = passkeyClient
+            let result = try await MacPasskey().login(client)
+            guard passkeyClient.baseURL == client.baseURL, token == client.token else { throw CancellationError() }
+            completeSignIn(result)
+            return
+        }
+        #endif
         guard let url = webSignInURL(method) else { throw APIError.invalidURL }
         webSignInStarted = Date()
         let callback = try await WebAuthenticator.authenticate(url: url, callbackScheme: "skjold")

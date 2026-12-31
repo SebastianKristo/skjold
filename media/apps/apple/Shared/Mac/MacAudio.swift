@@ -114,7 +114,13 @@
     var delay = 0.0
     var message = ""
     private var task: Task<Void, Never>?
-    func configure(_ item: AVPlayerItem?) {
+    private var stopRoute: (() -> Void)?
+    private(set) var usingHLS = false
+    func configure(_ player: AVPlayer, hls: Bool) {
+      let item = player.currentItem
+      usingHLS = hls
+      stopRoute?()
+      stopRoute = nil
       task?.cancel()
       message = ""
       guard let item else { return }
@@ -122,9 +128,39 @@
         item.audioMix = nil
         return
       }
-      task = Task { [weak self, weak item] in
+      task = Task { [weak self, weak item, weak player] in
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled, let item else { return }
+        if hls {
+          guard let self, let player, player.currentItem === item else { return }
+          guard #available(macOS 14.2, *) else {
+            message = "Lydvalg for HLS krever macOS 14.2 eller nyere."
+            return
+          }
+          guard !player.isExternalPlaybackActive else {
+            message = "HLS-lydvalg er utilgjengelige under AirPlay."
+            return
+          }
+          let route = MacHLSAudio()
+          do {
+            let filter = MacSoundFilter(voice: voice, night: night, delay: Int(delay))
+            message = "Klargjør lyd. Godkjenn systemlyd hvis macOS spør."
+            try await Task.detached { try route.prepare(filter: filter) }.value
+            guard !Task.isCancelled, player.currentItem === item, !player.isExternalPlaybackActive else {
+                route.stop()
+                return
+            }
+            route.connect(player)
+            stopRoute = { route.stop() }
+            message = "Lydbehandling er aktiv for HLS på denne Macen."
+          } catch {
+            route.stop()
+            guard !Task.isCancelled else { return }
+            message =
+              "Vanlig lyd er i bruk. Sjekk tillatelsen for systemlyd og velg en stereoutgang."
+          }
+          return
+        }
         let tracks = try? await item.asset.loadTracks(withMediaType: .audio)
         guard !Task.isCancelled, let self else { return }
         guard let tracks, !tracks.isEmpty,
@@ -164,7 +200,9 @@
         Slider(value: $sound.delay, in: 0...2000, step: 25).accessibilityLabel("Lydforsinkelse")
         Text(
           sound.message.isEmpty
-            ? "Gjelder direkte avspilling i denne spilleren. HLS støttes ikke." : sound.message
+            ? (sound.usingHLS
+              ? "HLS bruker Core Audio og kan kreve tillatelse for systemlyd. Bare spillerlyden behandles. Ingenting lagres."
+              : "Lydvalgene gjelder i denne spilleren.") : sound.message
         ).foregroundStyle(.secondary)
         HStack {
           Button("Nullstill") {
@@ -176,9 +214,9 @@
           Button("Ferdig") { dismiss() }.keyboardShortcut(.defaultAction)
         }
       }.padding(24).frame(width: 400)
-        .onChange(of: sound.voice) { sound.configure(player.currentItem) }
-        .onChange(of: sound.night) { sound.configure(player.currentItem) }
-        .onChange(of: sound.delay) { sound.configure(player.currentItem) }
+        .onChange(of: sound.voice) { sound.configure(player, hls: sound.usingHLS) }
+        .onChange(of: sound.night) { sound.configure(player, hls: sound.usingHLS) }
+        .onChange(of: sound.delay) { sound.configure(player, hls: sound.usingHLS) }
     }
   }
 #endif

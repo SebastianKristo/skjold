@@ -4663,12 +4663,13 @@ function dvdDemo(d) {
 function screenView(d) {
   if (st.screen === 'plus') return `<div style="position:absolute;inset:0;z-index:90;display:grid;place-content:center;gap:1em;background:#17171a;color:white">
     <h1>Meldinger og samlinger</h1>
-    ${d.os==='mac'?`<details><summary>Medieverktøy</summary>
+    ${d.os==='mac'?`<details><summary>Mer › Medieverktøy</summary>
+      <details><summary>Innlogging</summary><button onclick="this.nextElementSibling.hidden=false">Legg til passkey på denne Macen</button><p hidden>Bekreft med Touch ID i macOS.</p></details>
       <details><summary>Mitt seerår</summary><p>128 timer · 31 filmer · 94 episoder</p><label>Januar <progress value="15" max="20"></progress> 15 t</label></details>
       <details><summary>Undertekster</summary><label>Start i sekunder <input type="number" step="0.1" value="8.5"></label><label>Replikk <input value="God kveld!"></label></details>
       <p>Aktiv Media-profil · Sebastian</p>
       <details><summary>Fjernkontroll</summary><label><input type="checkbox"> Tillat styring av denne Macen</label></details>
-      <details><summary>Lydvalg</summary><label><input type="checkbox"> Fremhev tale</label> <label><input type="checkbox"> Nattmodus</label>
+      <details><summary>Lydvalg</summary><p>HLS · Stereo · Denne Macen</p><label><input type="checkbox"> Fremhev tale</label> <label><input type="checkbox"> Nattmodus</label>
       <label>Lydforsinkelse <input type="range" min="0" max="2000" step="25" value="0" oninput="this.nextElementSibling.value=this.value+' ms'"><output>0 ms</output></label></details></details>`:''}
     <h2>Feilrapporter</h2>
     <details><summary>${st.reportDone ? 'Løst' : 'Åpen'} · Skimmer · Lyd</summary><p>Lyden mangler i episode 24.</p>

@@ -80,6 +80,8 @@ struct MacFeatured: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 15))
+            .padding(.horizontal, WebUI.gutter)
+            .padding(.bottom, 20)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: detail.id)
             .onHover { hovering = $0 }
             .task(id: running ? detail.id : nil) {

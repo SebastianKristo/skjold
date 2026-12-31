@@ -329,7 +329,6 @@ struct MacTopBar: View {
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 // «2 · 64 %» mens noe lastes ned (`.topbar__dlchip`), ellers skjult
-                if !model.isDemo && model.user?.isKid == false { MacMediaMenu() }
                 MacDownloadChip()
                     .padding(.trailing, 2)
                 // Verktøyene i én kapsel (`.topbar__tools`): fyll + 1 pt kant, knappene 36 × 36
@@ -465,6 +464,7 @@ struct MacSidebar: View {
                 moreButton
                 if moreOpen || onMore {
                     VStack(spacing: 2) {
+                        if !rail && !model.isDemo && model.user?.isKid == false { MacMediaMenu() }
                         // Biblioteker som er tatt ut av sidepanelet
                         ForEach(unpinned, id: \.id) { library in
                             MacSidebarLibraryRow(library: library, rail: rail, active: isLibrary(MacLibraryRef(library)),

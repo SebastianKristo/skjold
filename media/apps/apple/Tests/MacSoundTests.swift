@@ -1,4 +1,4 @@
-// swiftc Shared/Mac/MacAudio.swift Tests/MacSoundTests.swift -o /tmp/MacSoundTests && /tmp/MacSoundTests
+// swiftc Shared/Mac/MacAudio.swift Shared/Mac/MacHLSAudio.swift Tests/MacSoundTests.swift -o /tmp/MacSoundTests && /tmp/MacSoundTests
 import AVFoundation
 
 @main

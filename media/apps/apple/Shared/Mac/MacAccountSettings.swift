@@ -660,9 +660,10 @@ struct MacSignInPage: View {
                                    detail: "Serveren bruker passkeyen på Skjold-kontoen din. Den legges til og fjernes på Skjold-kontoen.") {
                         Button("Administrer") { openURL(account) }.buttonStyle(.webSmall)
                     }
-                } else if info?.supportsPasskeys == true {
+                }
+                if info?.supportsPasskeys == true {
                     LocalPasskeys()
-                } else {
+                } else if info?.passkeyAccountURL == nil {
                     MacSettingsRow(title: "Passkeys", detail: "Ikke slått på på denne serveren.") {
                         MacAPill(text: "Av")
                     }
@@ -1022,11 +1023,21 @@ private struct ProfileEditor: View {
 private struct LocalPasskeys: View {
     struct Key:Decodable,Identifiable{let id,name:String}
     @Environment(AppModel.self) private var model
+    @State private var registering=false
     @State private var keys:[Key]=[]
     @State private var selected:Key?
     @State private var message=""
     var body:some View {
         VStack(alignment:.leading){
+            Button("Legg til passkey på denne Macen") {
+                registering = true
+                Task {
+                    defer { registering = false }
+                    do { try await MacPasskey().register(model.passkeyClient); await load() }
+                    catch is CancellationError { }
+                    catch { message = error.localizedDescription }
+                }
+            }.disabled(registering)
             if !message.isEmpty { Text(message) }
             ForEach(keys){key in
                 HStack{Text(key.name);Spacer();Button("Fjern"){selected=key}}

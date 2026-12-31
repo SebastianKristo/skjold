@@ -175,6 +175,10 @@ await app.register(themeRoutes);
 await app.register(freeRoutes);
 await app.register(plexRoutes);
 
+// Public association for the signed Mac client. No links or redirects to a particular installation.
+app.get('/.well-known/apple-app-site-association', async () => ({
+  webcredentials: { apps: ['23A28PYU2U.no.kristo.skjold.media.app'] },
+}));
 app.get('/api/health', async () => ({ ok: true }));
 
 // Web client

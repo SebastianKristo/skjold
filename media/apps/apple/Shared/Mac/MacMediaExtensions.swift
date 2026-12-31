@@ -60,9 +60,11 @@
         }
 
       } label: {
-        Image(systemName: "square.grid.2x2").frame(width: 32, height: 32)
+        Label("Medieverktøy", systemImage: "wrench.and.screwdriver")
+          .font(.web(WebUI.fsBody, .regular)).frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.leading, 30).frame(height: 44)
       }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Medieverktøy")
+      .menuStyle(.borderlessButton).menuIndicator(.hidden).help("Medieverktøy")
       .accessibilityLabel("Medieverktøy")
       .sheet(isPresented: $year) { MacViewingYear() }
     }

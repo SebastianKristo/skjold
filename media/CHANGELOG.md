@@ -5,6 +5,10 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 31.12.2026
+- På Mac flukter toppbildet med første plakat. Sidevelgeren har fått mer plass, og Medieverktøy ligger under Mer.
+- HLS på Mac har fått nattmodus, tydeligere tale og lydforsinkelse via Core Audio på macOS 14.2 og nyere med stereoutgang.
+- Registrer og bruk lokale passkeys med macOS på tilknyttede HTTPS-domener. Media-serveren leverer domenefilen for den signerte Mac-appen.
+- Åpne YouTube-titler i YouTube-appen der den er tilgjengelig, eller kopier videolenken.
 - Mac viser seeråret, tilbakeblikk fra replikker, oversatte beskrivelser og serverens logo og kvalitetsmerker.
 - Undertekster på Mac kan lagres som SRT. Administratorer kan redigere linjer, justere tider og bestille OCR eller oversettelse.
 - På Mac bruker kinomodus, fjernkontroll, flervisning, egne kanaler, gratisfilmer, serverkø og bibliotekverktøy den aktive Media-profilen.

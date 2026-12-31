@@ -595,7 +595,7 @@
       struct Licence: Decodable { let label: String }
       struct Play: Decodable {
         let kind: String
-        let url, watchUrl: String?
+        let url, watchUrl, videoId: String?
       }
       struct Episode: Decodable, Identifiable {
         let id, title, itemId: String
@@ -716,7 +716,21 @@
     }
     @ViewBuilder func playButton(_ p: Film.Play) -> some View {
       if p.kind == "youtube" {
-        Text("Denne tittelen er bare tilgjengelig i YouTube.").foregroundStyle(.secondary)
+        if let id = p.videoId, id.utf8.count == 11, id.range(of: "[^A-Za-z0-9_-]", options: .regularExpression) == nil,
+           let url = URL(string: "https://www.youtube.com/watch?v=" + id) {
+          Button("Åpne i YouTube", systemImage: "arrow.up.forward.app") {
+            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.ios.youtube") {
+              NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) { _, error in
+                if error != nil { Task { @MainActor in message = "Kunne ikke åpne YouTube." } }
+              }
+            } else { message = "Ingen YouTube-app funnet. Kopier lenken for å åpne den selv." }
+          }.buttonStyle(.webPrimary)
+          Button("Kopier lenke") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            message = "Lenken er kopiert."
+          }
+        } else { Text("Ugyldig YouTube-lenke.") }
       } else if let path = p.url, let url = model.api.mediaURL(path),
         ["http", "https"].contains(url.scheme ?? "")
       {

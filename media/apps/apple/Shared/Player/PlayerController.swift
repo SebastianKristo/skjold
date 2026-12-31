@@ -266,7 +266,7 @@ final class PlayerController {
         player.pause()
         player.replaceCurrentItem(with: nil)
         #if os(macOS)
-        sound.configure(nil)
+        sound.configure(player, hls: false)
         #endif
         #if os(tvOS)
         displayMatcher.reset()
@@ -596,7 +596,7 @@ final class PlayerController {
         }
         player.replaceCurrentItem(with: item)
         #if os(macOS)
-        sound.configure(item)
+        sound.configure(player, hls: info?.isHls == true || asset.url.pathExtension.lowercased() == "m3u8")
         #endif
         armStartWatchdog(for: item)
 
