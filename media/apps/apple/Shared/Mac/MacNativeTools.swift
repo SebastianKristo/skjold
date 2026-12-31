@@ -342,6 +342,7 @@
   private struct TitlePicker: View {
     @Environment(AppModel.self) private var model
     @Binding var ids: [String]
+    var picked: ((ItemSummary) -> Void)? = nil
     @State private var query = ""
     @State private var missing = false
     @State private var offset = 0
@@ -366,6 +367,7 @@
                   if v {
                     ids.append(item.id)
                     names[item.id] = name
+                    picked?(item)
                   } else {
                     ids.removeAll { $0 == item.id }
                   }
@@ -393,6 +395,7 @@
             for x in page?.items ?? [] where !ids.contains(x.id) && ids.count < 100 {
               ids.append(x.id)
               names[x.id] = x.title
+              picked?(x)
             }
           }
           Button("Fjern valg (\(ids.count))") { ids = [] }
@@ -421,14 +424,9 @@
     }
   }
   private struct PersonalChannels: View {
-    struct Channel: Decodable, Identifiable {
-      struct Program: Decodable {
-        let id, title: String
-        let start, end: Double
-      }
-      let id, name: String
-      let programs: [Program]
-    }
+    typealias Channel = MacChannel
+    @State private var localOnly = false
+    @State private var choices: [String: MacChannelStore.Entry] = [:]
     struct Create: Encodable {
       let name: String
       let ids: [String]
@@ -448,7 +446,11 @@
         if !status.isEmpty { Text(status) }
         if create {
           TextField("Kanalnavn", text: $name)
-          TitlePicker(ids: $selected)
+          TitlePicker(ids: $selected) { item in
+            if let seconds = item.runtime, seconds.isFinite, seconds > 0 {
+              choices[item.id] = .init(id: item.id, title: [item.showTitle, item.title].compactMap { $0 }.joined(separator: " · "), seconds: seconds)
+            }
+          }
           HStack {
             Button("Avbryt") { create = false }
             Button("Opprett kanal") { Task { await change("POST") } }.disabled(
@@ -461,6 +463,7 @@
             HStack {
               VStack(alignment: .leading) {
                 Text(ch.name).font(.headline)
+                if ch.id.hasPrefix("local-") { Text("På denne Macen").foregroundStyle(.secondary) }
                 if let p = ch.programs.first { Text("Nå · " + p.title) }
                 if let next = ch.programs.dropFirst().first {
                   Text("Neste · " + next.title).foregroundStyle(.secondary)
@@ -494,25 +497,54 @@
     func start(_ ch: Channel, _ p: Channel.Program, _ t: Double) {
       dismiss()
       model.play(p.id, startPosition: t)
-      MacPlayerHost.shared.session?.controller.channelSchedule = ch.programs.dropFirst().map(\.id)
+      MacPlayerHost.shared.session?.controller.channelSchedule = ch.upNext(after: p.id)
     }
     func change(_ verb: String, _ id: String = "") async {
       guard !busy else { return }
       busy = true
       defer { busy = false }
       do {
-        if verb == "POST" {
-          channels = try await model.api.send(
-            verb, endpoint, body: Create(name: name, ids: selected))
+        guard let user = model.user?.id, let url = model.serverURL else { throw APIError.unauthorized }
+        let store = MacChannelStore(server: model.serverInfo?.serverId ?? url.absoluteString, user: user)
+        var rows = try store.records()
+        var remote = channels.filter { !$0.id.hasPrefix("local-") }
+        if verb == "GET" {
+          do {
+            remote = try await model.api.get(endpoint)
+            localOnly = false
+          } catch APIError.notFound {
+            remote = []
+            localOnly = true
+          }
+        } else if verb == "POST" {
+          if localOnly {
+            let items = selected.compactMap { choices[$0] }
+            guard items.count == selected.count, rows.count < 12 else {
+              status = "Velg titler med kjent varighet. Du kan ha opptil 12 kanaler."
+              return
+            }
+            rows.append(.init(id: "local-" + UUID().uuidString, name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                              created: Date().timeIntervalSince1970, items: items))
+            try store.save(rows)
+          } else {
+            remote = try await model.api.send(verb, endpoint, body: Create(name: name, ids: selected))
+          }
           create = false
           selected = []
+          choices = [:]
           name = ""
         } else if verb == "DELETE" {
-          channels = try await model.api.send(verb, endpoint + "/" + APIClient.pathComponent(id))
-        } else {
-          channels = try await model.api.get(endpoint)
+          if id.hasPrefix("local-") {
+            rows.removeAll { $0.id == id }
+            try store.save(rows)
+          } else {
+            remote = try await model.api.send(verb, endpoint + "/" + APIClient.pathComponent(id))
+          }
         }
-        status = channels.isEmpty ? "Opprett en kanal med filmer og episoder fra biblioteket." : ""
+        let now = Date().timeIntervalSince1970
+        channels = remote + rows.map { $0.schedule(at: now) }
+        status = localOnly ? "Nye kanaler lagres bare på denne Macen for denne profilen." :
+          (channels.isEmpty ? "Opprett en kanal med filmer og episoder fra biblioteket." : "")
       } catch { status = error.localizedDescription }
     }
   }

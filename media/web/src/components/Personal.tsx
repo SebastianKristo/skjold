@@ -1,7 +1,8 @@
 import {useStyle} from '../services';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { request } from '../api/client';
+import { localChannels } from '../api/localChannels';
+import { ApiError, request } from '../api/client';
 import { api } from '../api/endpoints';
 import { collections } from '../api/collections';
 import type { ItemSummary } from '../api/types';
@@ -289,7 +290,8 @@ async function pick(source: string, q: string) {
   return rows;
 }
 
-function Creator({ done }: { done: () => void }) {
+function Creator({ done, local }: { done: () => void; local: boolean }) {
+  const { user } = useAuth();
   const [src, source] = useState(sources[0]);
   const [q, query] = useState('');
   const [name, rename] = useState('');
@@ -317,7 +319,11 @@ function Creator({ done }: { done: () => void }) {
     fail('');
     try {
       if (save) {
-        await request('/api/me/channels', { method: 'POST', body: { name, ids } });
+        if (local) localChannels(user?.id).add(name, ids.map(id => {
+          const x = list.find(item => item.id === id)!;
+          return { id, title: [x.showTitle, x.title].filter(Boolean).join(' · '), runtime: x.runtime ?? 0 };
+        }));
+        else await request('/api/me/channels', { method: 'POST', body: { name, ids } });
         done();
         return;
       }
@@ -418,21 +424,33 @@ function Creator({ done }: { done: () => void }) {
 }
 
 export function MyChannels() {
-  const { data, error, reload } = useAsync((signal) => request<Channel[]>('/api/me/channels', { signal }), []);
+  const { user } = useAuth();
+  const { data: result, error, reload } = useAsync(async (signal) => {
+    const saved = localChannels(user?.id).list();
+    try {
+      const remote = await request<Channel[]>('/api/me/channels', { signal });
+      return { rows: [...remote, ...saved], local: false };
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+      return { rows: saved, local: true };
+    }
+  }, [user?.id]);
+  const data = result?.rows;
   useInterval(reload, 30000);
   const [creating, create] = useState(false);
   const [message, fail] = useState('');
   return (
     <section className="personal">
       <div className="personal-actions">
-        <button className="btn btn--primary" onClick={() => create(true)}>
+        <button className="btn btn--primary" disabled={!result || !!error} onClick={() => create(true)}>
           Ny kanal
         </button>{' '}
         {data?.length === 0 && 'Lag en kanal med filmer og episoder fra biblioteket ditt.'}
       </div>
-      {creating && (
+      {result?.local && <p>Nye kanaler lagres bare på denne enheten for denne profilen.</p>}
+      {creating && result && (
         <Modal title="Ny kanal" onClose={() => create(false)}>
-          <Creator
+          <Creator local={result.local}
             done={() => {
               create(false);
               reload();
@@ -448,6 +466,7 @@ export function MyChannels() {
           <article className="personal-channel" key={c.id}>
             <div>
               <h2>{c.name}</h2>
+              {c.id.startsWith('local-') && <small>På denne enheten</small>}
               {now ? (
                 <>
                   <p>Nå · {now.title}</p>
@@ -475,7 +494,8 @@ export function MyChannels() {
                 onClick={async () => {
                   if (window.confirm('Slette «' + c.name + '»?'))
                     try {
-                      await request('/api/me/channels/' + encodeURIComponent(c.id), { method: 'DELETE' });
+                      if (c.id.startsWith('local-')) localChannels(user?.id).remove(c.id);
+                      else await request('/api/me/channels/' + encodeURIComponent(c.id), { method: 'DELETE' });
                       reload();
                     } catch (e) {
                       fail((e as Error).message);

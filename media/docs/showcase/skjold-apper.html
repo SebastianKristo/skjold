@@ -4672,6 +4672,9 @@ function screenView(d) {
   if (st.screen === 'plus') return `<div style="position:absolute;inset:0;z-index:90;display:grid;place-content:center;gap:1em;background:#17171a;color:white">
     <h1>Meldinger og samlinger</h1>
     ${d.os==='mac'?`<details><summary>Mer › Medieverktøy</summary>
+      <details><summary>Egne kanaler</summary><p>På denne Macen · Sebastian</p>
+      <button onclick="this.nextElementSibling.hidden=false;this.hidden=true">Opprett filmkveld</button>
+      <div hidden><strong>Filmkveld</strong><p>Nå · Kysten</p><p>Neste · Nordlys</p><button onclick="this.parentElement.previousElementSibling.hidden=false;this.parentElement.hidden=true">Slett kanal</button></div></details>
       <details><summary>Innlogging</summary><button onclick="this.nextElementSibling.hidden=false">Legg til passkey på denne Macen</button><p hidden>Bekreft med Touch ID i macOS.</p></details>
       <details><summary>Mitt seerår</summary><p>128 timer · 31 filmer · 94 episoder</p><label>Januar <progress value="15" max="20"></progress> 15 t</label></details>
       <details><summary>Undertekster</summary><label>Start i sekunder <input type="number" step="0.1" value="8.5"></label><label>Replikk <input value="God kveld!"></label></details>

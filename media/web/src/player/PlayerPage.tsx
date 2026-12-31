@@ -1,3 +1,4 @@
+import { localChannels } from '../api/localChannels';
 import { lazy, Suspense } from 'react';
 const Report = lazy(() => import('../pages/settings/MediaPlus').then(m => ({default:m.Report})));
 import {trickplayStyle} from './Scrubber';
@@ -1199,7 +1200,10 @@ function Player({ session }: { session: PlayerSession }) {
       const channel = session.channel;
       channelAbort.current?.abort();
       const controller = channelAbort.current = new AbortController();
-      channelRequest<{ id: string; order: string[] }[]>('/api/me/channels', { signal: controller.signal }).then(rows => {
+      const schedule = channel.startsWith('local-')
+        ? Promise.resolve().then(() => localChannels(user?.id).list())
+        : channelRequest<{ id: string; order: string[] }[]>('/api/me/channels', { signal: controller.signal });
+      schedule.then(rows => {
         if (controller.signal.aborted) return;
         const order = rows.find(row => row.id === channel)?.order ?? [];
         const id = order[(order.indexOf(itemId) + 1) % order.length];

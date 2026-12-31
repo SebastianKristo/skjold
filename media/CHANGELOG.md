@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 31.12.2026
+- Egne kanaler på Mac, Windows og nett kan lagres lokalt per profil på eldre servere. Mac spiller nå hele kanalen i sløyfe.
 - På Mac står hilsenen og fanene i ro når du bytter mellom Hjem og Aktivitet. Toppbildet begynner på høyde med sidepanelet.
 - På Mac flukter toppbildet med første plakat. Sidevelgeren har fått mer plass, og Medieverktøy ligger under Mer.
 - HLS på Mac har fått nattmodus, tydeligere tale og lydforsinkelse via Core Audio på macOS 14.2 og nyere med stereoutgang.

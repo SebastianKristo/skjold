@@ -696,6 +696,7 @@ final class PlayerController {
         if var schedule = channelSchedule {
             guard !schedule.isEmpty else { report(event:"stop",paused:true); onRequestDismiss?();return }
             let id = schedule.removeFirst()
+            schedule.append(id)
             channelSchedule = schedule
             moveToEpisode(id)
             return
