@@ -10,6 +10,7 @@ import { FOLDER_COLORS, LABELS } from './core/color';
 import type { Entry, LabelKey, Project } from './core/types';
 import { isOffline, localUri, makeOffline, offlineSupported, removeOffline } from './offline';
 import { selected, toast } from './store';
+import { forHver } from './utvalg';
 import { enqueue, pagesToPdf, scanPages, sendTilInnboks, stamp } from './uploads';
 import { hentKontor, kanÅpnes, åpneIKontor } from './kontor';
 
@@ -62,29 +63,32 @@ export async function rename(e: Entry) {
   } catch (x) { toast((x as Error).message); }
 }
 
-/** Mappefarge (v1.2). null gir standardfargen. */
-export async function setColor(e: Entry, color: string | null) {
+/** Mappefarge (v1.2). null gir standardfargen. Gir false når serveren ikke lagret den. */
+export async function setColor(e: Entry, color: string | null): Promise<boolean> {
   try {
     await api.client.setColor(isMine(e) ? e.path : { id: e.id }, color);
     api.changed();
-  } catch (x) { toast((x as Error).message); }
+    return true;
+  } catch (x) { toast((x as Error).message); return false; }
 }
 
 /** Etiketter (v1.2). */
-export async function setLabels(e: Entry, labels: LabelKey[]) {
+export async function setLabels(e: Entry, labels: LabelKey[]): Promise<boolean> {
   try {
     await api.client.patch(isMine(e) ? e.path : { id: e.id }, { labels });
     api.changed();
-  } catch (x) { toast((x as Error).message); }
+    return true;
+  } catch (x) { toast((x as Error).message); return false; }
 }
 
 /** Fest på Hjem, eller løsne (v1.2). */
-export async function setPinned(e: Entry, on: boolean) {
+export async function setPinned(e: Entry, on: boolean): Promise<boolean> {
   try {
     await api.client.pin(e.id, on);
     api.changed();
     toast(on ? 'Festet på Hjem' : 'Løsnet fra Hjem');
-  } catch (x) { toast((x as Error).message); }
+    return true;
+  } catch (x) { toast((x as Error).message); return false; }
 }
 
 /** Nytt prosjekt, eventuelt med noen filer i. Gir prosjektet, eller null hvis brukeren avbrøt. */
@@ -100,22 +104,23 @@ export async function newProject(ids: string[] = []): Promise<Project | null> {
   } catch (x) { toast((x as Error).message); return null; }
 }
 
-/** Legg i et prosjekt: velg et av mine, eller lag et nytt. */
-export async function addToProject(list: Entry[]) {
-  if (!list.length) return;
+/** Legg i et prosjekt: velg et av mine, eller lag et nytt. Gir false ved avbrudd og feil, så markeringen kan beholdes. */
+export async function addToProject(list: Entry[]): Promise<boolean> {
+  if (!list.length) return false;
   let projects: Project[] = [];
-  try { projects = await api.client.projects(); } catch (x) { toast((x as Error).message); return; }
+  try { projects = await api.client.projects(); } catch (x) { toast((x as Error).message); return false; }
   const v = await choose('Legg i prosjekt', [
     ...projects.map((p) => ({ value: p.id, label: p.name, subtitle: `${p.file_count} ${p.file_count === 1 ? 'element' : 'elementer'}`, icon: 'project' as const, color: p.color ?? undefined })),
     { value: '__ny', label: 'Nytt prosjekt …', icon: 'plus' as const },
   ], list.length === 1 ? `«${list[0].name}»` : `${list.length} elementer`);
-  if (!v) return;
-  if (v === '__ny') { await newProject(list.map((e) => e.id)); return; }
+  if (!v) return false;
+  if (v === '__ny') return Boolean(await newProject(list.map((e) => e.id)));
   try {
     await api.client.addToProject(v, list.map((e) => e.id));
     api.changed();
     toast(`Lagt i «${projects.find((p) => p.id === v)?.name ?? 'prosjektet'}»`);
-  } catch (x) { toast((x as Error).message); }
+    return true;
+  } catch (x) { toast((x as Error).message); return false; }
 }
 
 // ---------- Flere på en gang (flervalg) ----------
@@ -136,42 +141,41 @@ export async function removeMany(list: Entry[]): Promise<boolean> {
 export async function moveMany(list: Entry[]): Promise<boolean> {
   const mine = list.filter(isMine);
   if (!mine.length) return false;
-  if (mine.length === 1) { await move(mine[0]); return true; }
+  if (mine.length === 1) return move(mine[0]);
   const to = await pickFolder({ title: `Flytt ${mine.length} elementer`, start: parentPath(mine[0].path) });
   if (to === null) return false;
-  let ok = 0;
-  for (const e of mine) {
-    if (parentPath(e.path) === to || (e.type === 'folder' && (to === e.path || to.startsWith(e.path + '/')))) continue;
-    try { await api.client.move(e.path, joinPath(to, e.name)); ok += 1; } catch (x) { toast((x as Error).message); }
-  }
+  const flyttes = mine.filter((e) => parentPath(e.path) !== to && !(e.type === 'folder' && (to === e.path || to.startsWith(e.path + '/'))));
+  if (!flyttes.length) { toast('Ingenting å flytte hit'); return false; }
+  const { ok, feil } = await forHver(flyttes, (e) => api.client.move(e.path, joinPath(to, e.name)));
   api.changed();
-  if (ok) toast(`Flyttet ${ok} til ${to === '/' ? 'Min Drive' : baseName(to)}`);
-  return true;
+  toast(feil ? `Flyttet ${ok} av ${flyttes.length}. ${feil}` : `Flyttet ${ok} til ${to === '/' ? 'Min Drive' : baseName(to)}`);
+  return !feil;
 }
 
-export async function starMany(list: Entry[]) {
+export async function starMany(list: Entry[]): Promise<boolean> {
   const mine = list.filter(isMine);
   const on = mine.some((e) => !e.starred);
-  for (const e of mine) { try { await api.client.star(e.path, on); } catch { /* fortsett */ } }
+  const { ok, feil } = await forHver(mine, (e) => api.client.star(e.path, on));
   api.changed();
-  toast(on ? 'Stjernemerket' : 'Fjernet stjerne');
+  toast(feil ? `Endret ${ok} av ${mine.length}. ${feil}` : on ? 'Stjernemerket' : 'Fjernet stjerne');
+  return !feil;
 }
 
 /** Legg til en etikett på alle (eller fjern den hvis alle har den). */
-export async function labelMany(list: Entry[]) {
+export async function labelMany(list: Entry[]): Promise<boolean> {
   const mine = list.filter(isMine);
-  if (!mine.length) return;
+  if (!mine.length) return false;
   const v = await choose('Etikett', LABELS.map((l) => ({ value: l.key, label: l.name, icon: 'tag' as const, color: l.color, subtitle: mine.every((e) => e.labels?.includes(l.key)) ? 'Alle har den. Trykk for å fjerne.' : undefined })));
-  if (!v) return;
+  if (!v) return false;
   const key = v as LabelKey;
   const all = mine.every((e) => e.labels?.includes(key));
-  for (const e of mine) {
+  const { ok, feil } = await forHver(mine, (e) => {
     const cur = e.labels ?? [];
-    const next = all ? cur.filter((k) => k !== key) : [...new Set([...cur, key])];
-    try { await api.client.patch(e.path, { labels: next }); } catch (x) { toast((x as Error).message); }
-  }
+    return api.client.patch(e.path, { labels: all ? cur.filter((k) => k !== key) : [...new Set([...cur, key])] });
+  });
   api.changed();
-  toast(all ? 'Etiketten er fjernet' : 'Etiketten er lagt til');
+  toast(feil ? `Endret ${ok} av ${mine.length}. ${feil}` : all ? 'Etiketten er fjernet' : 'Etiketten er lagt til');
+  return !feil;
 }
 
 /**
@@ -202,14 +206,16 @@ export async function scanDocument(dir: string) {
 }
 
 
-export async function move(e: Entry) {
+/** Gir false når flyttingen ble avbrutt eller feilet. */
+export async function move(e: Entry): Promise<boolean> {
   const to = await pickFolder({ title: `Flytt «${e.name}»`, exclude: e.type === 'folder' ? e.path : undefined, start: parentPath(e.path) });
-  if (to === null || to === parentPath(e.path)) return;
+  if (to === null || to === parentPath(e.path)) return false;
   try {
     await api.client.move(e.path, joinPath(to, e.name));
     api.changed();
     toast(`Flyttet til ${to === '/' ? 'Min Drive' : baseName(to)}`);
-  } catch (x) { toast((x as Error).message); }
+    return true;
+  } catch (x) { toast((x as Error).message); return false; }
 }
 
 export async function copy(e: Entry) {
@@ -236,13 +242,14 @@ export async function remove(e: Entry) {
   } catch (x) { toast((x as Error).message); }
 }
 
-export async function toggleStar(e: Entry) {
+export async function toggleStar(e: Entry): Promise<boolean> {
   try {
     await api.client.star(isMine(e) ? e.path : { id: e.id }, !e.starred);
     if (selected.get()?.id === e.id) selected.set({ ...e, starred: !e.starred });
     api.changed();
     toast(e.starred ? 'Fjernet stjerne' : 'Stjernemerket');
-  } catch (x) { toast((x as Error).message); }
+    return true;
+  } catch (x) { toast((x as Error).message); return false; }
 }
 
 /** Lag en del-lenke og åpne systemets delingsark. */

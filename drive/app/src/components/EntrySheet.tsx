@@ -53,13 +53,21 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
   // Kjør en handling etter at arket er lukket (dialogene vises over arket ellers).
   const after = (fn: () => unknown) => () => { close(); setTimeout(() => void fn(), Platform.OS === 'web' ? 0 : 280); };
 
+  /** Vis valget med en gang, og ta det tilbake hvis serveren ikke lagret det (så lenge du ikke har valgt noe nytt siden). */
+  const endre = (ny: Partial<Entry>, lagre: () => Promise<boolean>) => {
+    const nøkler = Object.keys(ny) as (keyof Entry)[];
+    const før = Object.fromEntries(nøkler.map((k) => [k, e[k]])) as Partial<Entry>;
+    setChanges(old => ({ ...old, ...ny }));
+    void lagre().then((ok) => {
+      if (!ok) setChanges(old => (nøkler.every((k) => old[k] === ny[k]) ? { ...old, ...før } : old));
+    });
+  };
   const toggleLabel = (k: LabelKey) => {
     const next = labels.includes(k) ? labels.filter((x) => x !== k) : [...labels, k];
     const ordered = LABELS.map((l) => l.key).filter((x) => next.includes(x));
-    setChanges(old => ({ ...old, labels: ordered }));
-    void setLabels(e, ordered);
+    endre({ labels: ordered }, () => setLabels(e, ordered));
   };
-  const pickColor = (c: string | null) => { setChanges(old => ({ ...old, color: c })); void setColor(e, c); };
+  const pickColor = (c: string | null) => endre({ color: c }, () => setColor(e, c));
 
   const subtitle = [folder ? 'Mappe' : snarveiApp(e) ? SNARVEI[snarveiApp(e)!].produkt : KIND_LABEL[kind], !folder ? formatBytes(e.size) : null, e.mtime ? formatDate(e.mtime) : null, e.owner?.name ? `delt av ${e.owner.name}` : null].filter(Boolean).join(' · ');
 
@@ -73,8 +81,8 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
         {!folder ? <RoundAction icon={Platform.OS === 'web' ? 'download' : 'share'} label={Platform.OS === 'web' ? 'Last ned' : 'Send til'} color="#5fb3a1" onPress={after(() => sendTo(e))} /> : (
           <RoundAction icon="folder" label="Åpne" color="#5fb3a1" onPress={after(() => openEntry(e, { inline }))} />
         )}
-        {mine ? <RoundAction icon={e.starred ? 'starFilled' : 'star'} label={e.starred ? 'Stjerne' : 'Stjernemerk'} color="#f0c46a" active={e.starred} onPress={() => { setChanges(old => ({ ...old, starred: !e.starred })); void toggleStar(e); }} /> : null}
-        <RoundAction icon="pushpin" label={pinned ? 'Festet' : 'Fest på Hjem'} color={colors.accent} active={pinned} onPress={() => { setInfo(info ? { ...info, pinned: !pinned } : info); void setPinned(e, !pinned); }} disabled={!info} />
+        {mine ? <RoundAction icon={e.starred ? 'starFilled' : 'star'} label={e.starred ? 'Stjerne' : 'Stjernemerk'} color="#f0c46a" active={e.starred} onPress={() => endre({ starred: !e.starred }, () => toggleStar(e))} /> : null}
+        <RoundAction icon="pushpin" label={pinned ? 'Festet' : 'Fest på Hjem'} color={colors.accent} active={pinned} onPress={async () => { if (await setPinned(e, !pinned)) setInfo(i => i && { ...i, pinned: !pinned }); }} disabled={!info} />
       </View>
 
       {mine && folder ? (

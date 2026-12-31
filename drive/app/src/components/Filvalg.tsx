@@ -7,6 +7,7 @@ import { colors } from '../theme';
 import { useBottomInset } from './layout';
 import { IconButton, T } from './ui';
 import { showActions } from './EntrySheet';
+import { byttValg } from '../utvalg';
 
 /** Lokalt utvalg for snarveier og delinger. Filer har sin egen verktøylinje. */
 export function useFilvalg() {
@@ -20,8 +21,7 @@ export function useFilvalg() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { clear(); return true; });
     return () => sub.remove();
   }, [active, clear]));
-  const toggle = (e: Entry) => setItems(old => old.some(x => x.id === e.id)
-    ? old.filter(x => x.id !== e.id) : [...old, e]);
+  const toggle = (e: Entry) => setItems(old => byttValg(old, e).valgte);
   const selected = (e: Entry) => items.some(x => x.id === e.id);
   return {
     active,
@@ -37,8 +37,8 @@ export function useFilvalg() {
       <View style={{ position: 'absolute', bottom: bottom + 8, alignSelf: 'center', maxWidth: '98%', flexDirection: 'row', alignItems: 'center', gap: 4, padding: 4, borderRadius: 30, backgroundColor: colors.card, borderColor: colors.accentLine, borderWidth: 1, elevation: 6 }}>
         <IconButton icon="close" label="Fjern markering" onPress={clear} />
         <T weight="semibold" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>{items.length} valgt</T>
-        <IconButton icon="project" label="Legg i prosjekt" onPress={() => void addToProject(items)} />
-        {items.length === 1 && <IconButton icon="more" label="Handlinger for valgt fil" onPress={() => showActions(items[0])} />}
+        <IconButton icon="project" label="Legg i prosjekt" onPress={async () => { if (await addToProject(items)) clear(); }} />
+        {items.length === 1 && <IconButton icon="more" label="Handlinger for valgt fil" onPress={() => { const [e] = items; clear(); showActions(e!); }} />}
       </View>
     ) : null,
   };
