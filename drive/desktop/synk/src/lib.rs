@@ -19,3 +19,6 @@ pub mod tilstand;
 
 #[cfg(windows)]
 mod sky;
+
+#[cfg(windows)]
+mod lagring;

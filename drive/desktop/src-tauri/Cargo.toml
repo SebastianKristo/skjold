@@ -1,6 +1,6 @@
 [package]
 name = "skjold-drive-desktop"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 license = "MIT"
 description = "Skjold Drive for Mac og Windows"
@@ -27,3 +27,7 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "linux-
 base64 = "0.22"
 gethostname = "0.5"
 log = "0.4"
+
+[target."cfg(windows)".dependencies]
+tauri-plugin-updater = "2"
+winreg = "0.56"

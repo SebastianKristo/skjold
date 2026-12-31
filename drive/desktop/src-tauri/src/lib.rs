@@ -2,6 +2,9 @@
 
 mod innstillinger;
 mod nokkelring;
+mod oppdatering;
+#[cfg(windows)]
+mod utforsker;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -121,6 +124,10 @@ fn start_motor(app: &AppHandle) -> Result<(), String> {
     let api = api_for(app, &i).ok_or("Ikke logget inn")?;
     let db = Tilstand::apne(&tilstandsfil(app)).map_err(|e| format!("Kan ikke åpne den lokale databasen: {e}"))?;
     let rot = if i.mappe.is_empty() { standard_mappe(app) } else { PathBuf::from(&i.mappe) };
+    #[cfg(windows)]
+    if let Err(e) = utforsker::registrer(Some(&rot)) {
+        log::warn!("Kunne ikke registrere Filutforsker-menyene: {e}");
+    }
     let oppsett = Oppsett { rot, enhet: i.enhet.clone(), utelatt: i.utelatt.clone() };
     let m = Motor::ny(api, db, oppsett, Arc::new(AppHendelser(app.clone())));
     #[cfg(windows)]
@@ -294,6 +301,8 @@ fn logg_ut(app: AppHandle) -> Result<(), String> {
     if let Some(api) = api_for(&app, &i) {
         let _ = api.logg_ut();
     }
+    #[cfg(windows)]
+    let _ = utforsker::registrer(None);
     nokkelring::slett(&i.server, &i.bruker);
     if let Ok(db) = Tilstand::apne(&tilstandsfil(&app)) {
         let _ = db.tom();
@@ -477,7 +486,11 @@ fn lag_meny(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         // Må komme først: en ny start (eller en skjolddrive-desktop://-lenke på Windows) går til den som kjører.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| vis_vindu(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            #[cfg(windows)]
+            if utforsker::behandle(app, &_args) { return; }
+            vis_vindu(app)
+        }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--skjult"])))
         .plugin(tauri_plugin_notification::init())
@@ -486,6 +499,8 @@ pub fn run() {
         .manage(Tilstander::default())
         .setup(|app| {
             let h = app.handle().clone();
+            #[cfg(windows)]
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             // Bare i menylinjen på Mac, ikke i Dock.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -527,6 +542,8 @@ pub fn run() {
                 AppHendelser(h.clone()).status(&Status::Utlogget);
                 vis_vindu(&h);
             }
+            #[cfg(windows)]
+            if utforsker::behandle(&h, &std::env::args().collect::<Vec<_>>()) { return Ok(()); }
             let skjult = std::env::args().any(|a| a == "--skjult");
             if innlogget && !skjult && forste_gang {
                 vis_vindu(&h);
@@ -541,6 +558,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            oppdatering::oppdater,
             hent_tilstand,
             sjekk_server,
             logg_inn,

@@ -4,6 +4,7 @@ import '@fontsource/sora/600.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import './stil.css';
 
+import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -238,7 +239,7 @@ async function visInnlogget(v: Visning) {
     el('h2', {}, windows ? 'Skjold Drive i Filutforsker' : 'Skjold Drive i Finder'),
     el('p', { class: 'dempet' }, 'Dra filer og mapper inn i synkmappen for å laste dem opp. Endringer og slettinger synkroniseres begge veier.'),
     el('p', { class: 'dempet' }, windows ? 'Høyreklikk på mappen og velg «Fest til Hurtigtilgang» for å ha den i sidemenyen.' : 'Dra mappen til Favoritter i sidepanelet for rask tilgang.'),
-    windows ? el('p', { class: 'dempet' }, 'Filer på forespørsel · Åpne en skyfil for å hente innholdet. Lokale kopier beholdes. La Skjold Drive kjøre når du bruker skyfiler.') : null,
+    windows ? el('p', { class: 'dempet' }, 'Høyreklikk på en fil eller mappe og velg «Behold alltid på denne enheten» eller «Frigjør plass». I Windows 11 kan valgene ligge under «Vis flere alternativer».') : null,
     mappeSti,
     el('div', { class: 'knapper' },
       knapp(windows ? 'Åpne i Filutforsker' : 'Vis i Finder', async () => {
@@ -385,6 +386,39 @@ async function fyllMapper(liste: HTMLElement, lagre: HTMLElement, v: Visning) {
   }
 }
 
+function oppdateringskort() {
+  const versjon = el('p', { class: 'dempet liten' });
+  void getVersion().then(v => { versjon.textContent = 'Installert versjon ' + v; });
+  const status = el('p', { class: 'dempet', role: 'status' });
+  const handling = el('div', { class: 'knapper' });
+  const sjekk = knapp('Se etter oppdateringer', async () => {
+    handling.replaceChildren(sjekk);
+    status.textContent = 'Ser etter nye versjoner …';
+    try {
+      const ny = await invoke<string | null>('oppdater', { installer: null });
+      if (!ny) {
+        status.textContent = 'Du har nyeste versjon.';
+        return;
+      }
+      status.textContent = 'Versjon ' + ny + ' er klar. Drive starter på nytt etter installasjon.';
+      handling.replaceChildren(knapp('Installer ' + ny, async () => {
+        status.textContent = 'Laster ned og kontrollerer signaturen …';
+        try {
+          const svar = await invoke<string | null>('oppdater', { installer: ny });
+          status.textContent = svar ? 'Installasjonen starter …' : 'Du har nyeste versjon.';
+        } catch (e) {
+          status.textContent = feiltekst(e);
+        }
+        handling.replaceChildren(sjekk);
+      }));
+    } catch (e) {
+      status.textContent = feiltekst(e);
+    }
+  });
+  handling.append(sjekk);
+  return el('section', { class: 'kort' }, el('h2', {}, 'Oppdateringer'), versjon, handling, status);
+}
+
 // ---------- oppstart ----------
 
 async function last() {
@@ -393,6 +427,7 @@ async function last() {
   driveNyheter.start(visning.innlogget);
   if (visning.innlogget) await visInnlogget(visning);
   else visInnlogging(visning);
+  if (navigator.userAgent.includes('Windows')) app.append(oppdateringskort());
 }
 
 void listen<{ status: Status; tekst: string }>('status', (ev) => {
