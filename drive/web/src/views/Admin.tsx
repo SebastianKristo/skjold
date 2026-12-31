@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useState } from 'preact/hooks';
 import { Fragment } from 'preact';
 import { api, ApiError, type Me, type User } from '../api';
@@ -60,23 +61,37 @@ export function Admin({ me }: { me: Me }) {
   const [kontor, setKontor] = useState<KontorAdmin | null>(null);
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
-  const loadCloud = () => api.get<CloudStatus>('/api/admin/cloud').then(setCloud).catch(() => undefined);
-  const loadUsers = () => api.get<{ users: AdminUser[] }>('/api/admin/users').then((r) => setUsers(r.users)).catch(fail);
-  const loadStats = () => api.get<Stats>('/api/admin/stats').then(setStats).catch(() => undefined);
-  useEffect(() => {
-    void loadCloud();
-    void loadUsers();
-    void loadStats();
-    void api.get<KontorAdmin>('/api/admin/kontor').then(setKontor).catch(() => undefined);
-  }, []);
+  const tabs = ['Brukere', 'Tilkoblinger', 'Boliger', 'Lagring og gjenoppretting'];
+  const [tab, select] = useState(0);
+  const [errors, setErrors] = useState<string[]>([]);
+  const load = async (label: string, task: () => Promise<void>) => {
+    try {
+      await task();
+      setErrors(old => old.filter(x => x !== label));
+    } catch {
+      setErrors(old => [...new Set([...old, label])]);
+    }
+  };
+  const loadCloud = () => load('Skjold Cloud', () => api.get<CloudStatus>('/api/admin/cloud').then(setCloud));
+  const loadUsers = () => load('brukere', () => api.get<{ users: AdminUser[] }>('/api/admin/users').then(r => setUsers(r.users)));
+  const loadStats = () => load('lagring', () => api.get<Stats>('/api/admin/stats').then(setStats));
+  const loadOffice = () => load('Kontor', () => api.get<KontorAdmin>('/api/admin/kontor').then(setKontor));
+  const loaders = [loadCloud, loadUsers, loadStats, loadOffice];
+  useEffect(() => { loaders.forEach(fn => void fn()); }, []);
 
   return (
     <main class="innhold innstillinger admin">
       <InnstillingerFaner aktiv="admin" admin />
       <Oversikt cloud={cloud} kontor={kontor} users={users} stats={stats} />
-      <div class="admin-kolonner">
-        <Users me={me} list={users} reload={() => { void loadUsers(); void loadStats(); }} />
-        <div class="admin-side">
+      <nav class="admin-valg" aria-label="Administrasjon">
+        {tabs.map((label, i) => <button key={label} aria-pressed={tab === i} onClick={() => select(i)}>{label}</button>)}
+      </nav>
+      {!!errors.length && <div class="admin-feil" role="alert">Kunne ikke hente {errors.join(', ')}.
+        <button class="knapp" onClick={() => loaders.forEach(fn => void fn())}>Prøv igjen</button></div>}
+      <div class="admin-panel" hidden={tab !== 0}>
+        <Users me={me} list={users} reload={async () => { await Promise.all([loadUsers(), loadStats()]); }} />
+      </div>
+      <div class="admin-panel" hidden={tab !== 1}>
           <Seksjon tittel="Tilkoblinger">
             <div class="tilkoblinger">
               {cloud && <CloudRad s={cloud} setS={setCloud} load={loadCloud} onSync={loadUsers} />}
@@ -85,7 +100,12 @@ export function Admin({ me }: { me: Me }) {
               <SmbAdminRad />
             </div>
           </Seksjon>
+      </div>
+      <div class="admin-panel" hidden={tab !== 2}>
           <BoligSeksjon brukere={users} meg={me.id} />
+      </div>
+      <div class="admin-panel" hidden={tab !== 3}>
+        <div class="admin-side">
           <Lagring stats={stats} reload={loadStats} />
           <Sikkerhetsbuffer />
         </div>
@@ -105,10 +125,10 @@ function Oversikt({ cloud, kontor, users, stats }: { cloud: CloudStatus | null; 
   return (
     <div class="oversikt">
       <Flis etikett="Skjold Cloud" prikk={cs?.prikk ?? 'gra'} verdi={cs?.tekst ?? '–'}>
-        {cloud?.paired && cloud.remote_url ? <a href={cloud.remote_url} target="_blank" rel="noreferrer">{kortAdresse(cloud.remote_url)}</a> : cloud?.paired ? 'Uten Skjold-adresse' : 'Logg inn med Skjold er av'}
+        {!cloud ? 'Status ukjent' : cloud.paired && cloud.remote_url ? <a href={cloud.remote_url} target="_blank" rel="noreferrer">{kortAdresse(cloud.remote_url)}</a> : cloud?.paired ? 'Uten Skjold-adresse' : 'Logg inn med Skjold er av'}
       </Flis>
       <Flis etikett="Kontor" prikk={ks?.prikk ?? 'gra'} verdi={ks?.tekst ?? '–'}>
-        {kontor?.url ? kortAdresse(kontor.url) : 'Skjult i Drive'}
+        {!kontor ? 'Status ukjent' : kontor.url ? kortAdresse(kontor.url) : 'Skjult i Drive'}
       </Flis>
       <Flis etikett="Brukere" verdi={users ? users.length : '–'}>
         {users ? `${admins} ${admins === 1 ? 'administrator' : 'administratorer'}${sperret ? ` · ${sperret} sperret` : ''}` : ''}
@@ -132,7 +152,17 @@ function Users({ me, list, reload }: { me: Me; list: AdminUser[] | null; reload:
   const [quota, setQuota] = useState<AdminUser | null>(null);
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const patch = (u: AdminUser, body: object) => api.patchUrl(`/api/admin/users/${u.id}`, body).then(reload).catch(fail);
+  const [busy, setBusy] = useState(false);
+  const patch = async (u: AdminUser, body: object) => {
+    if (busy) return false;
+    setBusy(true);
+    try {
+      await api.patchUrl(`/api/admin/users/${encodeURIComponent(u.id)}`, body);
+      await reload();
+      return true;
+    } catch (e) { fail(e); return false; }
+    finally { setBusy(false); }
+  };
   /** «Send lenke for nytt passord» (Skjold Post via Skjold Cloud). */
   const sendLenke = (u: AdminUser) =>
     void api.post<{ email: { sent: boolean; reason?: string } }>(`/api/admin/users/${u.id}/tilbakestill`)
@@ -147,8 +177,10 @@ function Users({ me, list, reload }: { me: Me; list: AdminUser[] | null; reload:
         { label: 'Lagringsgrense', icon: 'storage', onClick: () => setQuota(u) },
         { label: 'Send lenke for nytt passord', icon: 'key', onClick: () => sendLenke(u), hidden: !u.email || u.disabled },
         // Brukeren har mistet telefonen og reservekodene. Brukeren kan slå det på igjen selv.
-        { label: 'Slå av tofaktor', icon: 'phone', onClick: () => { if (confirm(`Slå av tofaktor for ${u.name}? Da holder passordet alene for å logge inn.`)) void patch(u, { two_factor: false }); }, hidden: !u.two_factor },
-        { label: u.disabled ? 'Opphev sperren' : 'Sperr brukeren', icon: 'lock', danger: !u.disabled, onClick: () => void patch(u, { disabled: !u.disabled }), hidden: u.id === me.id },
+        { label: 'Slå av tofaktor', icon: 'phone', onClick: async () => { if (await bekreft(`Slå av tofaktor for ${u.name}? Da holder passordet alene for å logge inn.`, 'Slå av tofaktor')) void patch(u, { two_factor: false }); }, hidden: !u.two_factor },
+        { label: u.disabled ? 'Opphev sperren' : 'Sperr brukeren', icon: 'lock', danger: !u.disabled, onClick: async () => {
+          if (u.disabled || await bekreft(`Sperre tilgangen til ${u.name}?`, 'Sperr brukeren')) await patch(u, { disabled: !u.disabled });
+        }, hidden: u.id === me.id },
       ],
     });
   };
@@ -162,7 +194,7 @@ function Users({ me, list, reload }: { me: Me; list: AdminUser[] | null; reload:
             <Icon name="search" size={16} />
             <input type="search" placeholder="Søk etter bruker" aria-label="Søk etter bruker" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
           </label>
-          <button class="knapp hoved liten" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Ny bruker</button>
+          <button class="knapp hoved liten" disabled={busy} onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Ny bruker</button>
         </div>
       }>
       <div class="brukertabell" role="table" aria-label="Brukere">
@@ -183,7 +215,11 @@ function Users({ me, list, reload }: { me: Me; list: AdminUser[] | null; reload:
               </span>
             </span>
             <span class="bruker-rolle" role="cell">
-              <select aria-label={`Rolle for ${u.name}`} value={u.role} disabled={u.id === me.id} onChange={(e) => void patch(u, { role: (e.target as HTMLSelectElement).value })}>
+              <select aria-label={`Rolle for ${u.name}`} value={u.role} disabled={busy || u.id === me.id} onChange={async e => {
+                const role = e.currentTarget.value;
+                e.currentTarget.value = u.role;
+                if (role !== u.role && await bekreft(`Endre rollen til ${u.name} til ${role === 'admin' ? 'administrator' : 'bruker'}?`, 'Endre rolle', false)) await patch(u, { role });
+              }}>
                 <option value="user">Bruker</option>
                 <option value="admin">Admin</option>
               </select>
@@ -196,7 +232,7 @@ function Users({ me, list, reload }: { me: Me; list: AdminUser[] | null; reload:
               {u.disabled ? <span class="pille rod">Sperret</span> : u.skjold ? <span class="pille"><span class="skjold-prikk" />Skjold</span> : <span class="pille">Lokal</span>}
             </span>
             <span class="bruker-meny" role="cell">
-              <button class="ikonknapp" title="Flere valg" aria-label={`Flere valg for ${u.name}`} onClick={(e) => openMenu(e, u)}><Icon name="more" size={18} /></button>
+              <button class="ikonknapp" disabled={busy} title="Flere valg" aria-label={`Flere valg for ${u.name}`} onClick={(e) => openMenu(e, u)}><Icon name="more" size={18} /></button>
             </span>
           </div>
         ))}
@@ -204,7 +240,7 @@ function Users({ me, list, reload }: { me: Me; list: AdminUser[] | null; reload:
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {adding && <NewUser onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
-      {quota && <QuotaDialog u={quota} onClose={() => setQuota(null)} onSave={(qb) => { void patch(quota, { quota_bytes: qb }); setQuota(null); }} />}
+      {quota && <QuotaDialog u={quota} onClose={() => setQuota(null)} busy={busy} onSave={async qb => { if (await patch(quota, { quota_bytes: qb })) setQuota(null); }} />}
     </Seksjon>
   );
 }
@@ -212,9 +248,18 @@ function Users({ me, list, reload }: { me: Me; list: AdminUser[] | null; reload:
 function NewUser({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [f, setF] = useState({ username: '', name: '', email: '', password: '', role: 'user' });
   const set = (k: keyof typeof f) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
-  const go = () => void api.post('/api/admin/users', { ...f, email: f.email || undefined, password: f.password || undefined }).then(onDone).catch(fail);
+  const [saving, save] = useState(false);
+  const go = async () => {
+    if (saving || !f.username.trim()) return;
+    save(true);
+    try {
+      await api.post('/api/admin/users', { ...f, username: f.username.trim(), email: f.email.trim() || undefined, password: f.password || undefined });
+      onDone();
+    } catch (e) { fail(e); }
+    finally { save(false); }
+  };
   return (
-    <Modal title="Ny bruker" onClose={onClose} actions={<><button class="knapp" onClick={onClose}>Avbryt</button><button class="knapp hoved" onClick={go}>Lag bruker</button></>}>
+    <Modal title="Ny bruker" onClose={onClose} actions={<><button class="knapp" onClick={onClose}>Avbryt</button><button class="knapp hoved" disabled={saving || !f.username.trim()} onClick={go}>{saving ? 'Oppretter …' : 'Lag bruker'}</button></>}>
       <div class="skjema">
         <label class="felt"><span>Brukernavn</span><input value={f.username} onInput={set('username')} placeholder="små bokstaver" /></label>
         <label class="felt"><span>Navn</span><input value={f.name} onInput={set('name')} /></label>
@@ -226,12 +271,16 @@ function NewUser({ onClose, onDone }: { onClose: () => void; onDone: () => void 
   );
 }
 
-function QuotaDialog({ u, onClose, onSave }: { u: AdminUser; onClose: () => void; onSave: (q: number | null) => void }) {
-  const [gb, setGb] = useState(u.quota_bytes ? String(Math.round(u.quota_bytes / 1024 ** 3)) : '');
+function QuotaDialog({ u, busy, onClose, onSave }: { busy: boolean; u: AdminUser; onClose: () => void; onSave: (q: number | null) => void }) {
+  const [gb, setGb] = useState(u.quota_bytes ? String(u.quota_bytes / 1024 ** 3) : '');
+  const value = gb.trim().replace(',', '.');
+  const amount = value ? Math.round(Number(value) * 1024 ** 3) : null;
+  const invalid = amount !== null && (!/^\d+(?:\.\d+)?$/.test(value) || !Number.isSafeInteger(amount) || amount <= 0);
   return (
     <Modal title={`Lagringsgrense for ${u.name}`} onClose={onClose}
-      actions={<><button class="knapp" onClick={onClose}>Avbryt</button><button class="knapp hoved" onClick={() => onSave(gb ? Math.round(Number(gb) * 1024 ** 3) : null)}>Lagre</button></>}>
-      <label class="felt"><span>Gigabyte (tomt = ingen grense)</span><input type="number" min="0" value={gb} onInput={(e) => setGb((e.target as HTMLInputElement).value)} /></label>
+      actions={<><button class="knapp" onClick={onClose}>Avbryt</button><button class="knapp hoved" disabled={busy || invalid || amount === (u.quota_bytes ?? null)} onClick={() => onSave(amount)}>{busy ? 'Lagrer …' : 'Lagre'}</button></>}>
+      <label class="felt"><span>Gigabyte (tomt = ingen grense)</span><input type="text" inputMode="decimal" disabled={busy} aria-invalid={invalid} value={gb} onInput={(e) => setGb((e.target as HTMLInputElement).value)} /></label>
+      {invalid && <p role="alert">Skriv et positivt tall, for eksempel 1,5.</p>}
       <p class="dempet">Bruker nå {bytes(u.used_bytes)} i {u.file_count} filer.</p>
     </Modal>
   );
@@ -269,7 +318,7 @@ function CloudRad({ s, setS, load, onSync }: { s: CloudStatus; setS: (s: CloudSt
           </dl>
           <div class="knapperad">
             <button class="knapp liten" onClick={() => void api.post<{ created: number; updated: number }>('/api/admin/cloud/sync').then((r) => { toast(`Synket: ${r.created} nye, ${r.updated} oppdatert`); void load(); onSync(); }).catch(fail)}>Synk brukere nå</button>
-            <button class="knapp liten fare" onClick={() => confirm('Koble serveren fra Skjold Cloud? «Logg inn med Skjold» og Skjold-adressen slutter å virke.') && void api.del<CloudStatus>('/api/admin/cloud').then(setS).catch(fail)}>Koble fra</button>
+            <button class="knapp liten fare" onClick={async () => await bekreft('Koble serveren fra Skjold Cloud? «Logg inn med Skjold» og Skjold-adressen slutter å virke.', 'Koble fra') && void api.del<CloudStatus>('/api/admin/cloud').then(setS).catch(fail)}>Koble fra</button>
           </div>
         </>
       ) : venter ? (
@@ -303,7 +352,10 @@ function AppsRad() {
     setS(r);
     setF({ skriv: r.skriv.fra === 'innstilling' ? r.skriv.adresser.join(', ') : '', notat: r.notat.fra === 'innstilling' ? r.notat.adresser.join(', ') : '' });
   };
-  useEffect(() => void api.get<AppAdresser>('/api/admin/apper').then(vis).catch(() => undefined), []);
+  const [loadFailed, failed] = useState(false);
+  const last = () => void api.get<AppAdresser>('/api/admin/apper').then(vis).then(() => failed(false)).catch(() => failed(true));
+  useEffect(last, []);
+  if (loadFailed) return <div class="admin-feil" role="alert">Kunne ikke hente appadressene. <button class="knapp" onClick={last}>Prøv igjen</button></div>;
   if (!s) return null;
   const lagre = () => void api.put<AppAdresser>('/api/admin/apper', { skriv: f.skriv.trim() || null, notat: f.notat.trim() || null })
     .then((r) => { vis(r); toast('Adressene er lagret'); }).catch(fail);
@@ -388,7 +440,8 @@ const dato = new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short', 
 function Sikkerhetsbuffer() {
   const [data, setData] = useState<{ dager: number; entries: Buffret[]; massevakt?: Massevakt[] } | null>(null);
   const [opptatt, setOpptatt] = useState<string | null>(null);
-  const last = () => api.get<{ dager: number; entries: Buffret[]; massevakt?: Massevakt[] }>('/api/admin/slettet').then(setData).catch(() => undefined);
+  const [error, setError] = useState(false);
+  const last = () => api.get<{ dager: number; entries: Buffret[]; massevakt?: Massevakt[] }>('/api/admin/slettet').then(r => { setData(r); setError(false); }).catch(() => setError(true));
   useEffect(() => { void last(); }, []);
   const tilbake = (b: Buffret) => {
     setOpptatt(b.id);
@@ -403,11 +456,12 @@ function Sikkerhetsbuffer() {
   return (
     <Seksjon tittel="Sikkerhetsbuffer" antall={data ? liste.length : undefined}
       right={<button class="ikonknapp" title="Oppdater" aria-label="Oppdater sikkerhetsbufferen" onClick={() => void last()}><Icon name="refresh" size={16} /></button>}>
-      <p class="dempet liten buffer-hjelp">
+      {error && <div class="admin-feil" role="alert">Kunne ikke oppdatere sikkerhetsbufferen. <button class="knapp" onClick={last}>Prøv igjen</button></div>}
+      {data && <p class="dempet liten buffer-hjelp">
         {data && data.dager === 0
           ? 'Sikkerhetsbufferen er slått av (SLETTET_DAGER=0). Det som tømmes fra papirkurven, slettes med en gang.'
           : `Det brukerne tømmer fra papirkurven, ligger her i ${data?.dager ?? 7} dager før det slettes fra disken. Brukerne ser det ikke. «Legg tilbake» flytter det til eierens papirkurv.`}
-      </p>
+      </p>}
       {data && !liste.length && data.dager > 0 && <p class="dempet liten">Bufferen er tom.</p>}
       {liste.length > 0 && (
         <ul class="buffer-liste">
@@ -423,7 +477,7 @@ function Sikkerhetsbuffer() {
                   <span class="mono">{bytes(b.size)}</span> · slettet {dato.format(b.purged_at)} · {dagerIgjen(b) === 1 ? '1 dag igjen' : `${dagerIgjen(b)} dager igjen`}
                 </small>
               </span>
-              <button class="knapp liten" disabled={opptatt === b.id} onClick={() => tilbake(b)}><Icon name="restore" size={16} /> {opptatt === b.id ? 'Legger tilbake …' : 'Legg tilbake'}</button>
+              <button class="knapp liten" disabled={opptatt !== null} onClick={() => tilbake(b)}><Icon name="restore" size={16} /> {opptatt === b.id ? 'Legger tilbake …' : 'Legg tilbake'}</button>
             </li>
           ))}
         </ul>

@@ -24,14 +24,37 @@ export function Avatar({ name, url, ring, px = 32 }: { name: string; url?: strin
 }
 
 export function Modal({ title, onClose, children, wide, actions }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; actions?: ComponentChildren }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const dismiss = useRef(onClose);
+  dismiss.current = onClose;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+    const el = panel.current!;
+    const old = document.activeElement as HTMLElement | null;
+    if (!el.contains(old)) (el.querySelector<HTMLElement>('input:not(:disabled)') ?? el).focus({ preventScroll: true });
+    const k = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open], .meny') || Array.from(document.querySelectorAll('.slor')).pop() !== el.parentElement) return;
+      if (e.key === 'Escape' && !e.isComposing) {
+        e.stopImmediatePropagation();
+        dismiss.current();
+      }
+      if (e.key !== 'Tab') return;
+      const items = Array.from(el.querySelectorAll<HTMLElement>('button,input,select,textarea,a[href],[tabindex="0"]'))
+        .filter(node => !node.matches(':disabled') && node.getClientRects().length);
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      if (i < 0 || (e.shiftKey ? i === 0 : i === items.length - 1)) {
+        e.preventDefault();
+        (items[e.shiftKey ? items.length - 1 : 0] ?? el).focus();
+      }
+    };
+    window.addEventListener('keydown', k, true);
+    return () => {
+      window.removeEventListener('keydown', k, true);
+      if (old?.isConnected && document.activeElement === document.body) old.focus({ preventScroll: true });
+    };
+  }, []);
   return (
     <div class="slor" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div class={`modal${wide ? ' bred' : ''}`} role="dialog" aria-label={title}>
+      <div class={`modal${wide ? ' bred' : ''}`} ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
         <header>
           <h2>{title}</h2>
           <button class="ikonknapp" onClick={onClose} aria-label="Lukk"><Icon name="close" /></button>
@@ -56,19 +79,37 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   useEffect(() => {
-    const el = ref.current;
-    if (el) {
-      const r = el.getBoundingClientRect();
-      setPos({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) });
-    }
+    const el = ref.current!;
+    const old = document.activeElement as HTMLElement | null;
+    const place = () => setPos({
+      x: Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - el.offsetHeight - 8)),
+    });
+    place();
+    const buttons = Array.from(el.querySelectorAll('button'));
+    buttons[0]?.focus({ preventScroll: true });
     const close = () => onClose();
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    setTimeout(() => window.addEventListener('mousedown', close), 0);
-    window.addEventListener('keydown', k);
+    const k = (e: KeyboardEvent) => {
+      const i = buttons.findIndex(b => b === document.activeElement);
+      if (e.key === 'Tab') { close(); return; }
+      if (!['ArrowDown','ArrowUp','Home','End','Escape'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') { close(); old?.focus({ preventScroll: true }); return; }
+      const n = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : i + (e.key === 'ArrowUp' ? -1 : 1);
+      buttons[(n + buttons.length) % buttons.length]?.focus();
+    };
+    const resize = new ResizeObserver(place);
+    resize.observe(el);
+    window.addEventListener('resize', place);
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', k, true);
     window.addEventListener('blur', close);
     return () => {
+      resize.disconnect();
+      window.removeEventListener('resize', place);
       window.removeEventListener('mousedown', close);
-      window.removeEventListener('keydown', k);
+      window.removeEventListener('keydown', k, true);
       window.removeEventListener('blur', close);
     };
   }, [x, y]);

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ApiError, type Entry } from '../api';
 import { groupBy, kind, sortEntries, timeGroup, type SortBy } from '../format';
 import { useDrive, useSelection } from '../ctx';
@@ -54,7 +54,7 @@ export interface BrowserProps {
   /** Nøkkel for innholdet (ruten). Ny nøkkel = last inn på nytt og nullstill valget. */
   id: string;
   title: ComponentChildren;
-  load: () => Promise<Entry[]>;
+  load: (signal: AbortSignal, previous: Entry[]) => Promise<Entry[] | { entries: Entry[]; missing: number }>;
   /** Mappa man står i (opplasting og slipp går hit). null = ingen opplasting her. */
   target?: string | null;
   /** Mappa som Entry, for detaljpanelet når ingenting er valgt. */
@@ -75,7 +75,14 @@ export interface BrowserProps {
 }
 
 export function Browser(props: BrowserProps) {
+  return <BrowserPage key={props.id} {...props} />;
+}
+
+function BrowserPage(props: BrowserProps) {
   const d = useDrive();
+  const request = useRef<AbortController | null>(null);
+  const [missing, setMissing] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -87,12 +94,21 @@ export function Browser(props: BrowserProps) {
   const [over, setOver] = useState(false);
 
   const reload = async (quiet = false) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
     if (!quiet) setLoading(true);
     setError('');
     try {
-      setEntries(await props.load());
+      const result = await props.load(signal, !quiet && missing > 0 ? entries : []);
+      if (signal.aborted) return;
+      setEntries(Array.isArray(result) ? result : result.entries);
+      setMissing(Array.isArray(result) ? 0 : result.missing);
       setLaast(null);
     } catch (e) {
+      if (signal.aborted) return;
+      setMissing(0);
       if (e instanceof ApiError && e.status === 423 && e.data?.laast) {
         const m = e.data.laast as LaastInfo;
         // Første gang: arket kommer av seg selv. Ellers (f.eks. etter «Lås nå») står panelet med knappen.
@@ -103,16 +119,16 @@ export function Browser(props: BrowserProps) {
       } else setError(e instanceof ApiError ? e.message : 'Fikk ikke kontakt med serveren');
       setEntries([]);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
   useEffect(() => {
     setF({ type: '', people: '', modified: '' });
     setSortState(props.defaultSort ?? { by: 'name', order: 'asc' });
-    void reload();
   }, [props.id]);
   useEffect(() => {
-    if (d.tick) void reload(true);
+    void reload(request.current !== null);
+    return () => request.current?.abort();
   }, [d.tick]);
 
   const shown = useMemo(() => {
@@ -141,7 +157,7 @@ export function Browser(props: BrowserProps) {
     ev.preventDefault();
     ev.stopPropagation();
     const list = sel.selected.has(e.id) ? sel.items : [e];
-    if (!sel.selected.has(e.id)) sel.set([e.id]);
+    if (sel.items.length && !sel.selected.has(e.id)) sel.clear();
     d.showMenu(ev.clientX, ev.clientY, d.entryMenu(e, list, { ...props.menuOpts, trash: props.trash, onChange: () => sel.clear() }));
   };
   const item: ItemProps = { sel, onOpen: (e) => d.open(e, shown), onContext, onDropInto: props.trash ? undefined : (ev, id) => d.drop(ev, id) };
@@ -174,6 +190,7 @@ export function Browser(props: BrowserProps) {
   const one = sel.items[0];
   const own = sel.items.every((e) => !e.owner);
   const filters = props.filters ?? [];
+  const extraCount = [f.people, f.modified, props.source?.value].filter(Boolean).length;
   const sortLabel = { name: 'Navn', mtime: 'Sist endret', size: 'Størrelse', created: 'Opplastet' }[sort.by];
 
   const bar = sel.items.length > 0 ? (
@@ -199,7 +216,10 @@ export function Browser(props: BrowserProps) {
       )}
     </SelectionBar>
   ) : (
-    <div class="filterrad">
+    <div class={expanded ? 'filterrad utvidet' : 'filterrad'}>
+      {filters.length > 1 && <button class="brikke flere-filtre" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Skjul filtre' : 'Flere filtre'}{extraCount > 0 && ' (' + extraCount + ')'}
+      </button>}
       {filters.includes('type') && <Chip label="Type" icon="file" value={f.type} options={TYPE_OPTS} onPick={(v) => setF({ ...f, type: v })} />}
       {filters.includes('people') && <Chip label="Personer" icon="people" value={f.people} options={people} onPick={(v) => setF({ ...f, people: v })} />}
       {filters.includes('modified') && <Chip label="Endret" icon="calendar" value={f.modified} options={MOD_OPTS} onPick={(v) => setF({ ...f, modified: v })} />}
@@ -214,7 +234,7 @@ export function Browser(props: BrowserProps) {
     <div class="tomt"><span class="spinner" /></div>
   ) : laast ? (
     <LaastPanel mappe={laast} onLaasOpp={() => d.laasOpp(laast, () => void reload())} />
-  ) : error ? (
+  ) : missing && !entries.length ? null : error ? (
     <div class="tomt"><p class="feilmelding">{error}</p><button class="knapp" onClick={() => void reload()}>Prøv igjen</button></div>
   ) : shown.length === 0 ? (
     <div class="tomt">
@@ -266,6 +286,9 @@ export function Browser(props: BrowserProps) {
       </div>
       {bar}
       {props.info}
+      {!loading && missing > 0 && <div role="alert" class="info-linje">
+        Kunne ikke hente {missing} {missing === 1 ? 'fil' : 'filer'}. <button class="knapp" onClick={() => void reload()}>Prøv igjen</button>
+      </div>}
       {!loading && shown.length > 0 && mode === 'rutenett' && (
         <div class="sorterrad">
           <button class="sorter" onClick={() => setSort(sort.by)} title="Snu rekkefølgen">

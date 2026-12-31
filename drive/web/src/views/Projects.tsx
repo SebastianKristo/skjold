@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, type Project } from '../api';
 import { bytes, shortDate } from '../format';
@@ -25,7 +26,7 @@ export function Projects() {
     ev.stopPropagation();
     d.showMenu(ev.clientX, ev.clientY, [
       { label: 'Åpne', icon: 'project', onClick: () => navigate(`/prosjekt/${p.id}`) },
-      { label: 'Slett prosjektet', icon: 'trash', danger: true, onClick: () => confirm(`Slette prosjektet «${p.name}»? Filene blir der de er.`) && void api.deleteProject(p.id).then(d.refresh).catch(fail) },
+      { label: 'Slett prosjektet', icon: 'trash', danger: true, onClick: async () => await bekreft(`Slette prosjektet «${p.name}»? Filene blir der de er.`, 'Slett prosjektet') && void api.deleteProject(p.id).then(d.refresh).catch(fail) },
     ]);
   };
   return (
@@ -86,7 +87,7 @@ export function ProjectView({ id }: { id: string }) {
             { label: 'Endre navn og beskrivelse', icon: 'edit', onClick: () => setDialog('endre') },
             { label: 'Farge', icon: 'palette', onClick: () => setDialog('farge') },
             'skille',
-            { label: 'Slett prosjektet', icon: 'trash', danger: true, onClick: () => confirm(`Slette prosjektet «${p.name}»? Filene blir der de er.`) && void api.deleteProject(p.id).then(() => navigate('/prosjekter')).catch(fail) },
+            { label: 'Slett prosjektet', icon: 'trash', danger: true, onClick: async () => await bekreft(`Slette prosjektet «${p.name}»? Filene blir der de er.`, 'Slett prosjektet') && void api.deleteProject(p.id).then(() => navigate('/prosjekter')).catch(fail) },
           ]);
         }}>
           <h1 class="sidetittel">{p.name}</h1><Icon name="caret" size={20} />

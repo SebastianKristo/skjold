@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, type Entry, type Share, type User } from '../api';
 import { Icon } from '../components/icons';
@@ -96,7 +97,7 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
     }
   };
   const fjernGjest = async (i: Invitasjon) => {
-    if (!confirm(`Fjerne tilgangen for ${i.navn ?? i.email}? Lenken slutter å virke med en gang.`)) return;
+    if (!await bekreft(`Fjerne tilgangen for ${i.navn ?? i.email}? Lenken slutter å virke med en gang.`, 'Fjern tilgang')) return;
     await api.del(`/api/invitasjoner/${i.id}`).catch(fail);
     toast('Tilgangen er fjernet');
     void load();
