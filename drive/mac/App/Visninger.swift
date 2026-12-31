@@ -82,6 +82,7 @@ struct Innloggingsvisning: View {
                 }
                 .padding(.top, 22)
                 .disabled(opptatt)
+                .onChange(of: server) { _, _ in m.feil = nil }
 
                 if let f = m.feil {
                     Feillinje(tekst: f).padding(.top, 10).transition(.opacity)

@@ -114,7 +114,36 @@ final class ApiTests: XCTestCase {
         XCTAssertEqual(query(try XCTUnwrap(FalskServer.foresporsler.last))["id"], "borte")
     }
 
+    func testFeilAdresseSenderIkkePassord() async {
+        for status in [200, 403, 522] {
+            FalskServer.nullstill()
+            sett("GET /api/system/info", status, "  <!DOCTYPE html><html>Feil</html>")
+            do {
+                _ = try await api.loggInn(bruker: "kari", passord: "pw")
+                XCTFail("Forventet feil")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("serveradressen"))
+                XCTAssertFalse(error.localizedDescription.contains("<"))
+                XCTAssertEqual(FalskServer.foresporsler.map(\.httpMethod), ["GET"])
+                XCTAssertNil(FalskServer.foresporsler.first?.value(forHTTPHeaderField: "X-Device-Name"))
+            }
+        }
+    }
+
+    func testSkjoldOppsettSkjulerFeilside() async {
+        sett("GET /api/system/info", 200, #"{"name":"Skjold Drive"}"#)
+        sett("GET /api/auth/skjold/config", 522, "<!DOCTYPE html>")
+        do {
+            _ = try await api.skjoldOppsett()
+            XCTFail("Forventet feil")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("522"))
+            XCTAssertFalse(error.localizedDescription.contains("<"))
+        }
+    }
+
     func testInnloggingSetterToken() async throws {
+        sett("GET /api/system/info", 200, #"{"name":"Skjold Drive"}"#)
         sett("POST /api/auth/login", 200, #"{"token":"ny-token","user":{"id":"u1","username":"kari","name":"Kari"}}"#)
         let api = DriveApi(base: "http://192.168.1.20:8484", enhet: "Testmac", okt: self.api.okt)
         let svar = try await api.loggInn(bruker: "kari", passord: "pw")

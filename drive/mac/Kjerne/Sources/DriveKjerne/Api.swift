@@ -41,8 +41,17 @@ public enum ApiFeil: Error, LocalizedError, Equatable {
         }
     }
 
+    static let feilAdresse = "Sjekk serveradressen. Bruk adressen du åpner Skjold Drive med i nettleseren."
+
+    static func erHTML(_ tekst: String) -> Bool {
+        tekst.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))).hasPrefix("<")
+    }
+
     /// Feilen for et HTTP-svar som ikke er 2xx. Meldingen hentes fra `{error}` når den finnes.
     public static func fra(status: Int, data: Data) -> ApiFeil {
+        if status == 522 || status == 524 {
+            return .status(status, "Drive-serveren svarte ikke i tide (HTTP \(status)). \(feilAdresse)")
+        }
         let melding: String = {
             if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 if let e = o["error"] as? String { return e }
@@ -50,6 +59,9 @@ public enum ApiFeil: Error, LocalizedError, Equatable {
             }
             return String(decoding: data.prefix(200), as: UTF8.self)
         }()
+        if erHTML(melding) {
+            return .status(status, "Adressen svarte med en nettside (HTTP \(status)). \(feilAdresse)")
+        }
         switch status {
         case 401: return .uautorisert
         case 404: return .ikkeFunnet
@@ -163,18 +175,53 @@ public final class DriveApi: @unchecked Sendable {
 
     // MARK: Innlogging og konto
 
+    // Kontroller det offentlige Drive-endepunktet før vi sender brukernavn, passord eller enhetsnavn.
+    private func sjekkServer() async throws {
+        guard let url = URL(string: base), let scheme = url.scheme?.lowercased(),
+              ["https", "http"].contains(scheme), url.host?.isEmpty == false,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              let info = URL(string: base + "/api/system/info") else {
+            throw ApiFeil.format(ApiFeil.feilAdresse)
+        }
+        var request = URLRequest(url: info, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let data: Data
+        do {
+            data = try await send(request)
+        } catch ApiFeil.ikkeFunnet {
+            throw ApiFeil.format(ApiFeil.feilAdresse)
+        } catch ApiFeil.uautorisert {
+            throw ApiFeil.status(401, "Tilgang til serveren er sperret (HTTP 401). " + ApiFeil.feilAdresse)
+        } catch ApiFeil.nett {
+            throw ApiFeil.nett(ApiFeil.feilAdresse)
+        }
+        guard let svar = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              svar["name"] as? String == "Skjold Drive" else {
+            throw ApiFeil.format(ApiFeil.feilAdresse)
+        }
+    }
+
     /// `POST /api/auth/login` → `{token, user}`. Tokenet settes på klienten.
     public func loggInn(bruker: String, passord: String) async throws -> Innlogging {
+        try await sjekkServer()
         var body: [String: Any] = ["password": passord, "device_name": enhet]
         body[bruker.contains("@") ? "email" : "username"] = bruker
-        let svar = try dekod(Innlogging.self, try await send(foresporsel("POST", "/api/auth/login", json: body)))
+        let data = try await send(foresporsel("POST", "/api/auth/login", json: body))
+        guard let svar = try? JSONDecoder().decode(Innlogging.self, from: data) else {
+            throw ApiFeil.format(ApiFeil.feilAdresse)
+        }
         token = svar.token
         return svar
     }
 
     /// Oppsettet for «Logg inn med Skjold».
     public func skjoldOppsett() async throws -> SkjoldOppsett {
-        try dekod(SkjoldOppsett.self, try await send(foresporsel("GET", "/api/auth/skjold/config")))
+        try await sjekkServer()
+        let data = try await send(foresporsel("GET", "/api/auth/skjold/config"))
+        guard let oppsett = try? JSONDecoder().decode(SkjoldOppsett.self, from: data) else {
+            throw ApiFeil.format(ApiFeil.feilAdresse)
+        }
+        return oppsett
     }
 
     /// `POST /api/auth/skjold/app {code, code_verifier, redirect_uri}` → `{token, user}`.
