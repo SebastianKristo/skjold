@@ -1,8 +1,14 @@
 name: Skjold Drive for Mac og Windows
 # Bygger synkprogrammet i drive/desktop: .dmg (universal: Apple Silicon + Intel) på macOS og .msi/.exe på Windows.
-# Filene lastes opp som artefakter (ingen release ennå).
+# Publisering av signerte Windows-oppdateringer velges eksplisitt på main.
 on:
   workflow_dispatch:
+    inputs:
+      publiser_windows:
+        description: Signer og publiser Windows-forhåndsutgaven
+        required: false
+        type: boolean
+        default: false
   pull_request:
     paths: ['drive/desktop/**', '.github/workflows/drive-desktop.yml']
 permissions:
@@ -70,3 +76,56 @@ jobs:
           name: ${{ matrix.navn }}
           path: ${{ matrix.filer }}
           if-no-files-found: error
+
+  windows-utgivelse:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publiser_windows
+    needs: bygg
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: drive-windows-utgivelse
+    defaults:
+      run:
+        working-directory: drive/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: skjold-drive-windows
+          path: drive/desktop/pakker
+      - name: Signer begge installasjonsfilene med versjonsnummer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.DRIVE_WINDOWS_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir ut
+          cp pakker/nsis/*.exe "ut/SkjoldDrive-$v-x64.exe"
+          cp pakker/msi/*.msi "ut/SkjoldDrive-$v-x64.msi"
+          for f in ut/*.exe ut/*.msi; do
+            node_modules/.bin/tauri signer sign --app-version "$v" -p '' "$f"
+            test -s "$f.sig"
+          done
+      - name: Opprett oppdateringsindeks og publiser pakkene før indeksen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/oppdatering.cjs
+          cd ut
+          sha256sum *.exe *.msi > SHA256SUMS.txt
+          tag=drive-windows-latest
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" *.exe *.msi *.sig SHA256SUMS.txt --clobber
+            gh release upload "$tag" latest.json --clobber
+          else
+            gh release create "$tag" *.exe *.msi *.sig SHA256SUMS.txt latest.json --prerelease --target "$GITHUB_SHA" --title "Skjold Drive for Windows" --notes "Velg EXE eller MSI for Windows x64. Fremtidige oppdateringer kontrolleres med Skjold Drive sin signeringsnøkkel. Windows kan vise en advarsel ved første installasjon."
+          fi

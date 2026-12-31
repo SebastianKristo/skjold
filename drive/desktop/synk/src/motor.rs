@@ -214,6 +214,10 @@ impl Motor {
             Handling::LagLokalMappe { sti, etag } => {
                 std::fs::create_dir_all(self.disk(sti))?;
                 self.lagre_mappe(sti, etag)?;
+                #[cfg(windows)]
+                if self.sky.is_some() && self.disk(sti).parent().is_some_and(crate::sky::festet) {
+                    crate::sky::lagring(&self.disk(sti), true, true, "")?;
+                }
             }
             Handling::LagMappeServer { sti } => {
                 let e = self.api.lag_mappe(sti)?;
@@ -331,7 +335,9 @@ impl Motor {
             };
             // Oppdater bare skyfiler her. Eksisterende lokale kopier skal fortsatt virke uten nett.
             if finnes.as_ref().is_none_or(crate::sky::kun_sky) {
+                let fest = finnes.is_none() && crate::sky::festet(&mappe);
                 crate::sky::plassholder(&mal, e, finnes.is_some())?;
+                if fest { crate::sky::lagring(&mal, true, false, &e.etag)?; }
                 let m = std::fs::metadata(&mal)?;
                 self.db.lagre(&Grunnlag { sti: sti.into(), mappe: false, etag: e.etag.clone(),
                     mtime: mtime_ms(&m), storrelse: m.len() }).map_err(db_feil)?;
@@ -362,7 +368,14 @@ impl Motor {
             let _ = std::fs::remove_file(&tmp);
             return Err(ApiFeil::Io(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "en mappe har samme navn")));
         }
+        #[cfg(windows)]
+        let fest = self.sky.is_some() && crate::sky::festet(&mal);
         std::fs::rename(&tmp, &mal)?;
+        #[cfg(windows)]
+        if let (Some(_), Some(e)) = (&self.sky, entry) {
+            crate::sky::lastet_opp(&mal, e)?;
+            if fest { crate::sky::lagring(&mal, true, false, &e.etag)?; }
+        }
         let m = std::fs::metadata(&mal)?;
         let etag = match entry.map(|e| e.etag.clone()).filter(|t| !t.is_empty()) {
             Some(t) => t,
@@ -483,6 +496,8 @@ pub enum Signal {
     Lokal,
     Fjern,
     SynkNa,
+    #[cfg(windows)]
+    Lagring(crate::lagring::Valg, Sender<Result<(), String>>),
     Pause(bool),
     Stopp,
 }
@@ -505,6 +520,12 @@ impl Kjorer {
     }
     pub fn synk_na(&self) {
         let _ = self.tx.send(Signal::SynkNa);
+    }
+    #[cfg(windows)]
+    pub fn lagring(&self, fil: PathBuf, behold: bool) -> Receiver<Result<(), String>> {
+        let (tx, rx) = channel();
+        let _ = self.tx.send(Signal::Lagring(crate::lagring::Valg { fil, behold }, tx));
+        rx
     }
     pub fn stopp(mut self) {
         self.stopp.store(true, Ordering::Relaxed);
@@ -610,6 +631,8 @@ fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<
 
     let mut watcher = overvåk();
     let hendelser = motor.hendelser.clone();
+    #[cfg(windows)]
+    let mut valg = std::collections::VecDeque::<(crate::lagring::Valg, Sender<Result<(), String>>)>::new();
     let mut skitten = true;
     let mut neste_forsok = Duration::from_secs(5);
     let mut vent = KLOKKE;
@@ -619,6 +642,17 @@ fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<
     loop {
         if stopp.load(Ordering::Relaxed) {
             return;
+        }
+        #[cfg(windows)]
+        if let Some((v, svar)) = valg.pop_front() {
+            let resultat = if pause.load(Ordering::Relaxed) {
+                Err("Fortsett synkroniseringen før du endrer lokal lagring.".to_string())
+            } else {
+                motor.lagringsvalg(v).map_err(|e| e.to_string())
+            };
+            let _ = svar.send(resultat);
+            skitten = true;
+            continue;
         }
         if skitten && !pause.load(Ordering::Relaxed) {
             skitten = false;
@@ -657,6 +691,8 @@ fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<
         }
         match rx.recv_timeout(vent) {
             Ok(Signal::Stopp) => return,
+            #[cfg(windows)]
+            Ok(Signal::Lagring(v, svar)) => valg.push_back((v, svar)),
             Ok(Signal::Pause(p)) => {
                 if p {
                     hendelser.status(&Status::Pause);
@@ -678,6 +714,8 @@ fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<
                             }
                         }
                         Ok(Signal::SynkNa) => break,
+                        #[cfg(windows)]
+                        Ok(Signal::Lagring(v, svar)) => { valg.push_back((v, svar)); break; }
                         Err(RecvTimeoutError::Timeout) => break,
                         Err(RecvTimeoutError::Disconnected) => return,
                     }
@@ -689,6 +727,8 @@ fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<
                 while let Ok(s) = rx.try_recv() {
                     match s {
                         Signal::Stopp => return,
+                        #[cfg(windows)]
+                        Signal::Lagring(v, svar) => valg.push_back((v, svar)),
                         Signal::Pause(true) => hendelser.status(&Status::Pause),
                         _ => {}
                     }

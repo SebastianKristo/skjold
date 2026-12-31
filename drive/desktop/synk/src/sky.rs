@@ -41,7 +41,7 @@ impl Sky {
         let rot = bred(rot);
         let id = Sha256::digest(format!("Skjold Drive\0{}\0{}", api.base, bruker));
         let navn = bred(Path::new("Skjold Drive"));
-        let versjon = bred(Path::new("0.1.2"));
+        let versjon = bred(Path::new("0.1.3"));
         let reg = CF_SYNC_REGISTRATION {
             StructSize: size_of::<CF_SYNC_REGISTRATION>() as u32,
             ProviderName: navn.as_ptr(),
@@ -411,6 +411,21 @@ mod tester {
             assert_eq!(resultat.stdout, b"hei");
         }
         assert_eq!(antall.load(Ordering::SeqCst), 1);
+        lagring(&fil, false, false, "v2").unwrap();
+        assert!(kun_sky(&fil.metadata().unwrap()));
+        lagring(&fil, true, false, "v2").unwrap();
+        assert!(festet(&fil));
+        assert!(!kun_sky(&fil.metadata().unwrap()));
+        assert_eq!(antall.load(Ordering::SeqCst), 2);
+        let mappe = rot.join("undermappe");
+        std::fs::create_dir(&mappe).unwrap();
+        lagring(&mappe, true, true, "").unwrap();
+        assert!(festet(&mappe));
+        lagring(&mappe, false, true, "").unwrap();
+        assert!(!festet(&mappe));
+        std::fs::write(&fil, b"endret").unwrap();
+        assert!(lagring(&fil, false, false, "v2").is_err());
+        assert_eq!(std::fs::read(&fil).unwrap(), b"endret");
         let lokalt = rot.join("lokal.txt");
         std::fs::write(&lokalt, b"hei").unwrap();
         lastet_opp(&lokalt, &e).unwrap();
@@ -420,4 +435,78 @@ mod tester {
             sjekk(CfUnregisterSyncRoot(bred(&rot).as_ptr())).unwrap();
         }
     }
+}
+
+pub fn plassholder_finnes(m: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+pub fn festet(p: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    p.metadata()
+        .is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_PINNED != 0)
+}
+
+pub fn lagring(p: &Path, behold: bool, mappe: bool, etag: &str) -> io::Result<()> {
+    let m = p.metadata()?;
+    if mappe && !plassholder_finnes(&m) {
+        med_fil(p, |h| unsafe {
+            CfConvertToPlaceholder(
+                h,
+                null(),
+                0,
+                CF_CONVERT_FLAG_MARK_IN_SYNC,
+                null_mut(),
+                null_mut(),
+            )
+        })?;
+    }
+    med_fil(p, |h| unsafe {
+        // Kontroller Windows sin synkstatus og identiteten under samme eksklusive lås som frigjøringen.
+        if !mappe {
+            let mut buf = [0u64; 600];
+            let mut brukt = 0;
+            let hr = CfGetPlaceholderInfo(
+                h,
+                CF_PLACEHOLDER_INFO_STANDARD,
+                buf.as_mut_ptr().cast(),
+                size_of_val(&buf) as u32,
+                &mut brukt,
+            );
+            if hr < 0 {
+                return hr;
+            }
+            let info = &*buf.as_ptr().cast::<CF_PLACEHOLDER_STANDARD_INFO>();
+            let start = offset_of!(CF_PLACEHOLDER_STANDARD_INFO, FileIdentity);
+            let slutt = start + info.FileIdentityLength as usize;
+            if info.InSyncState != CF_IN_SYNC_STATE_IN_SYNC
+                || slutt > size_of_val(&buf)
+                || slutt > brukt as usize
+            {
+                return (0x80070000 | ERROR_CLOUD_FILE_NOT_IN_SYNC) as i32;
+            }
+            let data =
+                std::slice::from_raw_parts(buf.as_ptr().cast::<u8>().add(start), slutt - start);
+            if !serde_json::from_slice::<(String, String)>(data).is_ok_and(|(_, t)| t == etag) {
+                return (0x80070000 | ERROR_CLOUD_FILE_NOT_IN_SYNC) as i32;
+            }
+        }
+        let pin = if behold {
+            CF_PIN_STATE_PINNED
+        } else {
+            CF_PIN_STATE_UNPINNED
+        };
+        let hr = CfSetPinState(h, pin, CF_SET_PIN_FLAG_NONE, null_mut());
+        if hr < 0 || mappe || m.len() == 0 {
+            return hr;
+        }
+        if behold && kun_sky(&m) {
+            CfHydratePlaceholder(h, 0, -1, CF_HYDRATE_FLAG_NONE, null_mut())
+        } else if !behold && !kun_sky(&m) {
+            CfDehydratePlaceholder(h, 0, -1, CF_DEHYDRATE_FLAG_NONE, null_mut())
+        } else {
+            0
+        }
+    })
 }

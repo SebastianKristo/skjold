@@ -82,3 +82,11 @@ Ikonene lages av `scripts/ikoner.sh` fra logoen i `drive/merke/`: programikonet 
 på Windows, og laster dem opp som artefakter. Den ligger i `workflows-venter/` til overgangen (trinn 2).
 Programmet er ikke signert ennå: på Mac må det åpnes med høyreklikk › Åpne første gang, og på Windows kan
 SmartScreen advare (Mer info › Kjør likevel).
+
+### Høyreklikk og oppdateringer i Windows (0.1.3)
+
+Høyreklikk på en synkronisert fil eller undermappe. På Windows 11 kan du måtte velge «Vis flere alternativer». «Behold alltid på denne enheten» henter innholdet og fester det lokalt. «Frigjør plass» fjerner bare lokale data når synken og kontrollen mot serveren er fullført. Mappenavn og filer forblir synlige. Fortsett synkroniseringen før du bruker valgene.
+
+Velg «Se etter oppdateringer» i vinduet og deretter «Installer» når en nyere versjon er tilgjengelig. Installer 0.1.3 manuelt første gang. Tauri kontrollerer signatur og versjon for begge pakketyper. Dette er en egen signatur for oppdateringer, ikke et Authenticode-sertifikat.
+
+Ved ny versjon økes de fire versjonsfeltene (npm, Tauri, Rust og Cloud Files) og låsefilene oppdateres. Kjør «Skjold Drive for Mac og Windows» på main og velg publiser_windows etter grønne kontroller. Signeringsnøkkelen ligger i DRIVE_WINDOWS_UPDATER_KEY i GitHub Secrets. Ikke bytt nøkkel uten en plan for eksisterende klienter.
