@@ -96,34 +96,48 @@ impl Sky {
                     ));
                 }
             }
-            // Register knytter også en eksisterende 0.1.3-rot til skallet.
-            // Ikke avregistrer roten ved oppgradering. Det kan endre lokale filer.
-            let registrert = if moderne {
-                crate::utforsker::registrer(mappe, &id).map(|_| ())
-            } else {
-                Err(windows::core::Error::from_hresult(
-                    windows::Win32::Foundation::E_NOTIMPL,
+            // Opprett Cloud Files-roten også på systemer der Explorer registrerer
+            // skallet asynkront. Aldri avregistrer kontoens eksisterende filer.
+            if hr < 0 {
+                sjekk(CfRegisterSyncRoot(
+                    rot.as_ptr(),
+                    &reg,
+                    &policy,
+                    CF_REGISTER_FLAG_DISABLE_ON_DEMAND_POPULATION_ON_ROOT
+                        | CF_REGISTER_FLAG_MARK_IN_SYNC_ON_ROOT,
                 ))
-            };
-            if let Err(e) = registrert {
-                log::warn!("Filutforsker støtter ikke skyfilmenyen her: {e}");
-                if hr < 0 {
-                    sjekk(CfRegisterSyncRoot(
-                        rot.as_ptr(),
-                        &reg,
-                        &policy,
-                        CF_REGISTER_FLAG_DISABLE_ON_DEMAND_POPULATION_ON_ROOT
-                            | CF_REGISTER_FLAG_MARK_IN_SYNC_ON_ROOT,
-                    ))?;
+                .map_err(|e| io::Error::other(format!("Registrering av skyfiler: {e}")))?;
+            }
+            if moderne {
+                if let Err(e) = crate::utforsker::registrer(mappe, &id) {
+                    log::warn!("Filutforsker støtter ikke skyfilmenyen her: {e}");
+                    #[cfg(test)]
+                    panic!("Registrering hos Filutforsker: {e:?}");
                 }
             }
-            sjekk(CfConnectSyncRoot(
-                rot.as_ptr(),
-                callbacks.as_ptr(),
-                null(),
-                CF_CONNECT_FLAG_BLOCK_SELF_IMPLICIT_HYDRATION,
-                &mut key,
-            ))?;
+            // Windows kan bruke litt tid på å gjøre registreringen tilgjengelig.
+            for vent in [0, 50, 150, 300, 500, 1000, 2000] {
+                if vent != 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(vent));
+                }
+                let resultat = CfConnectSyncRoot(
+                    rot.as_ptr(),
+                    callbacks.as_ptr(),
+                    null(),
+                    CF_CONNECT_FLAG_BLOCK_SELF_IMPLICIT_HYDRATION,
+                    &mut key,
+                );
+                if resultat >= 0 {
+                    break;
+                }
+                if vent == 2000 || !matches!(resultat as u32, 0x80070057 | 0x80070178 | 0x80070002)
+                {
+                    return Err(io::Error::other(format!(
+                        "Tilkobling til skyfilene feilet (0x{:08X})",
+                        resultat as u32
+                    )));
+                }
+            }
         }
         KLIENTER.lock().unwrap().insert(key, api.clone());
         Ok(Self(key))
