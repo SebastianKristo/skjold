@@ -22,3 +22,6 @@ mod sky;
 
 #[cfg(windows)]
 mod lagring;
+
+#[cfg(windows)]
+mod utforsker;

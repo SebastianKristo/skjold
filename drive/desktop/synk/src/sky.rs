@@ -38,10 +38,15 @@ fn sjekk(hr: i32) -> io::Result<()> {
 
 impl Sky {
     pub fn koble(rot: &Path, bruker: &str, api: &Api) -> io::Result<Self> {
+        Self::koble_med(rot, bruker, api, true)
+    }
+
+    fn koble_med(rot: &Path, bruker: &str, api: &Api, moderne: bool) -> io::Result<Self> {
+        let mappe = rot;
         let rot = bred(rot);
         let id = Sha256::digest(format!("Skjold Drive\0{}\0{}", api.base, bruker));
         let navn = bred(Path::new("Skjold Drive"));
-        let versjon = bred(Path::new("0.1.3"));
+        let versjon = bred(Path::new("0.1.4"));
         let reg = CF_SYNC_REGISTRATION {
             StructSize: size_of::<CF_SYNC_REGISTRATION>() as u32,
             ProviderName: navn.as_ptr(),
@@ -90,25 +95,54 @@ impl Sky {
                         "Mappen tilhører en annen skykonto. Velg en egen mappe for Skjold Drive.",
                     ));
                 }
-            } else {
+            }
+            // Opprett Cloud Files-roten også på systemer der Explorer registrerer
+            // skallet asynkront. Aldri avregistrer kontoens eksisterende filer.
+            if hr < 0 {
                 sjekk(CfRegisterSyncRoot(
                     rot.as_ptr(),
                     &reg,
                     &policy,
                     CF_REGISTER_FLAG_DISABLE_ON_DEMAND_POPULATION_ON_ROOT
                         | CF_REGISTER_FLAG_MARK_IN_SYNC_ON_ROOT,
-                ))?;
+                ))
+                .map_err(|e| io::Error::other(format!("Registrering av skyfiler: {e}")))?;
             }
-            sjekk(CfConnectSyncRoot(
-                rot.as_ptr(),
-                callbacks.as_ptr(),
-                null(),
-                CF_CONNECT_FLAG_BLOCK_SELF_IMPLICIT_HYDRATION,
-                &mut key,
-            ))?;
+            // Windows kan bruke litt tid på å gjøre registreringen tilgjengelig.
+            for vent in [0, 50, 150, 300, 500, 1000, 2000] {
+                if vent != 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(vent));
+                }
+                let resultat = CfConnectSyncRoot(
+                    rot.as_ptr(),
+                    callbacks.as_ptr(),
+                    null(),
+                    CF_CONNECT_FLAG_BLOCK_SELF_IMPLICIT_HYDRATION,
+                    &mut key,
+                );
+                if resultat >= 0 {
+                    break;
+                }
+                if vent == 2000 || !matches!(resultat as u32, 0x80070057 | 0x80070178 | 0x80070002)
+                {
+                    return Err(io::Error::other(format!(
+                        "Tilkobling til skyfilene feilet (0x{:08X})",
+                        resultat as u32
+                    )));
+                }
+            }
         }
         KLIENTER.lock().unwrap().insert(key, api.clone());
-        Ok(Self(key))
+        let sky = Self(key);
+        if moderne {
+            if let Err(e) = crate::utforsker::registrer(mappe, &id) {
+                log::warn!("Filutforsker støtter ikke skyfilmenyen her: {e}");
+                #[cfg(test)]
+                panic!("Registrering hos Filutforsker: {e:?}");
+            }
+        }
+
+        Ok(sky)
     }
 }
 
@@ -376,13 +410,19 @@ mod tester {
 
     #[test]
     fn skyfil_hentes_forst_ved_lesing() {
-        for _ in 0..10 {
-            test_skyfil();
+        for runde in 0..10 {
+            test_skyfil(runde % 2 == 1);
         }
     }
 
-    fn test_skyfil() {
-        let dir = tempfile::tempdir().unwrap();
+    fn test_skyfil(forrige: bool) {
+        const TEST_ETAG: &str = "f9d1af62d004d4da648929bc7dde552685979d6e6a78dc8f9b64eb08e9c4ccb7";
+        // Explorer kan ikke registrere synkrot i skjulte AppData/Temp.
+        // Test i en unik, synlig mappe under samme profil som standardmappen.
+        let dir = tempfile::Builder::new()
+            .prefix("SkjoldDrive-test-")
+            .tempdir_in(std::env::var_os("USERPROFILE").unwrap())
+            .unwrap();
         let rot = dir.path().join("Skjold Drive");
         std::fs::create_dir(&rot).unwrap();
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
@@ -401,11 +441,23 @@ mod tester {
                     .with_header(
                         tiny_http::Header::from_bytes("Content-Range", "bytes 0-2/3").unwrap(),
                     )
-                    .with_header(tiny_http::Header::from_bytes("ETag", "\"v2\"").unwrap());
+                    .with_header(
+                        tiny_http::Header::from_bytes(
+                            "ETag",
+                            "\"f9d1af62d004d4da648929bc7dde552685979d6e6a78dc8f9b64eb08e9c4ccb7\"",
+                        )
+                        .unwrap(),
+                    );
                 req.respond(svar).unwrap();
             }
         });
+        if forrige {
+            drop(Sky::koble_med(&rot, "test", &api, false).unwrap());
+        }
         let sky = Sky::koble(&rot, "test", &api).unwrap();
+        let konto = Sha256::digest(format!("Skjold Drive\0{}\0test", api.base));
+        let shell_id =
+            crate::utforsker::registrer(&rot, &konto).expect("Filutforsker skal tillate festing");
         let fil = rot.join("notat.txt");
         let mut e = Entry {
             id: "123".into(),
@@ -418,7 +470,7 @@ mod tester {
         assert_eq!(fil.metadata().unwrap().len(), 4);
         assert!(kun_sky(&fil.metadata().unwrap()));
         e.size = 3;
-        e.etag = "v2".into();
+        e.etag = TEST_ETAG.into();
         plassholder(&fil, &e, true).unwrap();
         assert!(kun_sky(&fil.metadata().unwrap()));
         drop(sky);
@@ -440,12 +492,33 @@ mod tester {
             assert_eq!(resultat.stdout, b"hei");
         }
         assert_eq!(antall.load(Ordering::SeqCst), 1);
-        lagring(&fil, false, false, "v2").unwrap();
+        // Bruk samme attributtendring som Windows-skallet, uten de klassiske verbene.
+        for behold in [false, true] {
+            med_fil(&fil, |h| unsafe {
+                CfSetPinState(
+                    h,
+                    if behold {
+                        CF_PIN_STATE_PINNED
+                    } else {
+                        CF_PIN_STATE_UNPINNED
+                    },
+                    CF_SET_PIN_FLAG_NONE,
+                    null_mut(),
+                )
+            })
+            .unwrap();
+            let mut valg = Filvalg::default();
+            valg.observer("/notat.txt", &fil.metadata().unwrap(), &Default::default());
+            assert_eq!(valg.oppgaver, vec![("/notat.txt".into(), behold)]);
+            utfor_valg(&fil, behold, TEST_ETAG).unwrap();
+            assert_eq!(kun_sky(&fil.metadata().unwrap()), !behold);
+        }
+        lagring(&fil, false, false, TEST_ETAG).unwrap();
         assert!(kun_sky(&fil.metadata().unwrap()));
-        lagring(&fil, true, false, "v2").unwrap();
+        lagring(&fil, true, false, TEST_ETAG).unwrap();
         assert!(festet(&fil));
         assert!(!kun_sky(&fil.metadata().unwrap()));
-        assert_eq!(antall.load(Ordering::SeqCst), 2);
+        assert_eq!(antall.load(Ordering::SeqCst), 3);
         let mappe = rot.join("undermappe");
         std::fs::create_dir(&mappe).unwrap();
         lagring(&mappe, true, true, "").unwrap();
@@ -453,16 +526,14 @@ mod tester {
         lagring(&mappe, false, true, "").unwrap();
         assert!(!festet(&mappe));
         std::fs::write(&fil, b"endret").unwrap();
-        assert!(lagring(&fil, false, false, "v2").is_err());
+        assert!(lagring(&fil, false, false, TEST_ETAG).is_err());
         assert_eq!(std::fs::read(&fil).unwrap(), b"endret");
         let lokalt = rot.join("lokal.txt");
         std::fs::write(&lokalt, b"hei").unwrap();
         lastet_opp(&lokalt, &e).unwrap();
         assert_eq!(std::fs::read(lokalt).unwrap(), b"hei");
         drop(sky);
-        unsafe {
-            sjekk(CfUnregisterSyncRoot(bred(&rot).as_ptr())).unwrap();
-        }
+        crate::utforsker::fjern_testrot(&shell_id);
     }
 }
 
@@ -479,7 +550,15 @@ pub fn festet(p: &Path) -> bool {
 
 pub fn lagring(p: &Path, behold: bool, mappe: bool, etag: &str) -> io::Result<()> {
     let m = p.metadata()?;
-    if mappe && !plassholder_finnes(&m) {
+    if mappe {
+        klargjor_mappe(p)?;
+    }
+    lagring_låst(p, behold, mappe, etag, &m)
+}
+
+pub fn klargjor_mappe(p: &Path) -> io::Result<()> {
+    let m = p.symlink_metadata()?;
+    if m.is_dir() && !plassholder_finnes(&m) {
         med_fil(p, |h| unsafe {
             CfConvertToPlaceholder(
                 h,
@@ -491,6 +570,16 @@ pub fn lagring(p: &Path, behold: bool, mappe: bool, etag: &str) -> io::Result<()
             )
         })?;
     }
+    Ok(())
+}
+
+fn lagring_låst(
+    p: &Path,
+    behold: bool,
+    mappe: bool,
+    etag: &str,
+    m: &std::fs::Metadata,
+) -> io::Result<()> {
     med_fil(p, |h| unsafe {
         // Kontroller Windows sin synkstatus og identiteten under samme eksklusive lås som frigjøringen.
         if !mappe {
@@ -526,7 +615,11 @@ pub fn lagring(p: &Path, behold: bool, mappe: bool, etag: &str) -> io::Result<()
         } else {
             CF_PIN_STATE_UNPINNED
         };
-        let hr = CfSetPinState(h, pin, CF_SET_PIN_FLAG_NONE, null_mut());
+        let hr = if pinvalg(m) == Some(behold) {
+            0
+        } else {
+            CfSetPinState(h, pin, CF_SET_PIN_FLAG_NONE, null_mut())
+        };
         if hr < 0 || mappe || m.len() == 0 {
             return hr;
         }
@@ -538,4 +631,61 @@ pub fn lagring(p: &Path, behold: bool, mappe: bool, etag: &str) -> io::Result<()
             0
         }
     })
+}
+
+fn pinvalg(m: &std::fs::Metadata) -> Option<bool> {
+    use std::os::windows::fs::MetadataExt;
+    match m.file_attributes() & (FILE_ATTRIBUTE_PINNED | FILE_ATTRIBUTE_UNPINNED) {
+        FILE_ATTRIBUTE_PINNED => Some(true),
+        FILE_ATTRIBUTE_UNPINNED => Some(false),
+        _ => None,
+    }
+}
+
+#[derive(Default)]
+pub struct Filvalg {
+    pub oppgaver: Vec<(String, bool)>,
+    pub mapper: Vec<String>,
+    pub frigjort: std::collections::HashSet<String>,
+}
+
+impl Filvalg {
+    pub fn observer(
+        &mut self,
+        sti: &str,
+        m: &std::fs::Metadata,
+        forrige: &std::collections::HashSet<String>,
+    ) {
+        if m.is_dir() {
+            if !plassholder_finnes(m) {
+                self.mapper.push(sti.to_owned());
+            }
+            return;
+        }
+        if m.len() == 0 || !plassholder_finnes(m) {
+            return;
+        }
+        match pinvalg(m) {
+            Some(true) if kun_sky(m) => self.oppgaver.push((sti.to_owned(), true)),
+            Some(false) => {
+                // Ikke kast ut filen på nytt hvis brukeren åpner den etter frigjøring.
+                if !kun_sky(m) && !forrige.contains(sti) {
+                    self.oppgaver.push((sti.to_owned(), false));
+                }
+                self.frigjort.insert(sti.to_owned());
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn utfor_valg(p: &Path, behold: bool, etag: &str) -> io::Result<()> {
+    let m = p.symlink_metadata()?;
+    if !m.is_file() || pinvalg(&m) != Some(behold) || kun_sky(&m) != behold {
+        return Ok(());
+    }
+    if !behold && crate::api::sha256_fil(p)? != etag {
+        return Err(io::Error::other("Filen er endret lokalt."));
+    }
+    lagring_låst(p, behold, false, etag, &m)
 }

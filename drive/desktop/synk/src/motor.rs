@@ -77,6 +77,8 @@ pub struct Motor {
     sky: Option<crate::sky::Sky>,
     #[cfg(windows)]
     skykonto: Option<String>,
+    #[cfg(windows)]
+    frigjort: std::collections::HashSet<String>,
     pub api: Api,
     pub db: Tilstand,
     pub oppsett: Oppsett,
@@ -93,6 +95,8 @@ impl Motor {
             sky: None,
             #[cfg(windows)]
             skykonto: None,
+            #[cfg(windows)]
+            frigjort: Default::default(),
             api, db, oppsett, hendelser, cursor: Arc::new(AtomicI64::new(c)) }
     }
 
@@ -162,7 +166,16 @@ impl Motor {
 
         // 2. Disken nå, og planen.
         // Bortvalgte mapper skannes også, så planen kan fjerne lokale kopier av dem.
+        #[cfg(not(windows))]
         let lokalt = skann(&rot, &[])?;
+        #[cfg(windows)]
+        let mut valg = crate::sky::Filvalg::default();
+        #[cfg(windows)]
+        let lokalt = crate::skann::skann_med(&rot, &[], |p| std::fs::read_dir(p), |sti, m| {
+            if self.sky.is_some() && grunnlag.contains_key(sti) {
+                valg.observer(sti, m, &self.frigjort);
+            }
+        })?;
         let plan = planlegg(Inndata { grunnlag: &grunnlag, lokalt: &lokalt, endringer: &endringer, utelatt: &self.oppsett.utelatt, full });
         let mut igjen = plan.iter().filter(|h| h.er_overforing()).count();
         self.hendelser.status(&if igjen > 0 { Status::Synker { filer: igjen } } else { Status::Synkronisert });
@@ -193,6 +206,26 @@ impl Motor {
             }
         }
 
+        #[cfg(windows)]
+        if alt_ok && !full_igjen && self.sky.is_some() {
+            // Explorer endrer PINNED/UNPINNED. Vent til opplastinger er fullført.
+            for (sti, behold) in valg.oppgaver {
+                let p = self.disk(&sti);
+                let Some(g) = self.db.hent(&sti).map_err(db_feil)? else { continue };
+                if !self.uendret_lokalt(&sti)? { continue; }
+                if let Err(e) = crate::sky::utfor_valg(&p, behold, &g.etag) {
+                    valg.frigjort.remove(&sti);
+                    sum.feil.push(format!("{sti}: {e}"));
+                }
+            }
+            self.frigjort = valg.frigjort;
+            for sti in valg.mapper {
+                if let Err(e) = crate::sky::klargjor_mappe(&self.disk(&sti)) {
+                    log::warn!("Kunne ikke klargjøre mappe i Filutforsker: {e}");
+                }
+            }
+        }
+
         // 4. Lagre cursor bare når alt gikk bra, så det som feilet prøves igjen neste runde.
         if alt_ok && !full_igjen {
             self.db.sett_cursor(cursor).map_err(db_feil)?;
@@ -214,6 +247,8 @@ impl Motor {
             Handling::LagLokalMappe { sti, etag } => {
                 std::fs::create_dir_all(self.disk(sti))?;
                 self.lagre_mappe(sti, etag)?;
+                #[cfg(windows)]
+                if self.sky.is_some() { crate::sky::klargjor_mappe(&self.disk(sti))?; }
                 #[cfg(windows)]
                 if self.sky.is_some() && self.disk(sti).parent().is_some_and(crate::sky::festet) {
                     crate::sky::lagring(&self.disk(sti), true, true, "")?;
