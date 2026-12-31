@@ -1,6 +1,6 @@
 #if os(macOS)
   import SwiftUI
-  import WebKit
+
 
   struct MacServerStyle: Decodable {
     var wordmark: String?
@@ -31,14 +31,9 @@
   extension Notification.Name {
     static let mediaStyleSaved = Notification.Name("SkjoldMediaStyleSaved")
   }
-  struct MacMediaDestination: Identifiable {
-    let id = UUID()
-    let title: String
-    let route: String
-    init(_ title: String, _ route: String) {
-      self.title = title
-      self.route = route
-    }
+  enum MacMediaDestination: String, Identifiable {
+    case remote = "Fjernkontroll", cinema = "Kinomodus", multi = "Flervisning og TV-varsler", channels = "Mine kanaler", queue = "Nedlastinger på serveren", tools = "Bibliotekverktøy"
+    var id:String {rawValue}
   }
   struct MacMediaMenu: View {
     @Environment(MacRouter.self) private var router
@@ -48,23 +43,22 @@
     var body: some View {
       Menu {
         Button("Mitt seerår", systemImage: "chart.bar") { year = true }
-        entry("Fjernkontroll", "appletvremote.gen1", "/fjernkontroll")
-        entry("Kinomodus", "tv", "/kino")
+        entry(.remote, "appletvremote.gen1")
+        entry(.cinema, "tv")
         if (data.extras?.liveChannels ?? 0) > 0 {
-          entry("Flervisning og TV-varsler", "rectangle.split.2x2", "/tv")
+          entry(.multi, "rectangle.split.2x2")
         }
-        entry("Mine kanaler", "play.rectangle.on.rectangle", "/tv/egne")
-        if data.extras?.freeFilms?.enabled == true {
+        entry(.channels, "play.rectangle.on.rectangle")
+        if data.extras?.freeFilms?.enabled == true && (model.isAdmin || data.extras?.freeFilms?.visibility == "all") {
           Button("Gratis filmer", systemImage: "film") { router.go(.freeFilms) }
         }
-        entry("Nedlastinger på serveren", "arrow.down.circle", "/downloads?tab=server")
+        entry(.queue, "arrow.down.circle")
         if model.isAdmin {
           Divider()
-          entry("Bibliotekverktøy", "wrench.and.screwdriver", "/verktoy")
-          entry("Serveroppsett", "server.rack", "/oppsett")
+          entry(.tools, "wrench.and.screwdriver")
+          Button("Serveroppsett",systemImage:"server.rack"){model.runSetupWizard()}
         }
-        Divider()
-        entry("Hele nettversjonen", "globe", "/")
+
       } label: {
         Image(systemName: "square.grid.2x2").frame(width: 32, height: 32)
       }
@@ -72,138 +66,8 @@
       .accessibilityLabel("Medieverktøy")
       .sheet(isPresented: $year) { MacViewingYear() }
     }
-    private func entry(_ title: String, _ icon: String, _ route: String) -> some View {
-      Button(title, systemImage: icon) { router.mediaDestination = .init(title, route) }
-    }
-  }
-
-  // Independent, in-memory web session. Never inject the Keychain bearer into page scripts.
-  @MainActor final class MacToolSession {
-    lazy var store = WKWebsiteDataStore.nonPersistent()
-    func reset() { store = .nonPersistent() }
-  }
-  struct MacServerView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(MacRouter.self) private var router
-    @Environment(\.dismiss) private var dismiss
-    let target: MacMediaDestination
-    var modal = true
-    @State private var browser = BrowserState()
-    var body: some View {
-      VStack(spacing: 0) {
-        HStack {
-          Button {
-            browser.view?.goBack()
-          } label: {
-            Image(systemName: "chevron.left")
-          }.disabled(!browser.canBack).help("Tilbake")
-          Button {
-            browser.retry()
-          } label: {
-            Image(systemName: "arrow.clockwise")
-          }.help("Last inn på nytt")
-          Text(target.title).bold()
-          Spacer()
-          if browser.loading { ProgressView().controlSize(.small) }
-          Text(browser.host ?? model.api.baseURL.host ?? "").foregroundStyle(.secondary).lineLimit(1)
-          if modal { Button("Lukk") { dismiss() }.keyboardShortcut(.cancelAction) }
-        }.padding(12)
-        Divider()
-        if let url = model.api.url(target.route) {
-          ToolWebView(url: url, store: router.toolSession.store, state: browser)
-            .overlay {
-              if let error = browser.error {
-                VStack {
-                  Text(error)
-                  Button("Prøv igjen") { browser.retry() }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).background(WebUI.bg)
-              }
-            }
-        } else {
-          Text("Ugyldig serveradresse")
-        }
-      }.frame(
-        minWidth: modal ? 680 : 0, idealWidth: 1040, maxWidth: .infinity,
-        minHeight: modal ? 460 : 0, idealHeight: 690, maxHeight: .infinity)
-    }
-  }
-  @Observable @MainActor private final class BrowserState: NSObject, WKNavigationDelegate {
-    weak var view: WKWebView?
-    var initial: URL?
-    var host: String?
-    var canBack = false
-    var loading = false
-    var error: String?
-    func retry() { if let initial { view?.load(URLRequest(url: initial)) } }
-    func webView(
-      _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-    ) {
-      guard let url = action.request.url, let scheme = url.scheme,
-        ["https", "http", "blob", "about"].contains(scheme)
-      else {
-        decisionHandler(.cancel)
-        return
-      }
-      if action.targetFrame == nil {
-        decisionHandler(.cancel)
-        if scheme == "https" && action.navigationType == .linkActivated {
-          NSWorkspace.shared.open(url)
-        }
-        return
-      }
-      decisionHandler(.allow)
-    }
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-      loading = true
-      error = nil
-    }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-      host = webView.url?.host
-    }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-      loading = false
-      host = webView.url?.host
-      canBack = webView.canGoBack
-    }
-    func webView(
-      _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-      withError reason: Error
-    ) { failed(reason) }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError reason: Error) {
-      failed(reason)
-    }
-    func failed(_ reason: Error) {
-      guard (reason as NSError).code != NSURLErrorCancelled else { return }
-      loading = false
-      error = reason.localizedDescription
-    }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-      loading = false
-      error = "Nettsiden ble avsluttet."
-    }
-  }
-  private struct ToolWebView: NSViewRepresentable {
-    let url: URL
-    let store: WKWebsiteDataStore
-    let state: BrowserState
-    func makeNSView(context: Context) -> WKWebView {
-      let config = WKWebViewConfiguration()
-      config.websiteDataStore = store
-      config.preferences.isElementFullscreenEnabled = true
-      let view = WKWebView(frame: .zero, configuration: config)
-      view.allowsBackForwardNavigationGestures = true
-      view.navigationDelegate = state
-      state.view = view
-      state.initial = url
-      state.retry()
-      return view
-    }
-    func updateNSView(_ view: WKWebView, context: Context) {}
-    static func dismantleNSView(_ view: WKWebView, coordinator: ()) {
-      view.navigationDelegate = nil
-      view.stopLoading()
-      view.pauseAllMediaPlayback(completionHandler: nil)
+    private func entry(_ target: MacMediaDestination, _ icon: String) -> some View {
+      Button(target.rawValue, systemImage: icon) { router.mediaDestination = target }
     }
   }
 
@@ -413,7 +277,7 @@
           }
         }
       }.fixedSize().disabled(busy)
-        .sheet(isPresented: $edit) { MacCueEditor(track: track, onChanged: onChanged) }
+        .sheet(isPresented: $edit) { MacCueEditor(trackID:track.id,title:track.displayName,onChanged:onChanged) }
     }
     private func job(_ translate: Bool) async {
       busy = true
@@ -442,10 +306,11 @@
       } catch { message = error.localizedDescription }
     }
   }
-  private struct MacCueEditor: View {
+  struct MacCueEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let track: SubtitleTrack
+    let trackID:String
+    let title:String
     let onChanged: () -> Void
     struct Cue: Codable, Equatable, Identifiable {
       let id = UUID()
@@ -463,7 +328,7 @@
     @State private var loaded = false
     @State private var message = ""
     @State private var discard = false
-    private var path: String { "/api/subtitles/\(APIClient.pathComponent(track.id))/cues" }
+    private var path: String { "/api/subtitles/\(APIClient.pathComponent(trackID))/cues" }
     private var filtered: [Cue] {
       search.isEmpty ? cues : cues.filter { $0.text.localizedCaseInsensitiveContains(search) }
     }
@@ -476,7 +341,7 @@
     var body: some View {
       VStack(alignment: .leading, spacing: 12) {
         HStack {
-          Text(track.displayName).font(.title2.bold()).lineLimit(1)
+          Text(title).font(.title2.bold()).lineLimit(1)
           Spacer()
           Button("Avbryt") { if cues == original { dismiss() } else { discard = true } }.disabled(
             busy)

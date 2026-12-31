@@ -104,6 +104,9 @@ final class PlayerController {
 
     let model: AppModel
     let player = AVPlayer()
+    #if os(macOS)
+    let sound = MacSound()
+    #endif
     private let request: PlayRequest
     @ObservationIgnored private(set) var itemId: String
     @ObservationIgnored private var detail: ItemDetail?
@@ -262,6 +265,9 @@ final class PlayerController {
         backgroundObserver = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        #if os(macOS)
+        sound.configure(nil)
+        #endif
         #if os(tvOS)
         displayMatcher.reset()
         #endif
@@ -589,6 +595,9 @@ final class PlayerController {
             MainActor.assumeIsolated { self?.handlePlaybackFailure(error, item: failed) }
         }
         player.replaceCurrentItem(with: item)
+        #if os(macOS)
+        sound.configure(item)
+        #endif
         armStartWatchdog(for: item)
 
         if timeObserver == nil {
@@ -679,7 +688,19 @@ final class PlayerController {
         notifyIfChanged()
     }
 
+    #if os(macOS)
+    var channelSchedule: [String]? = nil
+    #endif
     private func itemDidEnd() {
+        #if os(macOS)
+        if var schedule = channelSchedule {
+            guard !schedule.isEmpty else { report(event:"stop",paused:true); onRequestDismiss?();return }
+            let id = schedule.removeFirst()
+            channelSchedule = schedule
+            moveToEpisode(id)
+            return
+        }
+        #endif
         report(event: "stop", paused: true)
         if partySync?.follower == true, nextCandidate != nil {
             // «Se sammen»: the host moves the room on; this player follows.
@@ -774,6 +795,9 @@ final class PlayerController {
     }
 
     private func updateNextEpisode(_ time: Double, elapsed: Double) {
+        #if os(macOS)
+        if channelSchedule != nil {clearNextOffer(); return}
+        #endif
         guard let next = nextCandidate, duration > 0, partySync?.follower != true else {
             clearNextOffer()
             return
@@ -1101,7 +1125,12 @@ final class PlayerController {
         closePostPlayState()
         if hosting { partySync?.hostMoved(to: id) }
         loadTask = Task { [weak self] in
-            await self?.begin(itemId: id, startPosition: hosting ? 0 : nil)
+            #if os(macOS)
+            let fromStart = hosting || self?.channelSchedule != nil
+            #else
+            let fromStart = hosting
+            #endif
+            await self?.begin(itemId: id, startPosition: fromStart ? 0 : nil)
         }
     }
 

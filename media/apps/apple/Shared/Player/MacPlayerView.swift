@@ -335,6 +335,7 @@ struct MacPlayerScreen: View {
     @State private var queueOpen = false
     @State private var moreOpen = false
     @State private var showSearch = false
+    @State private var showSound = false
     @State private var showReport = false
     @State private var scrubbing = false
     @State private var volume: Double = 1
@@ -379,6 +380,9 @@ struct MacPlayerScreen: View {
         .animation(.spring(duration: 0.3), value: queueOpen)
         .environment(\.colorScheme, .dark)
         .tint(Theme.accent)
+        .sheet(isPresented: $showSound) {
+            MacSoundSheet(player: controller.player, sound: controller.sound)
+        }
         .sheet(isPresented: $showReport) {
             MacMediaReport(item: controller.itemId).environment(model)
         }
@@ -696,6 +700,7 @@ struct MacPlayerScreen: View {
                     MacPlayerMoreMenu(controller: controller, pip: pip, canReport: !model.isDemo && model.user?.isKid != true) { action in
                         moreOpen = false
                         if action == .search { showSearch = true }
+                        if action == .sound { showSound = true }
                         if action == .report { showReport = true }
                     }
                     .presentationBackground(WebUI.surfacePop)
@@ -1391,7 +1396,7 @@ struct MacPlaybackSettingsPanel: View {
 
 // MARK: - «Mer»
 
-enum MacPlayerMoreAction { case close, search, report }
+enum MacPlayerMoreAction { case close, search, report, sound }
 
 /// The ⋮ menu: AirPlay, Bilde i bilde, Søk etter undertekster, Lagre forskyvning and Avspillingsinfo.
 struct MacPlayerMoreMenu: View {
@@ -1418,6 +1423,7 @@ struct MacPlayerMoreMenu: View {
                 }
             }
             Divider().padding(.vertical, 4)
+            item("waveform", "Lydvalg") { onAction(.sound) }
             if !controller.isOffline {
                 if canReport {
                     item("exclamationmark.bubble", "Rapporter feil") {

@@ -478,6 +478,10 @@ final class AppModel {
     }
 
     /// «Kjør veiviseren» (bare administratorer).
+    #if os(macOS)
+    var macRequestedSettings: MacSettingsPage?
+    var macSettingsAfterSetup: MacSettingsPage?
+    #endif
     func runSetupWizard() {
         #if !os(tvOS)
         guard isAdmin, !isDemo, phase == .ready else { return }

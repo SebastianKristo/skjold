@@ -7,8 +7,9 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 ## 31.12.2026
 - Mac viser seeråret, tilbakeblikk fra replikker, oversatte beskrivelser og serverens logo og kvalitetsmerker.
 - Undertekster på Mac kan lagres som SRT. Administratorer kan redigere linjer, justere tider og bestille OCR eller oversettelse.
-- Åpne kinomodus, fjernkontroll, flervisning og bibliotekverktøy fra Medieverktøy på Mac. Nettverktøyene bruker en egen midlertidig innlogging.
-- Velg nettspilleren i menyen på en film eller episode for nattmodus, tydeligere tale og lydforsinkelse.
+- På Mac bruker kinomodus, fjernkontroll, flervisning, egne kanaler, gratisfilmer, serverkø og bibliotekverktøy den aktive Media-profilen.
+- Velg Lydvalg i Mac-spilleren for nattmodus, tydeligere tale og lydforsinkelse ved direkte avspilling.
+- Administrer profiler, lokale passkeys og undertekster direkte i Mac-appen.
 - Den eksisterende Mac-appen bruker serverens valgte innloggingsbilde eller en mørk bakgrunn. Skjold og lokal innlogging er samlet på samme side.
 - Velg kapitler og rapporter avspillingsfeil i Mac-spilleren. En fersk hastighetsmåling kan tilpasse startkvaliteten når du har valgt Original.
 - Mac har fått bokleser, lydbøker, filmtips, delte samlinger, sikkerhetskopi av seerhistorikk, e-postvalg og administrasjon av medietjenester.

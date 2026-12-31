@@ -497,6 +497,7 @@ struct MacActivityButton: View {
 }
 
 private struct MacActivityPanel: View {
+    @Environment(MacRouter.self) private var router
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     let close: () -> Void
@@ -535,7 +536,7 @@ private struct MacActivityPanel: View {
             }
             Divider().padding(.top, 6)
             Button {
-                if let url = model.api.url("/settings/status/aktivitet") { openURL(url) }
+                router.openSettings(.aktivitet)
                 close()
             } label: {
                 Text("Vis alle oppgaver")

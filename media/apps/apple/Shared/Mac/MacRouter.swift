@@ -377,7 +377,7 @@ final class MacRouter {
     /// Teksten i søkefeltet i toppfeltet (delt med søkesiden).
     var searchText = ""
     /// «Legg til i samling …» fra et kort eller detaljsiden.
-    let toolSession = MacToolSession()
+    let remote = MacRemoteSession()
     var mediaDestination: MacMediaDestination?
     var collectionPickerItem: ItemSummary?
     /// En handling detaljsiden skal åpne når den lastes («Rediger …», «Fiks treff …», «Last ned» fra kortmenyen).

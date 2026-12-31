@@ -56,7 +56,13 @@ struct MacWebShell: View {
         })
         .ignoresSafeArea()
         // «Kompakt visning» finnes ikke lenger på Mac (knappen er fullskjerm); var den på, kommer sidepanelet tilbake
-        .task { if minimized { minimized = false } }
+        .task {
+            if minimized { minimized = false }
+            if let page = model.macSettingsAfterSetup {
+                model.macSettingsAfterSetup=nil
+                if model.isAdmin {router.openSettings(page)}
+            }
+        }
         .animation(.easeOut(duration: 0.2), value: collapsed)
         .animation(.easeOut(duration: 0.22), value: showsSidebar)
         .overlayPreferenceValue(MacSearchAnchorKey.self) { anchor in
@@ -79,15 +85,18 @@ struct MacWebShell: View {
                 .environment(router)
         }
         .sheet(item: $router.mediaDestination) { target in
-            MacServerView(target:target).environment(model).environment(router)
+            MacNativeTools(target:target).environment(model).environment(router)
         }
         .onChange(of:model.user?.id) { _,_ in
             router.mediaDestination = nil
-            router.toolSession.reset()
+            router.remote.reset()
         }
         .onChange(of:model.token) { _,_ in
             router.mediaDestination = nil
-            router.toolSession.reset()
+            router.remote.reset()
+        }
+        .task(id:router.remote.enabled) {
+            if router.remote.enabled { await router.remote.run(model,router:router) }
         }
         .onReceive(NotificationCenter.default.publisher(for:.mediaStyleSaved)) { _ in styleRevision += 1 }
         .task(id:"\(model.api.baseURL)-\(styleRevision)-\(model.user?.id ?? "")") {
@@ -135,6 +144,14 @@ struct MacWebShell: View {
             }
         }
         // Felles kode som ber om en fane (PartySession.show(), «Nedlastinger»-knappen) åpner tilsvarende side.
+        .onChange(of: model.macRequestedSettings, initial: true) { _, page in
+            guard let page, model.macRequestedSettings == page else { return }
+            model.macRequestedSettings = nil
+            guard !page.isAdmin || model.isAdmin else { return }
+            router.openSettings(page)
+            shellWindow?.deminiaturize(nil)
+            shellWindow?.makeKeyAndOrderFront(nil)
+        }
         .onChange(of: model.selectedTab) { _, tab in
             guard tab != .home else { return }
             switch tab {

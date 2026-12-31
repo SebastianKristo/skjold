@@ -463,9 +463,7 @@ private struct MacDetailView: View {
             if !model.isDemo && model.user?.isKid != true {
                 if isMovie || isEpisode {
                     MacMenuItem("Tilbakeblikk",systemImage:"clock.arrow.circlepath"){lookBack=true}
-                    MacMenuItem("Nettspiller med lydvalg",systemImage:"waveform"){
-                        router.mediaDestination = .init("Nattmodus, tale og lydforsinkelse","/play/"+APIClient.pathComponent(detail.id))
-                    }
+
                 }
                 MacMenuItem("Rapporter feil", systemImage: "exclamationmark.bubble") { reportIssue = true }
             }

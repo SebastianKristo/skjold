@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -20,6 +23,15 @@ struct SettingsView: View {
     @State private var appIcon: AppIconChoice = .vifte
     @State private var appIconError: String?
     @State private var visNyheter = false
+
+    #if os(macOS)
+    private func openMacSettings(_ page: MacSettingsPage) {
+        if let window = NSApp.keyWindow, window !== MacPlayerHost.shared.window {
+            window.performClose(nil)
+        }
+        model.macRequestedSettings = page
+    }
+    #endif
 
     var body: some View {
         Form {
@@ -225,6 +237,9 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.vertical, 4)
+            #if os(macOS)
+            Button("Administrer innlogging") { openMacSettings(.innlogging) }
+            #else
             if let url = model.serverInfo?.passkeyAccountURL {
                 Button {
                     openURL(url)
@@ -243,10 +258,15 @@ struct SettingsView: View {
                     }
                 }
             }
+            #endif
         } header: {
             Text("Passkeys")
         } footer: {
+            #if os(macOS)
+            Text("Administrer passkeys under Innlogging i hovedvinduet.")
+            #else
             Text("Lokale passkeys virker bare på denne serveren og legges til i nettleseren. Du trenger dem ikke når du har Skjold-passkeyen.")
+            #endif
         }
     }
     #endif
@@ -314,7 +334,7 @@ struct SettingsView: View {
                     Text("Gå gjennom førstegangsoppsettet på nytt: server, avspilling, biblioteker, undertekster og funksjoner.")
                 }
             }
-            if model.isAdmin, let url = model.serverURL {
+            if model.isAdmin, model.serverURL != nil {
                 Button("Oppdater Media-serveren") {
                     Task {
                         guard let svar: Tjenester = try? await model.api.get("/api/apps"),
@@ -326,7 +346,11 @@ struct SettingsView: View {
                     }
                 }
                 if manglerLab { Text("Sjekk tilkoblingen til Skjoldlab i Skjold Cloud.") }
-                Button("Åpne administrasjon i nettleseren") { openURL(url) }
+                #if os(macOS)
+                Button("Administrer server") { openMacSettings(.server) }
+                #else
+                Button("Åpne administrasjon i nettleseren") { if let url = model.serverURL { openURL(url) } }
+                #endif
             }
             #endif
             Button("Bytt server") { model.changeServer() }
@@ -336,7 +360,11 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Hjemme bruker appen serverens lokale adresse, så den virker selv om internett er nede.")
                 if model.isAdmin {
+                    #if os(macOS)
+                    Text("Du finner serverinnstillingene i hovedvinduet.")
+                    #else
                     Text("Biblioteker, brukere, metadata-nøkler og fjerntilgang administreres i nettleseren.")
+                    #endif
                 }
             }
         }

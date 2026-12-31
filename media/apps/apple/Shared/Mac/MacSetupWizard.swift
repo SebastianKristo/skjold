@@ -167,7 +167,8 @@ struct MacSetupWizard: View {
     }
 
     private func openWeb(_ path: String) {
-        if let url = model.api.url(path) { openURL(url) }
+        model.macSettingsAfterSetup = path.contains("fjerntilgang") ? .fjerntilgang : .server
+        model.finishSetupWizard()
     }
 }
 

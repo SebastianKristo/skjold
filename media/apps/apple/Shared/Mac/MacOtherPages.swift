@@ -838,7 +838,8 @@ private struct MacLivePlayBody: Encodable {
 /// Direkte-TV med systemets spiller, stort i hovedvinduet (MacPlayerHost.openStream, toppfeltet med fullskjerm og ✕
 /// ligger i MacStreamScreen). Kanaler med H.264 + AAC spilles direkte via Skjold (AVPlayer klarer
 /// AES-128 og MPEG-TS selv); feiler det, eller kommer det ikke bilde innen 8 s, åpner Jellyfin strømmen som før.
-private struct MacLivePlayerView: View {
+struct MacLivePlayerView: View {
+    var muted = false
     @Environment(AppModel.self) private var model
     let channel: MacLiveChannel
     @State private var player: AVPlayer?
@@ -872,6 +873,7 @@ private struct MacLivePlayerView: View {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
+        .onChange(of:muted) { _, value in player?.isMuted=value }
         .onDisappear {
             player?.pause()
             if let sessionId {
@@ -887,9 +889,18 @@ private struct MacLivePlayerView: View {
         let playback: MacLivePlayback = try await model.api.send(
             "POST", "/api/livetv/channels/\(APIClient.pathComponent(channel.id))/playback",
             body: MacLivePlayBody(quality: model.preferredQuality, direct: direct, fallbackReason: fallbackReason))
+        if Task.isCancelled {
+            if let sid = playback.sessionId { try? await model.api.stopHLS(sid) }
+            throw CancellationError()
+        }
+        if let old = sessionId, old != playback.sessionId {
+            let api=model.api
+            Task { try? await api.stopHLS(old) }
+        }
         sessionId = playback.sessionId
         if let url = model.api.mediaURL(playback.url) {
             let p = AVPlayer(url: url)
+            p.isMuted = muted
             p.play()
             player = p
         }
@@ -912,11 +923,4 @@ private struct MacLivePlayerView: View {
     }
 }
 
-// MARK: - Gratis filmer
-
-struct MacFreeFilmsPage: View {
-    var body: some View {
-        MacServerView(target:.init("Gratis filmer","/gratis"), modal:false)
-    }
-}
 #endif
