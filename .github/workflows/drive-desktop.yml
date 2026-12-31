@@ -53,6 +53,10 @@ jobs:
           targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with: { workspaces: drive/desktop -> target }
+      - name: Kontroller skyfiler med Windows Cloud Files
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        run: cargo test --locked -p skjold-drive-synk --lib sky::tester -- --nocapture
       - run: npm ci
       # Ikonene fra logoen i drive/merke/.
       - run: bash scripts/ikoner.sh

@@ -101,7 +101,17 @@ fn toveis_synk_mot_ekte_server() {
     // Velg bort alt annet på serveren.
     let utelatt: Vec<String> = web.liste("/").unwrap().into_iter().map(|e| e.path).filter(|p| *p != mappe).collect();
 
-    last_opp(&web, &m("/fra-web.txt"), "hei fra nettleseren");
+    let fil = last_opp(&web, &m("/fra-web.txt"), "hei fra nettleseren");
+    let mut del = Vec::new();
+    web.les_omrade(&fil.id, &fil.etag, fil.size, 4, 3, |pos, data| {
+        assert_eq!(pos, 4);
+        del.extend_from_slice(data);
+        Ok(())
+    }).unwrap();
+    assert_eq!(del, b"fra");
+    assert!(matches!(web.les_omrade(&fil.id, "utdatert", fil.size, 0, 1,
+        |_, _| panic!("gammel versjon må avvises")), Err(ApiFeil::Konflikt)));
+    assert!(web.les_omrade(&fil.id, &fil.etag, fil.size, u64::MAX, 2, |_, _| Ok(())).is_err());
     web.lag_mappe(&m("/Prosjekt")).unwrap();
     last_opp(&web, &m("/Prosjekt/plan.txt"), "plan");
 
