@@ -200,18 +200,41 @@ pub fn plassholder(p: &Path, e: &Entry, oppdater: bool) -> io::Result<()> {
 }
 
 fn med_fil(p: &Path, f: impl FnOnce(HANDLE) -> i32) -> io::Result<()> {
-    let mut h = null_mut();
     let navn = bred(p);
-    unsafe {
-        sjekk(CfOpenFileWithOplock(
-            navn.as_ptr(),
-            CF_OPEN_FILE_FLAG_WRITE_ACCESS | CF_OPEN_FILE_FLAG_EXCLUSIVE,
-            &mut h,
-        ))?;
-        let hr = f(h);
-        CfCloseHandle(h);
-        sjekk(hr)
+    // Et nylig lukket dokument kan fortsatt ha en ventende oplock-endring.
+    // Hold referansen gjennom hele operasjonen. Ikke gjenta en utført endring.
+    for vent in [0, 30, 100, 250, 500] {
+        if vent != 0 {
+            std::thread::sleep(std::time::Duration::from_millis(vent));
+        }
+        let mut h = null_mut();
+        unsafe {
+            let hr = CfOpenFileWithOplock(
+                navn.as_ptr(),
+                CF_OPEN_FILE_FLAG_WRITE_ACCESS | CF_OPEN_FILE_FLAG_EXCLUSIVE,
+                &mut h,
+            );
+            if matches!(hr as u32, 0x80070006 | 0x80070020 | 0x80070021) {
+                continue;
+            }
+            sjekk(hr)?;
+            if !CfReferenceProtectedHandle(h) {
+                CfCloseHandle(h);
+                continue;
+            }
+            let fil = CfGetWin32HandleFromProtectedHandle(h);
+            if fil.is_null() || fil == INVALID_HANDLE_VALUE {
+                CfReleaseProtectedHandle(h);
+                CfCloseHandle(h);
+                continue;
+            }
+            let resultat = f(fil);
+            CfReleaseProtectedHandle(h);
+            CfCloseHandle(h);
+            return sjekk(resultat);
+        }
     }
+    Err(io::Error::other("Filen er i bruk. Lukk den og prøv igjen."))
 }
 
 pub fn kun_sky(m: &std::fs::Metadata) -> bool {
@@ -353,6 +376,12 @@ mod tester {
 
     #[test]
     fn skyfil_hentes_forst_ved_lesing() {
+        for _ in 0..10 {
+            test_skyfil();
+        }
+    }
+
+    fn test_skyfil() {
         let dir = tempfile::tempdir().unwrap();
         let rot = dir.path().join("Skjold Drive");
         std::fs::create_dir(&rot).unwrap();
