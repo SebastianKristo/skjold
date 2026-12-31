@@ -156,9 +156,18 @@ struct Statusvisning: View {
                 }
                 .toggleStyle(.switch)
                 .tint(Tema.gull)
-                Button { m.visNyheter(alle: true) } label: {
-                    Label("Hva er nytt", systemImage: "sparkles").font(.sora(12, .semibold)).foregroundStyle(Tema.gullLys)
+                HStack {
+                    Button { m.visNyheter(alle: true) } label: {
+                        Label("Hva er nytt", systemImage: "sparkles")
+                    }
+                    Spacer()
+                    Button { m.oppdater() } label: {
+                        Label("Oppdater i TestFlight", systemImage: "arrow.down.circle")
+                    }
+                    .help("\(m.versjon) · Velg Skjold Drive i TestFlight og trykk Oppdater hvis en ny versjon er klar.")
                 }
+                .font(.sora(12, .semibold))
+                .foregroundStyle(Tema.gullLys)
                 .buttonStyle(.plain)
             }
             .padding(18)
@@ -267,6 +276,9 @@ struct Menyinnhold: View {
             apneVindu(id: "hoved")
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
+        Divider()
+        Text(m.versjon)
+        Button("Oppdater i TestFlight …") { m.oppdater() }
         Divider()
         Button("Avslutt") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
