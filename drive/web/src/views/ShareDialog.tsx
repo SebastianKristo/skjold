@@ -174,7 +174,7 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
         )}
         {sendt && (
           <div class="invitasjon-kopi">
-            <span><b>E-posten ble ikke sendt.</b> Lenken er kopiert, så du kan sende den selv.</span>
+            <span><b>E-posten ble ikke sendt.</b> Kopier lenken, så kan du sende den selv.</span>
             <code class="mono">{sendt.url}</code>
             <div class="invitasjon-valg">
               <button class="knapp" onClick={() => void navigator.clipboard.writeText(sendt.url).then(() => toast('Kopiert'))}><Icon name="copy" size={18} /> Kopier lenken</button>
