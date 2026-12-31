@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Fragment } from 'preact';
 import { api, ApiError, type Me, type User } from '../api';
 import { bytes, full } from '../format';
+import { lesKvote, visKvote } from '../kvote';
 import { Icon } from '../components/icons';
 import { Avatar, ContextMenu, Modal, toast, type MenuItem } from '../components/ui';
 import { Flis, InnstillingerFaner, Merknad, Overstyr, Seksjon, TilkoblingRad, kortAdresse, type Prikk } from '../components/admin';
@@ -272,13 +273,12 @@ function NewUser({ onClose, onDone }: { onClose: () => void; onDone: () => void 
 }
 
 function QuotaDialog({ u, busy, onClose, onSave }: { busy: boolean; u: AdminUser; onClose: () => void; onSave: (q: number | null) => void }) {
-  const [gb, setGb] = useState(u.quota_bytes ? String(u.quota_bytes / 1024 ** 3) : '');
-  const value = gb.trim().replace(',', '.');
-  const amount = value ? Math.round(Number(value) * 1024 ** 3) : null;
-  const invalid = amount !== null && (!/^\d+(?:\.\d+)?$/.test(value) || !Number.isSafeInteger(amount) || amount <= 0);
+  const [gb, setGb] = useState(visKvote(u.quota_bytes));
+  const amount = lesKvote(gb);
+  const invalid = amount === undefined;
   return (
     <Modal title={`Lagringsgrense for ${u.name}`} onClose={onClose}
-      actions={<><button class="knapp" onClick={onClose}>Avbryt</button><button class="knapp hoved" disabled={busy || invalid || amount === (u.quota_bytes ?? null)} onClick={() => onSave(amount)}>{busy ? 'Lagrer …' : 'Lagre'}</button></>}>
+      actions={<><button class="knapp" onClick={onClose}>Avbryt</button><button class="knapp hoved" disabled={busy || invalid || amount === (u.quota_bytes ?? null)} onClick={() => { if (amount !== undefined) onSave(amount); }}>{busy ? 'Lagrer …' : 'Lagre'}</button></>}>
       <label class="felt"><span>Gigabyte (tomt = ingen grense)</span><input type="text" inputMode="decimal" disabled={busy} aria-invalid={invalid} value={gb} onInput={(e) => setGb((e.target as HTMLInputElement).value)} /></label>
       {invalid && <p role="alert">Skriv et positivt tall, for eksempel 1,5.</p>}
       <p class="dempet">Bruker nå {bytes(u.used_bytes)} i {u.file_count} filer.</p>

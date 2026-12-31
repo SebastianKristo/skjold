@@ -52,7 +52,8 @@ function App() {
       if (neste && neste.startsWith('/api/snarvei/ny?')) location.replace(neste);
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 401) {
-        setLoadError(true);
+        // Er du alt inne, beholdes siden (og opplastinger som pågår). Feilsiden er bare for den første innlastingen.
+        if (!me) setLoadError(true);
       } else {
         // Må logge inn: ny nettleser eller ny innlogging. Da regnes alle nyhetene som sett.
         driveNyheter.start(false);

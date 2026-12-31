@@ -98,8 +98,10 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
   };
   const fjernGjest = async (i: Invitasjon) => {
     if (!await bekreft(`Fjerne tilgangen for ${i.navn ?? i.email}? Lenken slutter å virke med en gang.`, 'Fjern tilgang')) return;
-    await api.del(`/api/invitasjoner/${i.id}`).catch(fail);
-    toast('Tilgangen er fjernet');
+    try {
+      await api.del(`/api/invitasjoner/${i.id}`);
+      toast('Tilgangen er fjernet');
+    } catch (e) { fail(e); }
     void load();
   };
   const addUser = async (u: User) => {
@@ -118,8 +120,9 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
         id: entry.id, kind: 'link', role: linkRole, password: pw || undefined, allow_upload: upload,
         expires_at: days ? Date.now() + Number(days) * 86400_000 : undefined,
       });
-      await navigator.clipboard?.writeText(s.url!).catch(() => undefined);
-      toast('Lenken er laget og kopiert');
+      // Utklippstavlen finnes bare på https og kan være sperret. Lenken er laget uansett.
+      const kopiert = navigator.clipboard ? await navigator.clipboard.writeText(s.url!).then(() => true, () => false) : false;
+      toast(kopiert ? 'Lenken er laget og kopiert' : 'Lenken er laget. Kopier den fra listen.');
       setPw('');
       void load();
     } catch (e) {
