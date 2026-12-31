@@ -123,6 +123,8 @@ fn start_motor(app: &AppHandle) -> Result<(), String> {
     let rot = if i.mappe.is_empty() { standard_mappe(app) } else { PathBuf::from(&i.mappe) };
     let oppsett = Oppsett { rot, enhet: i.enhet.clone(), utelatt: i.utelatt.clone() };
     let m = Motor::ny(api, db, oppsett, Arc::new(AppHendelser(app.clone())));
+    #[cfg(windows)]
+    let m = m.med_skyfiler(i.bruker.clone());
     let k = motor::start(m, i.pause);
     *app.state::<Tilstander>().kjorer.lock().unwrap() = Some(k);
     oppdater_pause_meny(app, i.pause);

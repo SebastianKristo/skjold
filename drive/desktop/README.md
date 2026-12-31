@@ -6,6 +6,12 @@ mappen **Skjold Drive** på maskinen i synk med din egen Skjold Drive-server (be
 Bygget med Tauri 2: Rust for synk-motoren og programmet, og en liten web-UI i TypeScript for innstillingsvinduet.
 Identifier `no.kristo.skjold.drive.desktop`. Lisens MIT.
 
+## Windows – filer på forespørsel (0.1.2)
+
+Bruk Windows 10 (versjon 1809 eller nyere) eller Windows 11 og en lokal NTFS-mappe utenfor OneDrive og andre synkmapper. Logg inn og velg «Åpne i Filutforsker». La programmet kjøre. Mappene du har valgt i innstillingene vises med filnavn, størrelse og dato før innholdet hentes. Alle mapper er valgt som standard. Ved lesing henter Windows innholdet gjennom Cloud Files. Også forhåndsvisning, antivirus og andre programmer kan be om innhold. En fil du aldri har åpnet krever nett.
+
+Lokale filer fra før oppgraderingen blir liggende. Dra inn nye filer for å laste dem opp. Sletting synkroniseres også. Ikke slett filer for å spare diskplass. Registreringen er knyttet til konto og server. Velg en egen mappe når du bytter konto. Hvis Windows avviser registreringen, stopper synken i stedet for å laste ned hele kontoen.
+
 ## Dette gjør programmet
 
 - **Pålogging** med serveradresse og brukernavn/passord, eller **«Logg inn med Skjold»**: programmet henter

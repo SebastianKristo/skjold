@@ -73,6 +73,10 @@ pub struct Oppsummering {
 }
 
 pub struct Motor {
+    #[cfg(windows)]
+    sky: Option<crate::sky::Sky>,
+    #[cfg(windows)]
+    skykonto: Option<String>,
     pub api: Api,
     pub db: Tilstand,
     pub oppsett: Oppsett,
@@ -84,7 +88,18 @@ pub struct Motor {
 impl Motor {
     pub fn ny(api: Api, db: Tilstand, oppsett: Oppsett, hendelser: Arc<dyn Hendelser>) -> Self {
         let c = db.cursor();
-        Self { api, db, oppsett, hendelser, cursor: Arc::new(AtomicI64::new(c)) }
+        Self {
+            #[cfg(windows)]
+            sky: None,
+            #[cfg(windows)]
+            skykonto: None,
+            api, db, oppsett, hendelser, cursor: Arc::new(AtomicI64::new(c)) }
+    }
+
+    #[cfg(windows)]
+    pub fn med_skyfiler(mut self, bruker: String) -> Self {
+        self.skykonto = Some(bruker);
+        self
     }
 
     fn disk(&self, sti: &str) -> PathBuf {
@@ -108,12 +123,20 @@ impl Motor {
         let rot = self.oppsett.rot.clone();
         let grunnlag = self.db.alle().map_err(db_feil)?;
         if !rot.is_dir() {
+            #[cfg(windows)]
+            { self.sky = None; }
             if grunnlag.is_empty() {
                 std::fs::create_dir_all(&rot)?;
             } else {
                 // Aldri tolk en manglende mappe (f.eks. en frakoblet disk) som at alt er slettet.
                 return Err(ApiFeil::Io(std::io::Error::new(std::io::ErrorKind::NotFound, format!("Finner ikke mappen {}", rot.display()))));
             }
+        }
+
+        // Stopp ved registreringsfeil. Aldri fall tilbake til å hente hele kontoen.
+        #[cfg(windows)]
+        if let (Some(bruker), None) = (&self.skykonto, &self.sky) {
+            self.sky = Some(crate::sky::Sky::koble(&rot, bruker, &self.api)?);
         }
 
         // 1. Endringer fra serveren.
@@ -299,6 +322,22 @@ impl Motor {
         let mal = self.disk(sti);
         let mappe = mal.parent().map(Path::to_path_buf).unwrap_or_else(|| self.oppsett.rot.clone());
         std::fs::create_dir_all(&mappe)?;
+        #[cfg(windows)]
+        if let (Some(_), Some(e)) = (&self.sky, entry) {
+            let finnes = match std::fs::metadata(&mal) {
+                Ok(m) => Some(m),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+                Err(err) => return Err(err.into()),
+            };
+            // Oppdater bare skyfiler her. Eksisterende lokale kopier skal fortsatt virke uten nett.
+            if finnes.as_ref().is_none_or(crate::sky::kun_sky) {
+                crate::sky::plassholder(&mal, e, finnes.is_some())?;
+                let m = std::fs::metadata(&mal)?;
+                self.db.lagre(&Grunnlag { sti: sti.into(), mappe: false, etag: e.etag.clone(),
+                    mtime: mtime_ms(&m), storrelse: m.len() }).map_err(db_feil)?;
+                return Ok(());
+            }
+        }
         let tmp = mappe.join(format!("{TEMP_PREFIKS}{}.nedlasting", tilfeldig_navn()));
         let resultat = (|| -> Result<(), ApiFeil> {
             let mut f = std::fs::File::create(&tmp)?;
@@ -342,6 +381,10 @@ impl Motor {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e.into()),
         };
+        #[cfg(windows)]
+        if self.sky.is_some() && crate::sky::kun_sky(&m) {
+            return Err(ApiFeil::Format("Skyfilen må synkroniseres før opplasting".into()));
+        }
         let mtime = mtime_ms(&m);
         let mut svar = self.api.last_opp(sti, &p, mtime, if_match);
         if matches!(&svar, Err(ApiFeil::IkkeFunnet) | Err(ApiFeil::Status(409, _))) {
@@ -351,6 +394,15 @@ impl Motor {
         }
         match svar {
             Ok(e) => {
+                #[cfg(windows)]
+                if self.sky.is_some() {
+                    let etter = p.metadata()?;
+                    if etter.len() == m.len() && etter.modified()? == m.modified()? {
+                        if let Err(err) = crate::sky::lastet_opp(&p, &e) {
+                            log::warn!("Filen er lastet opp, men Windows kunne ikke sette skystatus: {err}");
+                        }
+                    }
+                }
                 let etag = if e.etag.is_empty() { sha256_fil(&p)? } else { e.etag };
                 self.db.lagre(&Grunnlag { sti: sti.to_string(), mappe: false, etag, mtime, storrelse: m.len() }).map_err(db_feil)?;
                 sum.lastet_opp += 1;
@@ -379,6 +431,10 @@ impl Motor {
     fn konflikt(&mut self, sti: &str, entry: &Entry, sum: &mut Oppsummering) -> Result<(), ApiFeil> {
         let p = self.disk(sti);
         let m = std::fs::metadata(&p)?;
+        #[cfg(windows)]
+        if self.sky.is_some() && crate::sky::kun_sky(&m) && !entry.er_mappe() {
+            return self.last_ned(sti, Some(entry), sum);
+        }
         if m.is_file() && !entry.er_mappe() && sha256_fil(&p)? == entry.etag {
             // Samme innhold begge steder: ingen konflikt.
             self.db.lagre(&Grunnlag { sti: sti.to_string(), mappe: false, etag: entry.etag.clone(), mtime: mtime_ms(&m), storrelse: m.len() }).map_err(db_feil)?;

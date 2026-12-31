@@ -248,6 +248,35 @@ impl Api {
         Ok(std::io::copy(&mut les, ut)?)
     }
 
+    /// Les bare området Windows ber om. Server-ID tåler flytting og nytt navn.
+    /// Avvis gamle plassholdere før noen byte leveres til filsystemet.
+    pub fn les_omrade(&self, id: &str, etag: &str, storrelse: u64, start: u64, lengde: u64,
+                      mut lever: impl FnMut(u64, &[u8]) -> std::io::Result<()>) -> Svar<()> {
+        let slutt = start.checked_add(lengde).filter(|&n| n <= storrelse && n > start)
+            .ok_or_else(|| ApiFeil::Format("Ugyldig filområde".into()))? - 1;
+        if id.is_empty() || etag.is_empty() { return Err(ApiFeil::Konflikt); }
+        let r = self.req("GET", "/api/files/download").query("id", id)
+            .set("Range", &format!("bytes={start}-{slutt}"))
+            .set("Accept-Encoding", "identity").call().map_err(feil)?;
+        if r.header("ETag").map(|v| v.trim_matches('"')) != Some(etag) {
+            return Err(ApiFeil::Konflikt);
+        }
+        let forventet = format!("bytes {start}-{slutt}/{storrelse}");
+        if r.status() != 206 || r.header("Content-Range") != Some(forventet.as_str()) {
+            return Err(ApiFeil::Format("Serveren returnerte feil filområde".into()));
+        }
+        let mut les = StrupetLeser::ny(r.into_reader(), self.ned.clone());
+        let mut buf = vec![0; 1024 * 1024];
+        let mut pos = start;
+        while pos <= slutt {
+            let n = (slutt - pos + 1).min(buf.len() as u64) as usize;
+            les.read_exact(&mut buf[..n])?;
+            lever(pos, &buf[..n])?;
+            pos += n as u64;
+        }
+        Ok(())
+    }
+
     /// Laster opp en fil. Store filer går i biter. `if_match` gir 412 (Konflikt) når filen er endret på serveren.
     pub fn last_opp(&self, sti: &str, fil: &Path, mtime: i64, if_match: Option<&str>) -> Svar<Entry> {
         let storrelse = std::fs::metadata(fil)?.len();

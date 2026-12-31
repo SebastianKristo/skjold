@@ -16,3 +16,6 @@ pub mod plan;
 pub mod skann;
 pub mod strupe;
 pub mod tilstand;
+
+#[cfg(windows)]
+mod sky;

@@ -238,6 +238,7 @@ async function visInnlogget(v: Visning) {
     el('h2', {}, windows ? 'Skjold Drive i Filutforsker' : 'Skjold Drive i Finder'),
     el('p', { class: 'dempet' }, 'Dra filer og mapper inn i synkmappen for å laste dem opp. Endringer og slettinger synkroniseres begge veier.'),
     el('p', { class: 'dempet' }, windows ? 'Høyreklikk på mappen og velg «Fest til Hurtigtilgang» for å ha den i sidemenyen.' : 'Dra mappen til Favoritter i sidepanelet for rask tilgang.'),
+    windows ? el('p', { class: 'dempet' }, 'Filer på forespørsel · Åpne en skyfil for å hente innholdet. Lokale kopier beholdes. La Skjold Drive kjøre når du bruker skyfiler.') : null,
     mappeSti,
     el('div', { class: 'knapper' },
       knapp(windows ? 'Åpne i Filutforsker' : 'Vis i Finder', async () => {
