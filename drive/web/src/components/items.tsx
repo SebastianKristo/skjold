@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, type Entry } from '../api';
 import { bytes, folderColor, kind, KIND_COLOR, LABEL_COLORS, shortDate, SNARVEI, snarveiApp, visNavn, when, type SortBy } from '../format';
 import { LaastMappeIkon } from '../views/Laast';
@@ -138,6 +138,7 @@ export function dragProps(e: Entry, sel: Selection, onDropInto?: (ev: DragEvent,
   return {
     draggable: !e.trashed_at && !e.owner,
     onDragStart: (ev: DragEvent) => {
+      cancelPress(ev);
       const ids = sel.selected.has(e.id) ? [...sel.selected] : [e.id];
       ev.dataTransfer?.setData('application/x-skjold-drive', ids.join(','));
       if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
@@ -165,21 +166,72 @@ export interface ItemProps {
   onDropInto?: (ev: DragEvent, id: string) => void;
 }
 
-function common(e: Entry, p: ItemProps) {
+// Hold tilstanden på raden gjennom nye tegninger mens fingeren fortsatt er nede.
+const presses = new WeakMap<HTMLElement, { id: number; x: number; y: number; timer: number; held: boolean; moved: boolean; touch: boolean }>();
+function cancelPress(ev: Event) {
+  const row = ev.currentTarget as HTMLElement;
+  const press = presses.get(row);
+  if (press) window.clearTimeout(press.timer);
+  presses.delete(row);
+}
+
+export function common(e: Entry, p: ItemProps) {
   return {
     tabIndex: 0,
     'aria-selected': p.sel.selected.has(e.id),
+    onPointerDown: (ev: PointerEvent) => {
+      cancelPress(ev);
+      const row = ev.currentTarget as HTMLElement;
+      const control = (ev.target as Element).closest('button,a,input,select');
+      if (!ev.isPrimary || ev.button !== 0 || (control && control !== row) || ev.shiftKey || ev.ctrlKey || ev.metaKey) return;
+      const press = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, timer: 0, held: false, moved: false, touch: ev.pointerType !== 'mouse' };
+      presses.set(row, press);
+      press.timer = window.setTimeout(() => {
+        if (!row.isConnected || press.moved || presses.get(row) !== press) return;
+        press.held = true;
+        p.sel.select(e, ev, true);
+      }, 350);
+    },
+    onPointerMove: (ev: PointerEvent) => {
+      const press = presses.get(ev.currentTarget as HTMLElement);
+      if (press?.id === ev.pointerId && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 10) {
+        window.clearTimeout(press.timer);
+        press.moved = true;
+      }
+    },
+    onPointerUp: (ev: PointerEvent) => {
+      const press = presses.get(ev.currentTarget as HTMLElement);
+      if (press) window.clearTimeout(press.timer);
+    },
+    onPointerLeave: (ev: PointerEvent) => {
+      const press = presses.get(ev.currentTarget as HTMLElement);
+      if (press) window.clearTimeout(press.timer);
+    },
+    onPointerCancel: cancelPress,
     onClick: (ev: MouseEvent) => {
       ev.stopPropagation();
-      p.sel.select(e, ev);
+      const press = presses.get(ev.currentTarget as HTMLElement);
+      cancelPress(ev);
+      if (ev.detail && (press?.held || press?.moved)) return;
+      if (ev.ctrlKey || ev.metaKey || ev.shiftKey || p.sel.items.length || e.trashed_at) {
+        p.sel.select(e, ev, !ev.shiftKey);
+      } else if (ev.detail < 2) p.onOpen(e);
     },
-    onDblClick: () => p.onOpen(e),
-    onContextMenu: (ev: MouseEvent) => p.onContext(e, ev),
-    onKeyDown: (ev: KeyboardEvent) => {
-      if (ev.key === 'Enter') p.onOpen(e);
-      if (ev.key === ' ') {
+    onContextMenu: (ev: MouseEvent) => {
+      const press = presses.get(ev.currentTarget as HTMLElement);
+      if (press?.held || press?.touch || (ev as PointerEvent).pointerType === 'touch') {
         ev.preventDefault();
-        p.sel.select(e, ev, true);
+        ev.stopPropagation();
+        return;
+      }
+      p.onContext(e, ev);
+    },
+    onKeyDown: (ev: KeyboardEvent) => {
+      if (ev.target !== ev.currentTarget || ev.repeat) return;
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        if (ev.key === 'Enter' && !e.trashed_at) p.onOpen(e);
+        else p.sel.select(e, ev, true);
       }
     },
     ...dragProps(e, p.sel, p.onDropInto),
@@ -205,6 +257,29 @@ export function FolderCard({ e, p }: { e: Entry; p: ItemProps }) {
   );
 }
 
+/** Monter forhåndsvisningen først når kortet er synlig. Behold den under rulling. */
+function VisiblePreview({ e }: { e: Entry }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        setVisible(true);
+      }
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={ref} class="filkort-bilde">
+    {visible && (snarveiApp(e) ? <SnarveiPeek e={e} /> : PEEK.test(e.mime ?? '') && e.size > 0 && e.size < 2_000_000 ? <TextPeek e={e} /> : <Thumb e={e} icon={52} />)}
+  </div>;
+}
+
 /** Fil som stort kort: typeikon og navn øverst, forhåndsvisning under. */
 export function FileCard({ e, p, footer }: { e: Entry; p: ItemProps; footer?: ComponentChildren }) {
   return (
@@ -216,7 +291,7 @@ export function FileCard({ e, p, footer }: { e: Entry; p: ItemProps; footer?: Co
         {e.starred && <Icon name="star" size={14} fill color="var(--gull)" />}
         <More e={e} p={p} />
       </div>
-      <div class="filkort-bilde">{snarveiApp(e) ? <SnarveiPeek e={e} /> : PEEK.test(e.mime ?? '') && e.size > 0 && e.size < 2_000_000 ? <TextPeek e={e} /> : <Thumb e={e} icon={52} />}</div>
+      <VisiblePreview key={JSON.stringify([e.id, e.etag, e.mtime])} e={e} />
       {footer && <div class="filkort-fot">{footer}</div>}
     </div>
   );

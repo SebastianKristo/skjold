@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError, uploadToDisk, type Disk, type Entry, type UploadJob } from '../api';
 import { bytes, canPreview, collator, when } from '../format';
@@ -116,7 +117,7 @@ export function DiskView({ id, path }: { id: string; path: string }) {
   };
 
   const remove = async (e: Entry) => {
-    if (!confirm(`Slette «${e.name}» fra disken? Den legges i papirkurven på disken (.skjold-papirkurv) og slettes for godt etter 30 dager.`)) return;
+    if (!await bekreft(`Slette «${e.name}» fra disken? Den legges i papirkurven på disken (.skjold-papirkurv) og slettes for godt etter 30 dager.`, 'Slett fra disken')) return;
     try {
       await api.diskDelete(id, e.path);
       toast(`«${e.name}» er slettet`);
@@ -247,8 +248,8 @@ export function DiskView({ id, path }: { id: string; path: string }) {
             <span />
           </div>
           {entries.map((e) => (
-            <div key={e.id} role="row" class="tabell-rad" tabIndex={0} onDblClick={() => open(e, entries)} onKeyDown={(ev) => ev.key === 'Enter' && open(e, entries)}>
-              <span class="navn-celle" onClick={() => open(e, entries)} style={{ cursor: 'pointer' }}>
+            <div key={e.id} role="row" class="tabell-rad" tabIndex={0} onClick={ev => { if (ev.detail < 2 && !(ev.target as Element).closest('.disk-handlinger')) open(e, entries); }} onKeyDown={ev => ev.target === ev.currentTarget && ev.key === 'Enter' && open(e, entries)}>
+              <span class="navn-celle" style={{ cursor: 'pointer' }}>
                 <span class="liten-bilde"><Thumb e={e} size={256} icon={20} /></span>
                 <span class="navn-stabel">
                   <span class="navn" title={e.path}>{e.name}</span>
@@ -322,7 +323,7 @@ export function DiskSettings({ disk, onClose, onChange, onRemoved }: { disk: Dis
     }
   };
   const remove = async () => {
-    if (!confirm(`Koble fra «${disk.name}»? Filene blir på disken. Skjold Drive Lager slutter å virke til du kobler til på nytt med en ny kode.`)) return;
+    if (!await bekreft(`Koble fra «${disk.name}»? Filene blir på disken. Skjold Drive Lager slutter å virke til du kobler til på nytt med en ny kode.`, 'Koble fra')) return;
     await api.diskRemove(disk.id).then(onRemoved).catch((e) => toast(e instanceof ApiError ? e.message : 'Kunne ikke koble fra', { error: true }));
   };
   return (

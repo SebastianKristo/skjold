@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useRef, useState, useMemo } from 'preact/hooks';
 import { api, type Entry } from '../api';
 import { bytes, full, kind } from '../format';
@@ -110,7 +111,7 @@ export function Preview({ entry, list: start, onClose, onShare, urls }: {
   };
   const slett = async () => {
     if (!kanEndre) return;
-    if (!confirm(`Flytte «${cur.name}» til papirkurven?`)) return;
+    if (!await bekreft(`Flytte «${cur.name}» til papirkurven?`, 'Flytt til papirkurven')) return;
     const borte = cur;
     try {
       await api.trash([borte.id]);

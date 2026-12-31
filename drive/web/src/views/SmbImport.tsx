@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError } from '../api';
 import { bytes, when } from '../format';
@@ -458,7 +459,7 @@ export function SmbSeksjon({ onImport }: { onImport: (d?: SmbDeling) => void }) 
   useEffect(last, []);
   if (!smb || !smb.tilgjengelig || !smb.tillatt) return null;
   const slett = async (d: SmbDeling) => {
-    if (!confirm(`Glemme «${d.navn}»? Filene som er importert, blir liggende i Drive.`)) return;
+    if (!await bekreft(`Glemme «${d.navn}»? Filene som er importert, blir liggende i Drive.`, 'Glem tilkoblingen')) return;
     try {
       await api.del(`/api/smb/delinger/${encodeURIComponent(d.id)}`);
       last();
@@ -498,10 +499,14 @@ export function SmbSeksjon({ onImport }: { onImport: (d?: SmbDeling) => void }) 
 /** Administrasjon → Tilkoblinger: hvem kan importere fra nettverksdelinger (SMB). */
 export function SmbAdminRad() {
   const [s, setS] = useState<{ tilgang: string; fra: string; tilgjengelig: boolean } | null>(null);
+  const [saving, save] = useState(false);
   const [apen, setApen] = useState(false);
-  useEffect(() => void api.get<{ tilgang: string; fra: string; tilgjengelig: boolean }>('/api/admin/smb').then(setS).catch(() => undefined), []);
+  const [loadFailed, failed] = useState(false);
+  const last = () => void api.get<{ tilgang: string; fra: string; tilgjengelig: boolean }>('/api/admin/smb').then(setS).then(() => failed(false)).catch(() => failed(true));
+  useEffect(last, []);
+  if (loadFailed) return <div class="admin-feil" role="alert">Kunne ikke hente SMB-innstillingene. <button class="knapp" onClick={last}>Prøv igjen</button></div>;
   if (!s) return null;
-  const sett = (t: string) => void api.put<typeof s>('/api/admin/smb', { tilgang: t }).then(setS).catch(fail);
+  const sett = (t: string) => { if (saving || t === s.tilgang) return; save(true); void api.put<typeof s>('/api/admin/smb', { tilgang: t }).then(setS).catch(fail).finally(() => save(false)); };
   const valg: [string, string][] = [['alle', 'Alle brukere'], ['admin', 'Bare administratorer'], ['av', 'Ingen']];
   const hvem = { alle: 'Alle brukere kan importere', admin: 'Bare administratorer kan importere', av: 'Ingen kan importere' }[s.tilgang] ?? s.tilgang;
   return (
@@ -511,7 +516,7 @@ export function SmbAdminRad() {
       linje={<>{hvem}<Merknad>SMB</Merknad></>} apen={apen} settApen={setApen}>
       <div class="segment tekst" role="group" aria-label="Hvem kan importere">
         {valg.map(([k, l]) => (
-          <button key={k} class={s.tilgang === k ? 'pa' : ''} aria-pressed={s.tilgang === k} onClick={() => sett(k)}>{l}</button>
+          <button disabled={saving} key={k} class={s.tilgang === k ? 'pa' : ''} aria-pressed={s.tilgang === k} onClick={() => sett(k)}>{l}</button>
         ))}
       </div>
     </TilkoblingRad>

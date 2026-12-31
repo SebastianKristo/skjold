@@ -163,9 +163,9 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const r = await fetch(url, {
-    method,
+    method, signal,
     credentials: 'same-origin',
     headers: body !== undefined ? { 'content-type': 'application/json' } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -199,9 +199,9 @@ export const api = {
   del: <T>(url: string, body?: unknown) => call<T>('DELETE', url, body),
 
   info: () => call<{ name: string; version: string; setup: boolean; skjold: { login: boolean; passkey?: boolean }; passkey?: boolean; webdav: string; chunk_size: number }>('GET', '/api/system/info'),
-  me: () => call<Me>('GET', '/api/me'),
+  me: () => call<Me>('GET', '/api/me', undefined, AbortSignal.timeout(20000)),
   list: (id: string, sort = 'name', order = 'asc') => call<{ folder: Entry; entries: Entry[] }>('GET', `/api/files?${q({ id, sort, order })}`),
-  fileInfo: (id: string) => call<Info>('GET', `/api/files/info?${q({ id })}`),
+  fileInfo: (id: string, signal?: AbortSignal) => call<Info>('GET', `/api/files/info?${q({ id })}`, undefined, signal),
   mkdir: (parentId: string, name: string, color?: string | null) => call<Entry>('POST', '/api/files/folder', { parent_id: parentId, name, color }),
   patch: (id: string, body: { color?: string | null; labels?: LabelKey[]; starred?: boolean }) => call<Entry>('PATCH', '/api/files', { id, ...body }),
   rename: (id: string, name: string) => call<Entry>('POST', '/api/files/rename', { id, name }),

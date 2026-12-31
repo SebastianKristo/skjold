@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { api, ApiError, type Me } from '../api';
@@ -364,8 +365,8 @@ function Passkeyer({ me, skjoldPasskey, skjoldPa, pk, reload }: { me: Me; skjold
   };
   const giNavn = () => endrer && void api.patchUrl(`/api/me/passkeys/${encodeURIComponent(endrer.id)}`, { name: endrer.navn })
     .then(() => { setEndrer(null); reload(); }).catch(fail);
-  const slett = (p: Passkey) => {
-    if (!confirm(`Slette «${p.name}»? Du kan ikke logge inn med den på denne serveren etterpå.`)) return;
+  const slett = async (p: Passkey) => {
+    if (!await bekreft(`Slette «${p.name}»? Du kan ikke logge inn med den på denne serveren etterpå.`, 'Slett')) return;
     void api.del(`/api/me/passkeys/${encodeURIComponent(p.id)}`).then(() => { toast('Passkeyen er slettet'); reload(); }).catch(fail);
   };
   const liste = pk?.passkeys ?? [];
@@ -437,8 +438,8 @@ function Okter({ apen, settApen }: { apen: boolean; settApen: (a: boolean) => vo
     if (o.current) return void api.post('/api/auth/logout').then(() => location.assign('/')).catch(fail);
     void api.del(`/api/me/sessions/${encodeURIComponent(o.id)}`).then(() => { toast(`${o.device} er logget ut`); last(); }).catch(fail);
   };
-  const loggUtAndre = () => {
-    if (!confirm(`Logge ut ${andre} ${andre === 1 ? 'annen enhet' : 'andre enheter'}? Åpne dokumenter i Skjold Kontor der lukkes også.`)) return;
+  const loggUtAndre = async () => {
+    if (!await bekreft(`Logge ut ${andre} ${andre === 1 ? 'annen enhet' : 'andre enheter'}? Åpne dokumenter i Skjold Kontor der lukkes også.`, 'Logg ut')) return;
     void api.post<{ removed: number }>('/api/me/sessions/logout-others').then((r) => { toast(`${r.removed} ${r.removed === 1 ? 'enhet' : 'enheter'} er logget ut`); last(); }).catch(fail);
   };
   return (
@@ -545,8 +546,8 @@ function AppsSynk({ me, list, reload }: { me: Me; list: AppPw[] | null; reload: 
 
 function Lagring({ bruk, reload, disker }: { bruk: Bruk | null; reload: () => void; disker: ReturnType<typeof useDisks> }) {
   const [kobleDisk, setKobleDisk] = useState(false);
-  const tomPapirkurv = () => {
-    if (!confirm('Tømme papirkurven? Filene slettes for godt.')) return;
+  const tomPapirkurv = async () => {
+    if (!await bekreft('Tømme papirkurven? Filene slettes for godt.', 'Tøm papirkurven')) return;
     void api.del('/api/trash', {}).then(() => { toast('Papirkurven er tømt'); reload(); }).catch(fail);
   };
   const typer = bruk ? Object.entries(bruk.by_type).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) : [];

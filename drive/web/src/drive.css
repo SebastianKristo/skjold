@@ -321,10 +321,11 @@ a.lagring:hover small { color: var(--tekst); }
 .app-flis.av { opacity: 0.5; cursor: default; }
 .app-flis.av:hover { background: none; }
 .appvelger-fot { font-size: 12.5px; margin: 10px 8px 4px; line-height: 1.5; }
-/* Favorittene: eget, varmt panel med svak gullkant øverst i appvelgeren. */
-.appvelger { max-height: calc(100vh - 76px); overflow-y: auto; overscroll-behavior: contain; --fav: linear-gradient(180deg, #2a2418, #1c1a15); --fav-linje: rgba(217, 164, 65, 0.34); --fav-tittel: #f0c46a; --fav-hover: rgba(240, 196, 106, 0.12); }
-:root[data-theme='light'] .appvelger { --fav: linear-gradient(180deg, #fcf3df, #f7e8c8); --fav-linje: rgba(184, 134, 43, 0.38); --fav-tittel: #8a6416; --fav-hover: rgba(184, 134, 43, 0.14); }
-@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) .appvelger { --fav: linear-gradient(180deg, #fcf3df, #f7e8c8); --fav-linje: rgba(184, 134, 43, 0.38); --fav-tittel: #8a6416; --fav-hover: rgba(184, 134, 43, 0.14); } }
+.appvelger {
+  max-height: calc(100vh - 76px); overflow-y: auto; overscroll-behavior: contain;
+  --fav: var(--aksent-bg); --fav-linje: color-mix(in srgb, var(--aksent) 32%, transparent);
+  --fav-tittel: var(--aksent-tekst); --fav-hover: var(--kort);
+}
 .app-fav { margin-bottom: 8px; padding: 6px; border-radius: 20px; background: var(--fav); border: 1px solid var(--fav-linje); }
 .app-fav .app-rutenett { background: none; padding: 2px; }
 .app-fav .app-flis:hover { background: var(--fav-hover); }
@@ -404,7 +405,7 @@ button.app-flis { position: relative; border: 0; background: none; cursor: point
   .sok > .ikonknapp { display: none; }
   .topp-ikoner { gap: 0; }
   .profil { margin-left: 2px; }
-  .filterrad { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 6px 16px; }
+  .filterrad { flex-wrap: wrap; gap: 6px; }
   .brikke { flex-shrink: 0; }
   .topp-ikoner .ikonknapp { width: 38px; height: 38px; }
   .arbeidsflate { padding: 0; }
@@ -830,4 +831,94 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
 .skall .hjem .filkort-bilde img { transition:transform .25s ease,opacity .25s ease; }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   .skall .filkort:hover .filkort-bilde img { transform:scale(1.035); }
+}
+
+.brikke.flere-filtre { display: none; }
+@media (max-width: 520px) {
+  .brikke.flere-filtre { display: inline-flex; }
+  .filterrad:not(.utvidet) .flere-filtre + .brikke ~ .brikke { display: none; }
+  .filterrad .brikke { min-height: 44px; max-width: 100%; }
+  .filterrad .brikke span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 360px) {
+  .tittelrad { flex-wrap: wrap; gap: 4px; }
+  .tittelrad .tittel { flex-basis: 100%; }
+  .tittelrad .verktoy { margin-left: 0; }
+}
+
+/* Felles lag for filhandlinger, kontomeny, valg og bekreftelser. */
+body:has(.slor, dialog.drive-valg[open]) { overflow: hidden; }
+.slor, .drive-valg::backdrop { background: rgb(12 10 11 / .49); backdrop-filter: blur(5px); }
+dialog.drive-valg, .modal {
+  background: var(--kort); border: 1px solid var(--linje); border-radius: 24px;
+  color: var(--tekst); box-shadow: 0 22px 76px #08060438; max-height: calc(100dvh - 32px);
+}
+dialog.drive-valg { padding: 0; width: min(430px, calc(100vw - 32px)); margin: auto; }
+.valg-innhold header,.modal > header { display:flex; align-items:center; gap:12px; padding:16px 18px 12px 22px; }
+.valg-innhold h2, .modal > header h2 { margin:0; flex:1; white-space:normal; overflow-wrap:anywhere; font-size:19px; line-height:1.32; letter-spacing:-.55px; }
+.valg-innhold p { margin:0; padding:0 22px 22px; line-height:1.6; font-size:14px; overflow-wrap:anywhere; }
+.valg-symbol, .modal > header .ikonknapp,.valg-innhold .ikonknapp { display:grid; place-items:center; background:var(--kort2); border-radius:50%; width:40px; height:40px; flex:none; }
+.valg-symbol { color:var(--aksent-tekst); background:var(--aksent-bg); border-radius:14px; }
+.valg-innhold footer,.modal > footer { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; padding:15px 20px 18px; border-top:1px solid var(--linje); }
+.valg-innhold .knapp,.modal > footer .knapp { min-height:44px; padding-inline:18px; border-radius:15px; white-space:normal; }
+.valg-innhold .knapp.fare { color:white; background:#ab382f; border-color:transparent; }
+.valg-innhold .knapp.fare:hover { background:#962f27; }
+.meny, .skall .meny { width:max-content; min-width:min(238px, calc(100vw - 16px)); max-width:min(340px, calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow-y:auto; overscroll-behavior:contain; border-radius:20px; padding:7px; }
+.meny button,.skall .meny button { min-height:44px; padding:7px 12px; gap:12px; border-radius:12px; white-space:normal; overflow-wrap:anywhere; }
+.meny button .ikon { flex:none; color:var(--tekst); }
+.meny button:hover,.meny button:focus-visible { background:var(--kort2); }
+.meny button.fare { background:color-mix(in srgb,var(--rod) 9%,transparent); color:var(--aksent-tekst); }
+.meny button.fare:hover { background:var(--aksent-bg); }
+.meny button:focus-visible,.modal :focus-visible,.drive-valg :focus-visible { outline:2px solid var(--aksent); outline-offset:-2px; }
+.meny hr { margin:6px 10px; }
+.toaster { max-width:calc(100vw - 32px); }
+.toast { border-radius:18px; overflow-wrap:anywhere; }
+@media (max-width:560px) {
+  .slor:not(.laas-slor) { align-items:end; padding:0; }
+  .slor .modal { border-radius:24px 24px 0 0; max-width:none; padding-bottom:env(safe-area-inset-bottom); max-height:94dvh; }
+  .modal > footer .knapp,.valg-innhold footer .knapp { flex:1 1 auto; }
+  .meny button,.skall .meny button { min-height:48px; }
+  .toaster { left:16px; bottom:calc(16px + env(safe-area-inset-bottom)); }
+}
+
+/* Administrasjon */
+.admin-valg { display:flex; flex-wrap:wrap; gap:6px; margin:20px 0 14px; }
+.admin-valg button { font:inherit; font-size:14px; font-weight:600; color:var(--dempet); background:var(--kort); border:1px solid var(--linje); border-radius:15px; padding:10px 17px; min-height:44px; cursor:pointer; }
+.admin-valg button:is(:hover,[aria-pressed=true]) { color:var(--aksent-tekst); background:var(--aksent-bg); border-color:var(--aksent); }
+.admin-feil { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:var(--aksent-bg); padding:14px 16px; border-radius:16px; margin:12px 0; }
+.admin-panel { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.admin-panel[hidden] { display:none }
+.admin-panel .admin-seksjon { border-radius:22px; padding:clamp(14px,2vw,25px); }
+.admin-panel .bruker-rad { padding-block:12px; }
+.admin-panel :is(.knapp,.ikonknapp,.admin-sok,.bruker-rolle select,.segment button) { min-height:44px; height:auto; }
+.admin-panel .ikonknapp { min-width:44px; }
+.admin-panel :is(.segment,.brukere-verktoy,.knapperad) { flex-wrap:wrap; max-width:100%; }
+.admin-panel :is(.admin-sok,.admin-sok input,.tilkobling-tekst,.felt,input,select) { min-width:0; max-width:100%; }
+.admin-panel :focus-visible,.admin-valg :focus-visible { outline:2px solid var(--aksent); outline-offset:2px; }
+@media(max-width:640px) {
+ .admin-valg { display:grid; grid-template-columns:1fr 1fr; }
+ .admin-valg button { padding:9px 5px; font-size:13px; }
+ .admin-panel .brukere-verktoy { width:100%; gap:8px; }
+ .admin-panel .admin-sok { flex:1 1 148px; }
+ .admin-panel .bruker-rad:not(.hode) { grid-template-columns: minmax(0,1fr) auto 44px; grid-template-areas:"navn navn meny" "rolle kilde kilde" "lagring lagring lagring"; gap:10px; }
+ .admin-panel .bruker-lagring,.admin-panel .bruker-kilde { display:block; }
+ .admin-panel .tilkobling-hode { flex-wrap:wrap; gap:8px; }
+ .admin-panel .tilkobling-tekst { flex:1 1 130px; }
+ .admin-panel .segment.tekst { display:flex; flex-direction:column; align-items:stretch; }
+}
+/* En statusmelding må ikke blokkere Avbryt eller Lagre. */
+.toaster .toast { pointer-events:none; }
+.toaster .toast button { pointer-events:auto; }
+body:has(.slor .modal) .toaster { bottom:auto; top:calc(12px + env(safe-area-inset-top)); }
+.admin .oversikt-flis :is(b, small, small > span, small > a) { white-space:normal; overflow-wrap:anywhere; }
+@media(max-width:640px) {
+ .admin-panel .tilkobling-hode { grid-template-columns:34px minmax(0,1fr); }
+ .admin-panel .tilkobling-knapper { grid-column:2; justify-content:flex-start; flex-wrap:wrap; }
+ .admin-panel .tilkobling-linje { white-space:normal; overflow-wrap:anywhere; }
+ .admin-panel .tilkobling-tittel { flex-wrap:wrap; }
+ .admin-panel .tilkobling-innhold .segment { width:100%; }
+}
+
+:is(.filkort,.mappekort,.mappeflis,.festet,.tabell-rad)[aria-selected] {
+  cursor:pointer; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
 }

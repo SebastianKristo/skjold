@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, ApiError, uploadFile, type AppTile, type Entry, type Info, type Label, type Me, type UploadJob } from '../api';
 import { canPreview, KIND_NAME, LABEL_COLORS, SNARVEI, snarveiApp, trygUrl, type SnarveiApp } from '../format';
@@ -79,7 +80,8 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const [pins, setPins] = useState<Set<string>>(new Set());
   const [labels, setLabels] = useState<Label[]>(Object.entries(LABEL_COLORS).map(([key, l]) => ({ key: key as Label['key'], ...l, count: 0 })));
   const [apps, setApps] = useState<{ apps: AppTile[]; cloud_url: string | null }>({ apps: [], cloud_url: null });
-  const [folder, setFolder] = useState<Info | null>(null);
+  const [folderInfo, setFolder] = useState<Info | null>(null);
+  const folder = route.view === 'mappe' && route.id === folderInfo?.id ? folderInfo : null;
   const kontor = useKontor();
   const uploadTarget = useRef('root');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -98,8 +100,13 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
 
   // Mappa man står i (tittel, smuler, rolle).
   useEffect(() => {
-    if (route.view === 'mappe' && route.id !== 'root') void api.fileInfo(route.id).then(setFolder).catch(() => setFolder(null));
-    else setFolder(null);
+    const controller = new AbortController();
+    if (route.view === 'mappe' && route.id !== 'root') {
+      void api.fileInfo(route.id, controller.signal)
+        .then(info => { if (!controller.signal.aborted) setFolder(info); })
+        .catch(() => { if (!controller.signal.aborted) setFolder(null); });
+    } else setFolder(null);
+    return () => controller.abort();
   }, [routeKey, tick]);
 
   useEffect(() => {
@@ -181,7 +188,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       const s = await api.snarvei(e.id);
       const url = trygUrl(s.url);
       if (!url) throw new Error('Snarveien har en ugyldig adresse');
-      if (!s.kjent && !confirm(`Åpne ${new URL(url).host}? Adressen er ikke en ${s.produkt}-server som Drive kjenner.`)) {
+      if (!s.kjent && !await bekreft(`Åpne ${new URL(url).host}? Adressen er ikke en ${s.produkt}-server som Drive kjenner.`, 'Åpne lenken', false)) {
         w?.close();
         return;
       }
@@ -221,7 +228,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     try {
       await api.trash(items.map((e) => e.id));
       toast(items.length === 1 ? `«${items[0]!.name}» er lagt i papirkurven` : `${items.length} elementer er lagt i papirkurven`, {
-        action: { label: 'Angre', run: () => void api.post('/api/trash/restore', { ids: items.map((e) => e.id) }).then(refresh) },
+        action: { label: 'Angre', run: () => void restore(items) },
       });
       refresh();
     } catch (e) {
@@ -230,14 +237,15 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   };
 
   const restore = async (items: Entry[]) => {
-    await api.post('/api/trash/restore', { ids: items.map((e) => e.id) }).catch(fail);
+    try { await api.post('/api/trash/restore', { ids: items.map((e) => e.id) }); }
+    catch (err) { fail(err, 'Kunne ikke gjenopprette'); return; }
     toast(items.length === 1 ? `«${items[0]!.name}» er gjenopprettet` : `${items.length} elementer er gjenopprettet`);
     refresh();
   };
 
   const purge = async (items?: Entry[]) => {
     const msg = items ? `Slette ${items.length === 1 ? `«${items[0]!.name}»` : `${items.length} elementer`} for godt? Det kan ikke angres.` : 'Tømme papirkurven? Alt i den slettes for godt.';
-    if (!confirm(msg)) return;
+    if (!await bekreft(msg, 'Slett permanent')) return;
     await api.del('/api/trash', items ? { ids: items.map((e) => e.id) } : {}).catch(fail);
     refresh();
   };
@@ -587,11 +595,24 @@ function View({ route, folder, setDialog }: { route: Route; folder: Info | null;
     case 'delt-av-meg':
       return (
         <Browser id="delt-av-meg" title={<h1 class="sidetittel">Delte mapper</h1>}
-          load={async () => {
+          load={async (signal, previous) => {
             const r = await api.get<{ shares: { file_id: string }[] }>('/api/shares');
             const ids = [...new Set(r.shares.map((s) => s.file_id))];
-            const infos = await Promise.all(ids.map((id) => api.fileInfo(id).catch(() => null)));
-            return infos.filter((x): x is Info => Boolean(x));
+            // Behold rekkefølgen og stopp køen når brukeren forlater siden.
+            // Ved «Prøv igjen» beholdes vellykkede oppslag som fortsatt er delt.
+            const known = new Map(previous.map(e => [e.id, e]));
+            const infos: Entry[] = [];
+            let next = 0;
+            async function worker() {
+              while (!signal.aborted && next < ids.length) {
+                const i = next++;
+                try { infos[i] = known.get(ids[i]!) ?? await api.fileInfo(ids[i]!, signal); }
+                catch { /* Manglende filer telles under. */ }
+              }
+            }
+            await Promise.all(Array.from({ length: Math.min(6, ids.length) }, worker));
+            const entries = infos.filter(Boolean);
+            return { entries, missing: ids.length - entries.length };
           }}
           filters={['type', 'modified']}
           info={<p class="dempet info-linje">Alt du har delt med andre, med lenke eller med utvalgte personer.</p>}

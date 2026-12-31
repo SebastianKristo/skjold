@@ -6,7 +6,7 @@ import { useDrive, useSelection } from '../ctx';
 import { Icon } from '../components/icons';
 import { Avatar, toast } from '../components/ui';
 import { FolderArt } from '../components/art';
-import { BarButton, FileCard, SelectionBar, TypeIcon, dragProps, type ItemProps } from '../components/items';
+import { BarButton, FileCard, SelectionBar, TypeIcon, common, type ItemProps } from '../components/items';
 import { folderUrl, navigate, searchUrl } from '../router';
 
 const greeting = () => {
@@ -29,20 +29,22 @@ export function Home() {
     api.home().then(setData).catch((e) => setError(e instanceof ApiError ? e.message : 'Fikk ikke kontakt med serveren'));
   }, [d.tick]);
 
-  const all = useMemo(() => [...(data?.folders ?? []), ...(data?.files ?? [])], [data]);
+  const all = useMemo(() => Array.from(new Map([...(data?.folders ?? []), ...(data?.files ?? []), ...(data?.pins ?? [])].map(e => [e.id, e])).values()), [data]);
   const sel = useSelection(all);
   useEffect(() => {
     const one = sel.items.length === 1 ? sel.items[0]! : null;
     d.setFocus(one);
     setCrumbs(null);
-    if (one) void api.fileInfo(one.id).then(setCrumbs).catch(() => undefined);
+    let current = true;
+    if (one) void api.fileInfo(one.id).then(info => { if (current) setCrumbs(info); }).catch(() => undefined);
+    return () => { current = false; };
   }, [sel.items]);
 
   const onContext = (e: Entry, ev: MouseEvent) => {
     ev.preventDefault();
     ev.stopPropagation();
     const list = sel.selected.has(e.id) ? sel.items : [e];
-    if (!sel.selected.has(e.id)) sel.set([e.id]);
+    if (sel.items.length && !sel.selected.has(e.id)) sel.clear();
     d.showMenu(ev.clientX, ev.clientY, d.entryMenu(e, list, { onChange: () => sel.clear() }));
   };
   const item: ItemProps = { sel, onOpen: (e) => d.open(e, data?.files ?? []), onContext, onDropInto: (ev, id) => d.drop(ev, id) };
@@ -86,7 +88,7 @@ export function Home() {
           <h2 class="seksjonstittel"><Icon name="pin" size={18} /> Festet</h2>
           <div class="festet-rad">
             {data.pins.map((e) => (
-              <button key={e.id} class={`festet${sel.selected.has(e.id) ? ' valgt' : ''}`} onClick={() => d.open(e)} onContextMenu={(ev) => onContext(e, ev)}>
+              <button key={e.id} class={`festet${sel.selected.has(e.id) ? ' valgt' : ''}`} {...common(e, item)}>
                 <TypeIcon e={e} size={18} /> <span class="navn">{visNavn(e)}</span>
               </button>
             ))}
@@ -99,9 +101,7 @@ export function Home() {
           <h2 class="seksjonstittel">Mapper</h2>
           <div class="mappeflis-rad">
             {data.folders.slice(0, 6).map((f) => (
-              <div key={f.id} class={`mappeflis${sel.selected.has(f.id) ? ' valgt' : ''}`} tabIndex={0} role="button" aria-label={f.name}
-                onClick={(ev) => { ev.stopPropagation(); sel.select(f, ev); }} onDblClick={() => navigate(folderUrl(f.id))}
-                onKeyDown={(ev) => ev.key === 'Enter' && navigate(folderUrl(f.id))} onContextMenu={(ev) => onContext(f, ev)} {...dragProps(f, sel, item.onDropInto)}>
+              <div key={f.id} class={`mappeflis${sel.selected.has(f.id) ? ' valgt' : ''}`} role="button" aria-label={f.name} {...common(f, item)}>
                 <FolderArt color={folderColor(f)} size={132} />
                 <b class="navn" title={f.name}>{f.name}</b>
                 <small class="dempet">Oppdatert {ago(f.last_activity)}</small>
@@ -172,7 +172,7 @@ export function Home() {
         <nav class="bunnsmuler" aria-label="Plassering">
           <Icon name="drive" size={17} />
           <a href={folderUrl('root')} onClick={(e) => { e.preventDefault(); navigate(crumbs.owner ? '/delt-med-meg' : folderUrl('root')); }}>{crumbs.owner ? 'Delt med meg' : 'Min Drive'}</a>
-          {crumbs.ancestors.map((a) => (
+          {crumbs.ancestors?.map((a) => (
             <span key={a.id} class="smule"><Icon name="chevron" size={15} /><a href={folderUrl(a.id)} onClick={(e) => { e.preventDefault(); navigate(folderUrl(a.id)); }}>{a.name}</a></span>
           ))}
           <span class="smule"><Icon name="chevron" size={15} /><TypeIcon e={crumbs} size={16} /> <b>{crumbs.name}</b></span>

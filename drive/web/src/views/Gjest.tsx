@@ -91,7 +91,8 @@ export function GjestSide({ nokkel }: { nokkel: string }) {
 /** «Du er inne som Nina · Glem meg»: linja for gjester på delte sider. */
 export function GjestLinje({ navn }: { navn: string }) {
   const glem = async () => {
-    await fetch('/api/gjest/glem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => undefined);
+    const r = await fetch('/api/gjest/glem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+    if (!r?.ok) { toast('Kunne ikke glemme deg på denne enheten. Prøv igjen.', { error: true }); return; }
     toast('Du er glemt på denne enheten');
     location.replace('/');
   };

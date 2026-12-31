@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, type Entry, type Share, type User } from '../api';
 import { Icon } from '../components/icons';
@@ -96,9 +97,11 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
     }
   };
   const fjernGjest = async (i: Invitasjon) => {
-    if (!confirm(`Fjerne tilgangen for ${i.navn ?? i.email}? Lenken slutter å virke med en gang.`)) return;
-    await api.del(`/api/invitasjoner/${i.id}`).catch(fail);
-    toast('Tilgangen er fjernet');
+    if (!await bekreft(`Fjerne tilgangen for ${i.navn ?? i.email}? Lenken slutter å virke med en gang.`, 'Fjern tilgang')) return;
+    try {
+      await api.del(`/api/invitasjoner/${i.id}`);
+      toast('Tilgangen er fjernet');
+    } catch (e) { fail(e); }
     void load();
   };
   const addUser = async (u: User) => {
@@ -117,8 +120,9 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
         id: entry.id, kind: 'link', role: linkRole, password: pw || undefined, allow_upload: upload,
         expires_at: days ? Date.now() + Number(days) * 86400_000 : undefined,
       });
-      await navigator.clipboard?.writeText(s.url!).catch(() => undefined);
-      toast('Lenken er laget og kopiert');
+      // Utklippstavlen finnes bare på https og kan være sperret. Lenken er laget uansett.
+      const kopiert = navigator.clipboard ? await navigator.clipboard.writeText(s.url!).then(() => true, () => false) : false;
+      toast(kopiert ? 'Lenken er laget og kopiert' : 'Lenken er laget. Kopier den fra listen.');
       setPw('');
       void load();
     } catch (e) {
@@ -170,7 +174,7 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
         )}
         {sendt && (
           <div class="invitasjon-kopi">
-            <span><b>E-posten ble ikke sendt.</b> Lenken er kopiert, så du kan sende den selv.</span>
+            <span><b>E-posten ble ikke sendt.</b> Kopier lenken, så kan du sende den selv.</span>
             <code class="mono">{sendt.url}</code>
             <div class="invitasjon-valg">
               <button class="knapp" onClick={() => void navigator.clipboard.writeText(sendt.url).then(() => toast('Kopiert'))}><Icon name="copy" size={18} /> Kopier lenken</button>

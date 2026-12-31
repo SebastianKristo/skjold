@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, type User } from '../api';
 import { Icon } from '../components/icons';
@@ -122,16 +123,20 @@ function Medlemmer({ brukere, valgt, eier, sett }: { brukere: User[]; valgt: str
  * medlemmene, som ser den i sin egen Drive og får den synket til Mac, Windows og appene.
  */
 export function BoligSeksjon({ brukere, meg }: { brukere: User[] | null; meg: string }) {
+  const [creating, create] = useState(false);
   const [liste, setListe] = useState<Bolig[] | null>(null);
   const [apen, setApen] = useState('');
   const [skjema, setSkjema] = useState<{ navn: string; eier: string; medlemmer: string[] } | null>(null);
-  const last = () => void api.get<{ boliger: Bolig[] }>('/api/admin/boliger').then((r) => setListe(r.boliger)).catch(() => undefined);
+  const [loadFailed, failed] = useState(false);
+  const last = () => void api.get<{ boliger: Bolig[] }>('/api/admin/boliger').then((r) => setListe(r.boliger)).then(() => failed(false)).catch(() => failed(true));
   useEffect(last, []);
+  if (loadFailed) return <div class="admin-feil" role="alert">Kunne ikke hente boligene. <button class="knapp" onClick={last}>Prøv igjen</button></div>;
   if (!liste || !brukere) return null;
   const aktive = brukere.filter((u) => !(u as User & { disabled?: boolean }).disabled);
 
   const lag = async () => {
-    if (!skjema) return;
+    if (!skjema || creating || !skjema.navn.trim()) return;
+    create(true);
     try {
       await api.post('/api/admin/boliger', { navn: skjema.navn.trim(), eier_id: skjema.eier, medlemmer: skjema.medlemmer.filter((m) => m !== skjema.eier) });
       toast(`Boligen «${skjema.navn.trim()}» er laget og delt med medlemmene`);
@@ -139,12 +144,12 @@ export function BoligSeksjon({ brukere, meg }: { brukere: User[] | null; meg: st
       last();
     } catch (e) {
       fail(e);
-    }
+    } finally { create(false); }
   };
 
   return (
     <Seksjon tittel="Boliger" antall={liste.length || undefined}
-      right={<button class="knapp liten" onClick={() => setSkjema({ navn: '', eier: meg, medlemmer: [] })}><Icon name="plus" size={16} /> Ny bolig</button>}>
+      right={<button class="knapp liten" disabled={!!skjema} onClick={() => setSkjema({ navn: '', eier: meg, medlemmer: [] })}><Icon name="plus" size={16} /> Ny bolig</button>}>
       <div class="tilkoblinger">
         {skjema && (
           <TilkoblingRad ikon="home" farge="#d9a441" tittel="Ny bolig" linje="En felles mappe for husstanden" apen settApen={(a) => !a && setSkjema(null)} handling="Avbryt">
@@ -155,7 +160,7 @@ export function BoligSeksjon({ brukere, meg }: { brukere: User[] | null; meg: st
               </select>
             </label>
             <Medlemmer brukere={aktive} valgt={skjema.medlemmer} eier={skjema.eier} sett={(m) => setSkjema({ ...skjema, medlemmer: m })} />
-            <div class="knapperad"><button class="knapp hoved liten" disabled={!skjema.navn.trim()} onClick={() => void lag()}>Lag boligen</button></div>
+            <div class="knapperad"><button class="knapp hoved liten" disabled={creating || !skjema.navn.trim()} onClick={() => void lag()}>Lag boligen</button></div>
           </TilkoblingRad>
         )}
         {liste.map((b) => <BoligRad key={b.id} b={b} brukere={aktive} apen={apen === b.id} settApen={(a) => setApen(a ? b.id : '')} endret={last} />)}
@@ -183,7 +188,7 @@ function BoligRad({ b, brukere, apen, settApen, endret }: { b: Bolig; brukere: U
     }
   };
   const slett = async () => {
-    if (!confirm(`Fjerne boligen «${b.navn}»? Medlemmene mister tilgangen. Mappa og filene blir liggende hos ${b.eier.name}.`)) return;
+    if (!await bekreft(`Fjerne boligen «${b.navn}»? Medlemmene mister tilgangen. Mappa og filene blir liggende hos ${b.eier.name}.`, 'Fjern boligen')) return;
     try {
       await api.del(`/api/admin/boliger/${encodeURIComponent(b.id)}`);
       toast('Boligen er fjernet');

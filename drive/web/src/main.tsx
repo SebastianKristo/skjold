@@ -40,7 +40,9 @@ function App() {
   // Lenken fra «Tilbakestill passordet» (leses én gang; siden fjerner nøkkelen fra adressen).
   const [nøkkel] = useState(() => (location.pathname === '/tilbakestill' ? new URLSearchParams(location.search).get('t') : null));
 
+  const [loadError, setLoadError] = useState(false);
   const load = async () => {
+    setLoadError(false);
     try {
       setMe(await api.me());
       // «Hva er nytt»: logget inn fra før da siden ble åpnet = en oppdatering (se nyheter/nyheter.ts).
@@ -49,7 +51,10 @@ function App() {
       const neste = new URLSearchParams(location.search).get('neste');
       if (neste && neste.startsWith('/api/snarvei/ny?')) location.replace(neste);
     } catch (e) {
-      if (!(e instanceof ApiError) || e.status === 401) {
+      if (!(e instanceof ApiError) || e.status !== 401) {
+        // Er du alt inne, beholdes siden (og opplastinger som pågår). Feilsiden er bare for den første innlastingen.
+        if (!me) setLoadError(true);
+      } else {
         // Må logge inn: ny nettleser eller ny innlogging. Da regnes alle nyhetene som sett.
         driveNyheter.start(false);
         const [s, info, g] = await Promise.all([
@@ -93,6 +98,10 @@ function App() {
   // Invitasjon på e-post: /g/<nøkkel> (gjesten skriver navnet sitt).
   if (path.startsWith('/g/')) return (<><GjestSide nokkel={decodeURIComponent(path.slice(3).split(/[/?#]/)[0] ?? '')} /><Toasts /></>);
   if (path.startsWith('/s/')) return (<><PublicShare token={path.slice(3).split('/')[0] ?? ''} /><Toasts /></>);
+  if (loadError) return <div class="laster-side"><div class="tomt" role="alert">
+    <p>Kunne ikke koble til Drive. Sjekk forbindelsen og prøv igjen.</p>
+    <button class="knapp" onClick={() => void load()}>Prøv igjen</button>
+  </div></div>;
   if (me === undefined) return <div class="laster-side"><span class="spinner" /></div>;
   if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} passkey={passkey} lokalPasskey={lokalPasskey} glemt={glemt} onDone={load} /><Toasts /></>);
   if (kontor?.[1] === 'ny') {

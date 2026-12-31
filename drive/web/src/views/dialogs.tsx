@@ -202,7 +202,7 @@ export function SearchFilters({ initial, onClose }: { initial: { q: string; type
 
 export function HelpDialog({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
-    ['Klikk', 'Velg'], ['Cmd/Ctrl + klikk', 'Velg flere'], ['Shift + klikk', 'Velg et område'], ['Dobbeltklikk / Enter', 'Åpne'],
+    ['Klikk / Enter', 'Åpne'], ['Hold inne / Mellomrom', 'Marker'], ['Klikk under markering', 'Legg til eller fjern fra utvalget'], ['Cmd/Ctrl + klikk', 'Velg flere'], ['Shift + klikk', 'Velg et område'],
     ['Cmd/Ctrl + A', 'Velg alt'], ['Delete', 'Legg i papirkurven'], ['Esc', 'Fjern valget'], ['← →', 'Bla i forhåndsvisningen'],
   ];
   return (

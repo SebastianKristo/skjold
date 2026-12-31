@@ -1,3 +1,4 @@
+import { bekreft } from '../components/bekreft';
 import '../../vendor/bilder/shared/viewer.css';
 import './Bildeverktoy.css';
 import '../../vendor/bilder/shared/viewer.js';
@@ -50,14 +51,14 @@ export function visBilde(entry: Entry, list: Entry[], actions: {
       const file = byUrl.get(item.url);
       return file ? actions.favorite(file, next) : item.fav;
     },
-    onAction(action, item) {
+    async onAction(action, item) {
       const file = byUrl.get(item.url);
       if (!file) return;
       if (action === 'share' || action === 'link' || action === 'project' ||
           action === 'move' || action === 'copy' || action === 'rename') {
         close();
         actions[action](file);
-      } else if (action === 'delete' && confirm('Flytte «' + file.name + '» til papirkurven?')) {
+      } else if (action === 'delete' && await bekreft('Flytte «' + file.name + '» til papirkurven?', 'Flytt til papirkurven')) {
         close();
         actions.trash(file);
       }
