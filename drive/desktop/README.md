@@ -83,9 +83,9 @@ på Windows, og laster dem opp som artefakter. Den ligger i `workflows-venter/` 
 Programmet er ikke signert ennå: på Mac må det åpnes med høyreklikk › Åpne første gang, og på Windows kan
 SmartScreen advare (Mer info › Kjør likevel).
 
-### Høyreklikk og oppdateringer i Windows (0.1.3)
+### Høyreklikk og oppdateringer i Windows (0.1.4)
 
-Høyreklikk på en synkronisert fil eller undermappe. På Windows 11 kan du måtte velge «Vis flere alternativer». «Behold alltid på denne enheten» henter innholdet og fester det lokalt. «Frigjør plass» fjerner bare lokale data når synken og kontrollen mot serveren er fullført. Mappenavn og filer forblir synlige. Fortsett synkroniseringen før du bruker valgene.
+Høyreklikk på en synkronisert fil eller undermappe. På Windows 11 bruker Drive den innebygde skyfilmenyen i Filutforsker. Windows velger hvilke handlinger som vises ut fra lagringsstatus og systemspråk. De klassiske handlingene finnes også som reserve. «Behold alltid på denne enheten» henter innholdet og fester det lokalt. «Frigjør plass» fjerner bare lokale data når synken og kontrollen mot serveren er fullført. Mappenavn og filer forblir synlige. Fortsett synkroniseringen før du bruker valgene.
 
 Velg «Se etter oppdateringer» i vinduet og deretter «Installer» når en nyere versjon er tilgjengelig. Installer 0.1.3 manuelt første gang. Tauri kontrollerer signatur og versjon for begge pakketyper. Dette er en egen signatur for oppdateringer, ikke et Authenticode-sertifikat.
 

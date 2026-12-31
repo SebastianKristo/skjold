@@ -38,13 +38,14 @@ pub fn lokal_fra(sti: &str, m: &Metadata) -> Lokal {
 
 /// Det som ligger på disken nå (uten ignorerte filer, symbolske lenker og bortvalgte mapper).
 pub fn skann(rot: &Path, utelatt: &[String]) -> std::io::Result<BTreeMap<String, Lokal>> {
-    skann_med(rot, utelatt, |mappe| std::fs::read_dir(mappe))
+    skann_med(rot, utelatt, |mappe| std::fs::read_dir(mappe), |_, _| {})
 }
 
-fn skann_med(
+pub(crate) fn skann_med(
     rot: &Path,
     utelatt: &[String],
     les_mappe: impl Fn(&Path) -> std::io::Result<std::fs::ReadDir>,
+    mut observer: impl FnMut(&str, &Metadata),
 ) -> std::io::Result<BTreeMap<String, Lokal>> {
     let mut ut = BTreeMap::new();
     let mut ko: Vec<(PathBuf, String)> = vec![(rot.to_path_buf(), String::new())];
@@ -70,6 +71,7 @@ fn skann_med(
             } else if !m.is_file() {
                 continue;
             }
+            observer(&sti, &m);
             ut.insert(sti.clone(), lokal_fra(&sti, &m));
         }
     }
@@ -92,7 +94,7 @@ mod tester {
                 return Err(std::io::ErrorKind::PermissionDenied.into());
             }
             std::fs::read_dir(mappe)
-        });
+        }, |_, _| {});
         assert!(matches!(resultat, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied));
         assert!(skann(d.path(), &[]).unwrap().contains_key("/Album/foto.jpg"));
     }
