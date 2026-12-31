@@ -163,7 +163,7 @@ export function SheetGroup({ children }: { children: ReactNode }) {
 /** Linje i et ark: ikon, tekst og evt. noe til høyre. */
 export function SheetRow({ icon, title, subtitle, onPress, danger, right, color }: { icon: IconName; title: string; subtitle?: string; onPress?: () => void; danger?: boolean; right?: ReactNode; color?: string }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={title} style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 54, paddingVertical: 9, backgroundColor: danger ? colors.dangerSoft : undefined }, ((p as { hovered?: boolean }).hovered || p.pressed) && { backgroundColor: colors.card2 }]}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={title} style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 54, paddingVertical: 9, backgroundColor: danger ? colors.dangerSoft : undefined }, ((p as { hovered?: boolean }).hovered || p.pressed) && { backgroundColor: colors.card3 }]}>
       <MenuBadge icon={icon} color={color} danger={danger} size={32} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={15} weight="medium" color={danger ? colors.danger : colors.text}>{title}</T>

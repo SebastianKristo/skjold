@@ -133,7 +133,9 @@ export function Skjelett({ layout = 'list', antall = 8 }: { layout?: 'list' | 'g
  * `aktiv` usann: står der med en gang (f.eks. når du ruller tilbake til en rad som har vært vist før).
  */
 export function InnToning({ index, aktiv = true, children, style }: { index: number; aktiv?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const med = aktiv && index < LISTE.maks;
+  // Avgjøres når raden monteres. Skifter omslaget senere, monteres raden på nytt midt i et trykk, og et langt trykk
+  // med fingeren på nett ble da fulgt av et vanlig trykk som fjernet markeringen igjen.
+  const med = useRef(aktiv && index < LISTE.maks).current;
   const v = useRef(new Animated.Value(med ? 0 : 1)).current;
   useEffect(() => {
     if (!med) return;

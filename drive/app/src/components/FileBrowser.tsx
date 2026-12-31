@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Pressable } from './Trykk';
+import { byttValg, friskValg } from '../utvalg';
 import { åpneDelArk } from './DelArk';
 import { addToProject, isMine, labelMany, moveMany, openEntry, remember, removeMany, shareLink, starMany } from '../actions';
 import { LABELS } from '../core/color';
@@ -93,8 +95,21 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   }, [q.data, type, label, keepOrder, prefs.sort, prefs.order]);
 
   const pickedIds = useMemo(() => new Set(picked.map((e) => e.id)), [picked]);
-  const toggle = (e: Entry) => selection.set((o) => (o.some((x) => x.id === e.id) ? o.filter((x) => x.id !== e.id) : [...o, e]));
+  // Når det siste elementet fjernes, avsluttes markeringen, også når den startet med «Velg».
+  const toggle = (e: Entry) => {
+    const { valgte, tomt } = byttValg(selection.get(), e);
+    selection.set(valgte);
+    if (tomt) velgModus.set(false);
+  };
   const selecting = picked.length > 0 || modus;
+  // Filer som er slettet eller flyttet herfra (også på en annen enhet), skal ikke bli stående som valgt.
+  useEffect(() => { if (q.data) selection.set((o) => friskValg(o, q.data!)); }, [q.data]);
+  // Android: tilbakeknappen avslutter markeringen før den går ut av mappen.
+  useFocusEffect(useCallback(() => {
+    if (!selecting) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { selection.set([]); velgModus.set(false); return true; });
+    return () => sub.remove();
+  }, [selecting]));
 
   const sortMenu = async () => {
     const v = await choose('Sorter etter', (['name', 'mtime', 'size'] as SortKey[]).flatMap((k) => [
@@ -228,9 +243,9 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   const bar: { icon: IconName; label: string; run: () => unknown; hidden?: boolean }[] = [
     { icon: 'link', label: 'Del', run: () => åpneDelArk(picked[0]), hidden: picked.length !== 1 || !mineOnly },
     { icon: 'move', label: 'Flytt', run: async () => { if (await moveMany(picked)) done(); }, hidden: !mineOnly },
-    { icon: 'star', label: 'Stjerne', run: async () => { await starMany(picked); done(); }, hidden: !mineOnly },
-    { icon: 'tag', label: 'Etikett', run: async () => { await labelMany(picked); done(); }, hidden: !mineOnly },
-    { icon: 'project', label: 'Prosjekt', run: async () => { await addToProject(picked); done(); } },
+    { icon: 'star', label: 'Stjerne', run: async () => { if (await starMany(picked)) done(); }, hidden: !mineOnly },
+    { icon: 'tag', label: 'Etikett', run: async () => { if (await labelMany(picked)) done(); }, hidden: !mineOnly },
+    { icon: 'project', label: 'Prosjekt', run: async () => { if (await addToProject(picked)) done(); } },
     ...(extraActions ?? []).map((a) => ({ icon: a.icon, label: a.label, run: async () => { await a.run(picked); done(); } })),
     { icon: 'trash', label: 'Slett', run: async () => { if (await removeMany(picked)) done(); }, hidden: !mineOnly },
   ];
