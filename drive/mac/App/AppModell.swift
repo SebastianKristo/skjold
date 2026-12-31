@@ -266,6 +266,31 @@ final class AppModell: ObservableObject {
         }
     }
 
+    var versjon: String {
+        let info = Bundle.main.infoDictionary
+        let versjon = info?["CFBundleShortVersionString"] as? String ?? "–"
+        let bygg = info?["CFBundleVersion"] as? String ?? "–"
+        return "Skjold Drive \(versjon) (\(bygg))"
+    }
+
+    /// Betaen og Finder-utvidelsen må oppdateres som én signert pakke av TestFlight.
+    func oppdater() {
+        let workspace = NSWorkspace.shared
+        guard let url = workspace.urlForApplication(withBundleIdentifier: "com.apple.TestFlight") else {
+            if let butikk = URL(string: "macappstore://apps.apple.com/app/id899247664") {
+                workspace.open(butikk)
+            }
+            return
+        }
+        Task {
+            do {
+                _ = try await workspace.openApplication(at: url, configuration: .init())
+            } catch {
+                feil = "Kunne ikke åpne TestFlight. Åpne TestFlight fra Programmer og velg Skjold Drive."
+            }
+        }
+    }
+
     func apnePaNett() {
         if let s = konto?.server, let u = URL(string: s) { NSWorkspace.shared.open(u) }
     }

@@ -13,6 +13,11 @@ struct SkjoldDriveApp: App {
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Oppdater i TestFlight …") { modell.oppdater() }
+            }
+        }
 
         MenuBarExtra("Skjold Drive", systemImage: "shield.lefthalf.filled") {
             Menyinnhold()
