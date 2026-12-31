@@ -108,13 +108,6 @@ impl Sky {
                 ))
                 .map_err(|e| io::Error::other(format!("Registrering av skyfiler: {e}")))?;
             }
-            if moderne {
-                if let Err(e) = crate::utforsker::registrer(mappe, &id) {
-                    log::warn!("Filutforsker støtter ikke skyfilmenyen her: {e}");
-                    #[cfg(test)]
-                    panic!("Registrering hos Filutforsker: {e:?}");
-                }
-            }
             // Windows kan bruke litt tid på å gjøre registreringen tilgjengelig.
             for vent in [0, 50, 150, 300, 500, 1000, 2000] {
                 if vent != 0 {
@@ -140,7 +133,16 @@ impl Sky {
             }
         }
         KLIENTER.lock().unwrap().insert(key, api.clone());
-        Ok(Self(key))
+        let sky = Self(key);
+        if moderne {
+            if let Err(e) = crate::utforsker::registrer(mappe, &id) {
+                log::warn!("Filutforsker støtter ikke skyfilmenyen her: {e}");
+                #[cfg(test)]
+                panic!("Registrering hos Filutforsker: {e:?}");
+            }
+        }
+
+        Ok(sky)
     }
 }
 
@@ -415,7 +417,12 @@ mod tester {
 
     fn test_skyfil(forrige: bool) {
         const TEST_ETAG: &str = "f9d1af62d004d4da648929bc7dde552685979d6e6a78dc8f9b64eb08e9c4ccb7";
-        let dir = tempfile::tempdir().unwrap();
+        // Explorer kan ikke registrere synkrot i skjulte AppData/Temp.
+        // Test i en unik, synlig mappe under samme profil som standardmappen.
+        let dir = tempfile::Builder::new()
+            .prefix("SkjoldDrive-test-")
+            .tempdir_in(std::env::var_os("USERPROFILE").unwrap())
+            .unwrap();
         let rot = dir.path().join("Skjold Drive");
         std::fs::create_dir(&rot).unwrap();
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();

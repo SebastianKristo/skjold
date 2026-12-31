@@ -48,7 +48,12 @@ pub fn registrer(rot: &Path, konto: &[u8]) -> Result<HSTRING> {
     }
     let _vakt = WinRtVakt;
     let sti = HSTRING::from_wide(&rot.as_os_str().encode_wide().collect::<Vec<_>>());
-    let mappe = StorageFolder::GetFolderFromPathAsync(&sti)?.join()?;
+    let mappe = StorageFolder::GetFolderFromPathAsync(&sti)?
+        .join()
+        .inspect_err(|_e| {
+            #[cfg(test)]
+            eprintln!("Filutforsker: åpne mappe {_e:?}");
+        })?;
     let id = HSTRING::from(format!(
         "SkjoldDrive!{}!{}",
         bruker_sid()?,
@@ -72,7 +77,10 @@ pub fn registrer(rot: &Path, konto: &[u8]) -> Result<HSTRING> {
     info.SetPopulationPolicy(StorageProviderPopulationPolicy::AlwaysFull)?;
     info.SetInSyncPolicy(StorageProviderInSyncPolicy::FileLastWriteTime)?;
     info.SetAllowPinning(true)?;
-    StorageProviderSyncRootManager::Register(&info)?;
+    StorageProviderSyncRootManager::Register(&info).inspect_err(|_e| {
+        #[cfg(test)]
+        eprintln!("Filutforsker: registrere mappe {_e:?}");
+    })?;
     let registrert = StorageProviderSyncRootManager::GetSyncRootInformationForId(&id)?;
     if !registrert.AllowPinning()? {
         return Err(windows::core::Error::from_hresult(
