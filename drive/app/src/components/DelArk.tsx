@@ -6,9 +6,9 @@ import { kanÅpnes } from '../kontor';
 import { toast } from '../store';
 import { colors, currentScheme, fonts, radius } from '../theme';
 import type { Entry, EpostSvar, Invitasjon } from '../core/types';
-import { confirm } from './Dialog';
+
 import { FileIcon } from './FileIcon';
-import { openSheet, SheetHead, SheetLabel, SheetRow } from './Sheet';
+import { openSheet, SheetGroup, SheetHead, SheetLabel, SheetRow } from './Sheet';
 import { Pressable } from './Trykk';
 import { Button, T } from './ui';
 
@@ -96,15 +96,22 @@ function DelArk({ entry: e, close }: { entry: Entry; close: () => void }) {
     }
   };
 
+  const [removing, setRemoving] = useState<Invitasjon | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const valg = async (i: Invitasjon) => {
-    const fjern = await confirm(i.navn ?? i.email, `${STATUS[i.status]}${i.sist_sett ? ` · sist sett ${siden(i.sist_sett)}` : ''}. Vil du fjerne tilgangen? Lenken slutter å virke med en gang.`, { ok: 'Fjern tilgang', danger: true });
-    if (!fjern) return;
+    if (busy) return;
+    setBusy(true);
+    setError('');
     try {
       await api.client.removeInvitation(i.id);
-      toast('Tilgangen er fjernet');
+      setListe(rows => rows.filter(row => row.id !== i.id));
+      setRemoving(null);
       last();
     } catch (x) {
-      toast((x as Error).message);
+      setError((x as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
   const igjen = async (i: Invitasjon) => {
@@ -115,6 +122,16 @@ function DelArk({ entry: e, close }: { entry: Entry; close: () => void }) {
       toast((x as Error).message);
     }
   };
+
+  if (removing) return (
+    <View style={{ padding: 22, gap: 16 }}>
+      <T size={21} weight="bold">Fjerne tilgang?</T>
+      <T>{removing.navn || removing.email} mister tilgangen til «{e.name}». Lenken slutter å virke med en gang.</T>
+      {error ? <T accessibilityRole="alert">{error}</T> : null}
+      <Button title="Fjern tilgang" loading={busy} disabled={busy} variant="danger" onPress={() => void valg(removing)} />
+      <Button title="Avbryt" disabled={busy} variant="secondary" onPress={() => setRemoving(null)} />
+    </View>
+  );
 
   return (
     <View>
@@ -169,20 +186,20 @@ function DelArk({ entry: e, close }: { entry: Entry; close: () => void }) {
       {liste.length ? (
         <>
           <SheetLabel>Delt med</SheetLabel>
-          {liste.map((i) => (
+          <SheetGroup>{liste.map((i) => (
             <SheetRow
               key={i.id}
               icon="person"
               title={i.navn ?? i.email}
               subtitle={[STATUS[i.status], ROLLE[i.rolle], i.sist_sett ? `sist sett ${siden(i.sist_sett)}` : i.navn ? i.email : null].filter(Boolean).join(' · ')}
-              onPress={() => void valg(i)}
+              onPress={() => { setError(''); setRemoving(i); }}
               right={i.status !== 'utlopt' ? (
-                <Pressable onPress={() => void igjen(i)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Send på nytt til ${i.email}`}>
+                <Pressable onPress={event => { event.stopPropagation(); void igjen(i); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Send på nytt til ${i.email}`}>
                   <T size={13} weight="medium" color={colors.accentText}>Send på nytt</T>
                 </Pressable>
               ) : undefined}
             />
-          ))}
+          ))}</SheetGroup>
         </>
       ) : null}
 

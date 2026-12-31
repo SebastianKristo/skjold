@@ -1,3 +1,4 @@
+import { MenuBadge } from './MenuBadge';
 import { useState, type ReactNode } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +8,7 @@ import { formatBytes } from '../core/format';
 import { useQuery } from '../hooks';
 import { reduserBevegelse } from '../bevegelse';
 import { useUploads } from '../uploads';
-import { colors, currentScheme, themed } from '../theme';
+import { colors, themed } from '../theme';
 import { usedShare } from './Storage';
 import { DriveMark } from './Brand';
 import { Icon, type IconName } from './Icon';
@@ -15,14 +16,18 @@ import { MeAvatar } from './SkjoldRing';
 import { Pressable } from './Trykk';
 import { T } from './ui';
 
-const flater = themed(() => currentScheme() === 'dark'
-  ? { kort: '#19191b', bakgrunn: '#292a2d', dempet: '#c5c6ca', knapp: '#343538', spor: '#404145', lenke: '#a9c8ff' }
-  : { kort: colors.card, bakgrunn: colors.bg, dempet: colors.dim, knapp: colors.card2, spor: colors.card3, lenke: '#24599d' });
+const flater = themed(() => ({
+  kort: colors.card, bakgrunn: colors.bg, dempet: colors.dim,
+  knapp: colors.card2, spor: colors.card3, lenke: colors.accentText,
+}));
 
 export function ProfilKnapp({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const [aapen, vis] = useState(false);
   return <>
-    <Pressable accessibilityLabel="Konto og innstillinger" accessibilityRole="button" style={style}
+    <Pressable accessibilityLabel="Konto og innstillinger" accessibilityRole="button" style={[style, {
+        minWidth: Platform.OS === 'android' ? 48 : 44, minHeight: Platform.OS === 'android' ? 48 : 44,
+        alignItems: 'center', justifyContent: 'center',
+      }]}
       onPress={() => Platform.OS === 'web' ? router.navigate('/meg') : vis(true)}>
       {children}
     </Pressable>
@@ -56,7 +61,7 @@ export function ProfilMeny({ lukk }: { lukk: () => void }) {
   };
   const rad = (ikon: IconName, tittel: string, sti: string) => (
     <Pressable style={s.rad} onPress={gaa(sti)} accessibilityRole="button">
-      <Icon name={ikon} size={23} color={dempet} />
+      <MenuBadge icon={ikon} />
       <View style={{ flex: 1, gap: 3 }}>
         <T weight="semibold" size={14}>{tittel}</T>
       </View>
@@ -69,7 +74,7 @@ export function ProfilMeny({ lukk }: { lukk: () => void }) {
   );
   return (
     <Modal transparent animationType={reduserBevegelse() ? 'none' : bred ? 'fade' : 'slide'} onRequestClose={lukk} statusBarTranslucent navigationBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: fullskjerm ? bakgrunn : '#0008', alignItems: 'center', justifyContent: bred ? 'center' : 'flex-end',
+      <View style={{ flex: 1, backgroundColor: fullskjerm ? bakgrunn : colors.overlay, alignItems: 'center', justifyContent: bred ? 'center' : 'flex-end',
         paddingTop: kant.top + (bred ? 20 : 0), paddingBottom: bred ? kant.bottom + 16 : 0, paddingLeft: kant.left, paddingRight: kant.right }}>
         {!fullskjerm && <Pressable style={StyleSheet.absoluteFill} onPress={lukk} accessible={false} trykk={false} />}
         <View style={[s.ark, fullskjerm && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, bred ? { maxWidth: 424, maxHeight: '100%', borderRadius: 32 } : { flex: 1 }]}>
@@ -115,7 +120,7 @@ export function ProfilMeny({ lukk }: { lukk: () => void }) {
             </View>
             <View style={kortstil}>
               {api.isAdmin && <>{rad('cloud', 'Skybackup', '/skybackup')}<View style={s.skille} /></>}
-              {rad('settings', 'Innstillinger for Skjold Drive', '/innstillinger')}
+              {rad('settings', 'Innstillinger', '/innstillinger')}
               <View style={s.skille} />
               {rad('lock', 'Godkjenn innlogging', '/godkjenn')}
             </View>
@@ -131,13 +136,13 @@ const S = themed(() => {
   return StyleSheet.create({
     ark: { width: '100%', backgroundColor: bakgrunn, borderTopLeftRadius: 34, borderTopRightRadius: 34, overflow: 'hidden' },
     lukk: { alignSelf: 'flex-end', height: Platform.OS === 'ios' ? 60 : 54, minWidth: 58, paddingHorizontal: 20, justifyContent: 'center', alignItems: 'center' },
-    kort: { borderRadius: 28, overflow: 'hidden', backgroundColor: kort },
-    rad: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 16, paddingVertical: 14 },
+    kort: { borderRadius: 20, overflow: 'hidden', backgroundColor: kort },
+    rad: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 16, paddingVertical: 10 },
     konto: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     pil: { borderRadius: 16, backgroundColor: knapp, height: 40, width: 28, alignItems: 'center', justifyContent: 'center' },
     administrer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, minHeight: 44, paddingHorizontal: 12, backgroundColor: knapp, borderRadius: 26 },
     spor: { backgroundColor: spor, borderRadius: 4, marginTop: 3 },
     lenke: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' },
-    skille: { height: 1, backgroundColor: knapp },
+    skille: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 65 },
   });
 });

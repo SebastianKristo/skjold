@@ -1,3 +1,5 @@
+import { nyLåstMappe } from './Laast';
+import { MenuBadge } from './MenuBadge';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
@@ -25,18 +27,19 @@ function items(dir: string): Item[] {
   return [
     // Kontor øverst (lengst fra tommelen), så det vanligste nederst, nærmest knappen.
     ...kontorNå().ny.map((slag) => ({ key: slag, icon: SLAG[slag].ikon, label: SLAG[slag].navn, run: () => nyIKontor(slag, dir) })),
-    { key: 'prosjekt', icon: 'project', label: 'Prosjekt', run: async () => { const p = await newProject(); if (p) router.push({ pathname: '/prosjekt', params: { id: p.id } }); } },
+    { key: 'prosjekt', icon: 'project', label: 'Nytt prosjekt', run: async () => { const p = await newProject(); if (p) router.push({ pathname: '/prosjekt', params: { id: p.id } }); } },
+    { key: 'laast', icon: 'lock', label: 'Ny låst mappe', run: async () => { await nyLåstMappe(dir); } },
     { key: 'bilder', icon: 'image', label: 'Bilder og video', run: async () => enqueue(dir, await pickPhotos()) },
     { key: 'kamera', icon: 'camera', label: 'Ta bilde', run: async () => enqueue(dir, await takePhoto()) },
-    { key: 'skann', icon: 'scan', label: 'Skann', run: () => scanDocument(dir) },
-    { key: 'last-opp', icon: 'upload', label: 'Last opp', run: async () => enqueue(dir, await pickFiles()) },
-    { key: 'mappe', icon: 'folderPlus', label: 'Mappe', run: () => newFolder(dir) },
+    { key: 'skann', icon: 'scan', label: 'Skann dokument', run: () => scanDocument(dir) },
+    { key: 'last-opp', icon: 'upload', label: 'Last opp filer', run: async () => enqueue(dir, await pickFiles()) },
+    { key: 'mappe', icon: 'folderPlus', label: 'Ny mappe', run: () => newFolder(dir) },
   ];
 }
 
 /** FAB og «Ny»-menyen. `bottom` er avstanden fra skjermkanten til plussknappen. */
 export function Fab({ dir, bottom, right }: { dir: string; bottom: number; right: number }) {
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const s = S();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Item[]>([]);
@@ -49,7 +52,7 @@ export function Fab({ dir, bottom, right }: { dir: string; bottom: number; right
     Animated.parallel([
       Animated.timing(t, { ...cfg, useNativeDriver: NATIVE }),
       Animated.timing(r, { ...cfg, useNativeDriver: false }),
-    ]).start(() => done?.());
+    ]).start(({ finished }) => { if (finished) done?.(); });
   };
 
   const show = () => {
@@ -81,7 +84,7 @@ export function Fab({ dir, bottom, right }: { dir: string; bottom: number; right
 
       <View pointerEvents="box-none" style={[s.stack, { bottom, right }]}>
         {open ? (
-          <ScrollView style={{ maxHeight: Math.max(56, height - bottom - FAB - 72) }} contentContainerStyle={s.menu} accessibilityRole="menu">
+          <ScrollView style={{ width: Math.min(285, width - right - 16), maxHeight: Math.max(56, height - bottom - FAB - 72), backgroundColor: colors.card, borderRadius: 24 }} contentContainerStyle={s.menu} accessibilityRole="menu">
             {list.map((x, i) => {
               // Nederste knapp kommer først, så de vokser oppover fra +.
               const steg = (list.length - 1 - i) * 0.08;
@@ -89,8 +92,8 @@ export function Fab({ dir, bottom, right }: { dir: string; bottom: number; right
               return (
                 <Animated.View key={x.key} style={{ opacity: inn, transform: [{ translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [LISTE.fra, 0] }) }, { scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
                   <Pressable onPress={run(x.run)} style={s.item} accessibilityRole="menuitem" accessibilityLabel={x.label}>
-                    <Icon name={x.icon} size={20} color={colors.accentText} strokeWidth={2} />
-                    <T size={14.5} weight="semibold">{x.label}</T>
+                    <MenuBadge icon={x.icon} size={34} />
+                    <T style={{ flex: 1 }} size={14.5} weight="medium">{x.label}</T>
                   </Pressable>
                 </Animated.View>
               );
@@ -118,11 +121,10 @@ export function Fab({ dir, bottom, right }: { dir: string; bottom: number; right
 
 const S = themed(() => StyleSheet.create({
   stack: { position: 'absolute', elevation: 7, alignItems: 'flex-end', gap: 10 },
-  menu: { alignItems: 'flex-end', gap: 10 },
+  menu: { padding: 8, gap: 3 },
   item: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingLeft: 16, paddingRight: 20, borderRadius: 24,
-    backgroundColor: colors.tabbar, borderWidth: 1, borderColor: tint(colors.accent, 0.22),
-    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3,
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52,
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.card2,
   },
   fab: {
     width: FAB, height: FAB, backgroundColor: colors.accent, overflow: 'hidden',

@@ -32,7 +32,8 @@ export default function Search() {
       title={title}
       back={!wide || Boolean(p.type)}
       load={() => (active ? api.client.search(dq, type || undefined, { source: 'all' }) : Promise.resolve([]))}
-      deps={[dq, type]}
+      deps={[q.trim(), type]}
+      enabled={q.trim() === dq}
       showPath
       filters={false}
       empty={active ? { icon: 'search', title: 'Fant ingenting', text: dq ? `Ingen filer eller mapper heter noe med «${dq}».` : 'Ingen filer av denne typen ennå.' } : { icon: 'search', title: 'Søk i Drive', text: 'Skriv et navn, eller en del av et navn. Velg en type for å se alt av den typen.' }}

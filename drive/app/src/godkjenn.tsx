@@ -1,5 +1,6 @@
+import { reduserBevegelse } from './bevegelse';
 import { useEffect, useState } from 'react';
-import { AppState, Modal, Platform, StyleSheet, View } from 'react-native';
+import { AppState, Modal, ScrollView, useWindowDimensions, Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from './components/Trykk';
 import { GlassView } from 'expo-glass-effect';
 import { Haptics } from './haptikk';
@@ -85,7 +86,8 @@ const klokke = (t: number) => new Date(t * 1000).toLocaleTimeString('nb-NO', { h
 export function ErDetDeg({ f, compact }: { f: Ventende; compact?: boolean }) {
   const [opptatt, setOpptatt] = useState(false);
   const trykk = async (s: number | 'avvis') => { setOpptatt(true); await svarGodkjenn(f, s); setOpptatt(false); };
-  const d = compact ? 64 : 78;
+  const { width } = useWindowDimensions();
+  const d = Math.max(48, Math.min(compact ? 64 : 78, Math.floor((width - 120) / Math.max(1, f.valg.length))));
   return (
     <View style={{ alignItems: 'center', gap: 10 }}>
       {!compact ? (
@@ -97,7 +99,7 @@ export function ErDetDeg({ f, compact }: { f: Ventende; compact?: boolean }) {
       <T size={14.5} color={colors.text} style={{ textAlign: 'center' }}>Noen prøver å logge inn på Skjold-kontoen din.</T>
       <T size={12.5} mono color={colors.dim} style={{ textAlign: 'center' }}>{f.navn}{f.sted ? ` · ${f.sted}` : ''} · {klokke(f.t)}</T>
       <T size={14} color={colors.dim} style={{ textAlign: 'center', marginTop: 2 }}>Trykk tallet som vises på den andre skjermen.</T>
-      <View style={{ flexDirection: 'row', gap: 14, marginVertical: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginVertical: 8 }}>
         {f.valg.map((x) => (
           <Pressable key={x} disabled={opptatt} onPress={() => void trykk(x)} accessibilityRole="button" accessibilityLabel={`Tallet ${x}`}
             style={(p) => [{ width: d, height: d, borderRadius: d / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong },
@@ -118,9 +120,11 @@ export function GodkjennHost() {
   const ferdig = useStore(besvart);
   const f = s?.ventende.find((x) => !ferdig.includes(x.rid));
   if (!f) return null;
-  const innhold = <ErDetDeg key={f.rid} f={f} />;
+  const innhold = <ScrollView key={f.rid} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingVertical: 24, paddingHorizontal: 18 }}>
+    <ErDetDeg f={f} />
+  </ScrollView>;
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={() => besvart.set((l) => [...l, f.rid])} supportedOrientations={['portrait', 'landscape']} statusBarTranslucent>
+    <Modal transparent visible animationType={reduserBevegelse() ? 'none' : 'fade'} onRequestClose={() => besvart.set((l) => [...l, f.rid])} supportedOrientations={['portrait', 'landscape']} statusBarTranslucent>
       <View style={st.slor} accessibilityViewIsModal>
         {hasLiquidGlass ? (
           <GlassView glassEffectStyle="regular" colorScheme={currentScheme()} style={st.kort}>{innhold}</GlassView>
@@ -134,5 +138,5 @@ export function GodkjennHost() {
 
 const st = StyleSheet.create({
   slor: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  kort: { width: '100%', maxWidth: 400, borderRadius: 30, paddingVertical: 30, paddingHorizontal: 22, overflow: 'hidden' },
+  kort: { width: '100%', maxWidth: 400, borderRadius: 30, maxHeight: '100%', overflow: 'hidden' },
 });

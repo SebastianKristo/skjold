@@ -1,8 +1,9 @@
+import { useFilvalg, type Filvalg } from './Filvalg';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { FlatList, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { openEntry, remember } from '../actions';
+import { remember } from '../actions';
 import { api } from '../api';
 import { delingsdato, deltMed, finnDelinger, type Deling } from '../core/delinger';
 import { formatDate } from '../core/format';
@@ -79,6 +80,7 @@ function Delinger({ utgående, meny, søk, nyeste, ruter, antall, bredde }: {
   utgående: boolean; meny: Meny; søk: string; nyeste: boolean; ruter: boolean; antall: number; bredde: number;
 }) {
   const bunn = useBottomInset();
+  const valg = useFilvalg();
   const q = useQuery<Deling[]>(async () => {
     if (utgående) return api.client.myShares();
     const filer = await api.client.sharedWithMe();
@@ -87,12 +89,12 @@ function Delinger({ utgående, meny, søk, nyeste, ruter, antall, bredde }: {
   }, []);
   if (!q.data) return q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : <Loading />;
   const data = finnDelinger(q.data, søk, nyeste);
-  return <FlatList key={antall} numColumns={antall} data={data} keyExtractor={d => d.id}
+  return <View style={{ flex: 1 }}><FlatList key={antall} numColumns={antall} data={data} keyExtractor={d => d.id}
     onRefresh={q.reload} refreshing={q.loading} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
-    contentContainerStyle={{ paddingBottom: bunn + 28, flexGrow: 1 }} columnWrapperStyle={antall > 1 ? { gap: 12 } : undefined}
+    contentContainerStyle={{ paddingBottom: bunn + (valg.active ? 96 : 28), flexGrow: 1 }} columnWrapperStyle={antall > 1 ? { gap: 12 } : undefined}
     ListEmptyComponent={<Empty icon="users" title={søk.trim() ? 'Ingen treff' : utgående ? 'Du har ikke delt noe ennå' : 'Ingen har delt noe med deg'}
       text={søk.trim() ? 'Prøv et annet filnavn eller navn på en person.' : 'Delte filer og mapper vises her.'} />}
-    renderItem={({ item }) => <Delingsrad d={item} meny={meny} bredde={ruter ? (bredde + 12) / antall - 12 : undefined} />} />;
+    renderItem={({ item }) => <Delingsrad valg={valg} d={item} meny={meny} bredde={ruter ? (bredde + 12) / antall - 12 : undefined} />} />{valg.bar}</View>;
 }
 
 const merker: Record<string, string> = {
@@ -107,7 +109,7 @@ function Initialer({ navn }: { navn: string }) {
   </View>;
 }
 
-function Delingsrad({ d, meny, bredde }: { d: Deling; meny: Meny; bredde?: number }) {
+function Delingsrad({ valg, d, meny, bredde }: { valg: Filvalg; d: Deling; meny: Meny; bredde?: number }) {
   const ut = 'file_id' in d;
   const fil: Entry = ut ? { name: d.name, path: d.path, type: d.type, id: d.file_id, size: 0, mime: '', mtime: 0, etag: '', starred: false, shared: true, has_thumb: false } : d;
   const navn = deltMed(d);
@@ -122,7 +124,7 @@ function Delingsrad({ d, meny, bredde }: { d: Deling; meny: Meny; bredde?: numbe
   const merke = fil.type === 'file' && !rute ? merker[ext] : undefined;
   return <View style={rute ? [s.kort, { width: bredde, backgroundColor: colors.card }] : s.rad}>
     <Pressable accessibilityRole="button" accessibilityLabel={[d.name, detaljer, tilgang].join(', ')}
-      onPress={() => openEntry(fil)} onLongPress={mer} style={rute ? s.rute : [s.rad, s.linje]}>
+      {...valg.handlers(fil)} style={[rute ? s.rute : [s.rad, s.linje], valg.style(fil)]}>
       <View style={[s.ikon, { backgroundColor: colors.card2 }, rute && s.stort]}>
         {merke ? <View style={[s.merke, { backgroundColor: merke }]}>
           <T size={10} weight="bold" color="#171719" maxFontSizeMultiplier={1.15}>{ext.slice(0, 3).toUpperCase()}</T>
@@ -147,7 +149,7 @@ const s = StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center' },
   søk: { marginVertical: 14, paddingHorizontal: 16, gap: 10, borderRadius: 25 },
   valg: { borderRadius: 24, padding: 4 },
-  fane: { flex: 1, minHeight: 36, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
+  fane: { flex: 1, minHeight: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
   pil: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
   linje: { flex: 1, minHeight: 72, paddingVertical: 8, paddingLeft: 16, gap: 12 },
   ikon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

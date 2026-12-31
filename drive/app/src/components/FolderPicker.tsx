@@ -1,12 +1,14 @@
+import { reduserBevegelse } from '../bevegelse';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { api } from '../api';
 import { breadcrumbs, isInside, joinPath, nameError } from '../core/paths';
 import { sortEntries } from '../core/sort';
 import type { Entry } from '../core/types';
 import { colors, radius, themed } from '../theme';
-import { prompt } from './Dialog';
+import { Field } from './ui';
+import { MenuBadge } from './MenuBadge';
 import { Icon } from './Icon';
 import { Button, T } from './ui';
 
@@ -27,9 +29,12 @@ export function FolderPickerHost() {
   const [path, setPath] = useState('/');
   const [list, setList] = useState<Entry[] | null>(null);
   const [error, setError] = useState('');
+  const [draft, edit] = useState<string | null>(null);
+  const [saving, save] = useState(false);
+  const [draftError, warn] = useState('');
   const [tick, setTick] = useState(0);
 
-  useEffect(() => { if (req) setPath(req.exclude && isInside(req.start, req.exclude) ? '/' : req.start); }, [req]);
+  useEffect(() => { edit(null); warn(''); if (req) setPath(req.exclude && isInside(req.start, req.exclude) ? '/' : req.start); }, [req]);
   useEffect(() => {
     if (!req) return;
     let alive = true;
@@ -47,17 +52,44 @@ export function FolderPickerHost() {
   const crumbs = breadcrumbs(path);
 
   const mkdir = async () => {
-    const name = await prompt('Ny mappe', { ok: 'Lag mappe', placeholder: 'Navn på mappen' });
-    if (!name || nameError(name)) return;
-    try { await api.client.mkdir(joinPath(path, name)); setPath(joinPath(path, name)); setTick((t) => t + 1); } catch (e) { setError((e as Error).message); }
+    const name = draft?.trim() ?? '';
+    if (saving || nameError(name)) return;
+    save(true);
+    try {
+      const child = joinPath(path, name);
+      await api.client.mkdir(child);
+      if (current !== req) return;
+      setPath(child);
+      edit(null);
+      setTick(t => t + 1);
+    } catch (e) { if (current === req) warn((e as Error).message); }
+    finally { save(false); }
   };
 
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={() => close(null)} supportedOrientations={['portrait', 'landscape']}>
-      <View style={st.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => close(null)} accessibilityLabel="Lukk" />
+    <Modal transparent visible animationType={reduserBevegelse() ? 'none' : 'fade'} onRequestClose={() => {
+      if (saving) return;
+      if (draft !== null) edit(null);
+      else close(null);
+    }} supportedOrientations={['portrait', 'landscape']}>
+      <KeyboardAvoidingView style={st.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable style={StyleSheet.absoluteFill} disabled={saving} onPress={() => close(null)} accessibilityLabel="Lukk" />
         <View style={st.box} accessibilityViewIsModal>
-          <T weight="semibold" size={18}>{req.title}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <MenuBadge icon={draft === null ? 'move' : 'folderPlus'} />
+            <T style={{ flex: 1 }} weight="semibold" size={18}>{draft === null ? req.title : 'Ny mappe'}</T>
+          </View>
+          {draft !== null ? <>
+            <ScrollView style={{ flexGrow: 0, marginTop: 12 }} keyboardShouldPersistTaps="handled">
+              <Field label={crumbs[crumbs.length - 1]?.name} placeholder="Navn på mappen" autoFocus value={draft}
+                onChangeText={v => { edit(v); warn(''); }} editable={!saving} onSubmitEditing={() => void mkdir()} />
+              {draftError || (draft && nameError(draft)) ? <T color={colors.danger} size={13}>{draftError || nameError(draft)}</T> : null}
+            </ScrollView>
+            <View style={st.buttons}>
+              <Button title="Avbryt" variant="secondary" small disabled={saving} onPress={() => edit(null)} />
+              <Button title="Lag mappe" small disabled={!!nameError(draft)} loading={saving} onPress={() => void mkdir()} />
+            </View>
+          </> : <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10, flexGrow: 0 }} contentContainerStyle={{ alignItems: 'center', gap: 4 }}>
             {crumbs.map((c, i) => (
               <View key={c.path} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -77,7 +109,7 @@ export function FolderPickerHost() {
                 const off = Boolean(req.exclude && isInside(f.path, req.exclude));
                 return (
                   <Pressable key={f.id} disabled={off} onPress={() => setPath(f.path)} style={(p) => [st.row, off && { opacity: 0.35 }, (p.pressed || (p as { hovered?: boolean }).hovered) && { backgroundColor: colors.card3 }]} accessibilityRole="button">
-                    <Icon name="folder" size={20} color={colors.accent} />
+                    <MenuBadge icon="folder" size={32} />
                     <T size={15} style={{ flex: 1 }} numberOfLines={1}>{f.name}</T>
                     <Icon name="chevronRight" size={16} color={colors.faint} />
                   </Pressable>
@@ -86,21 +118,22 @@ export function FolderPickerHost() {
             </ScrollView>
           </View>
           <View style={st.buttons}>
-            <Button title="Ny mappe" icon="folderPlus" variant="ghost" small onPress={mkdir} />
+            <Button title="Ny mappe" icon="folderPlus" variant="ghost" small disabled={blocked || !list || !!error} onPress={() => { warn(''); edit(''); }} />
             <View style={{ flex: 1 }} />
             <Button title="Avbryt" variant="ghost" small onPress={() => close(null)} />
-            <Button title={req.ok} small disabled={blocked} onPress={() => close(path)} />
+            <Button title={req.ok} small disabled={blocked || !list || !!error} onPress={() => close(path)} />
           </View>
+          </>}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const ST_ = themed(() => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: 16 },
   box: { width: '100%', maxWidth: 480, maxHeight: '86%', backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 18 },
-  list: { marginTop: 12, height: 320, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, height: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  list: { marginTop: 12, height: 300, flexShrink: 1, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 54, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, flexWrap: 'wrap' },
 }));

@@ -1,3 +1,4 @@
+import { MenuBadge } from './MenuBadge';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Haptics } from '../haptikk';
@@ -18,7 +19,12 @@ type Req =
 
 let current: Req | null = null;
 const ls = new Set<() => void>();
-const set = (r: Req | null) => { current = r; ls.forEach((l) => l()); };
+const queue: Req[] = [];
+const set = (r: Req | null) => {
+  if (r && current) { queue.push(r); return; }
+  current = r ?? queue.shift() ?? null;
+  ls.forEach(l => l());
+};
 
 export function confirm(title: string, text?: string, opts: { ok?: string; danger?: boolean } = {}): Promise<boolean> {
   return new Promise((resolve) => set({ kind: 'confirm', title, text, ok: opts.ok ?? 'OK', danger: opts.danger, resolve }));
@@ -49,16 +55,21 @@ export function DialogHost() {
   if (!req) return null;
   const boks = { opacity: inn, transform: [{ scale: reduserBevegelse() ? 1 : inn.interpolate({ inputRange: [0, 1], outputRange: [SKALA_FRA, 1] }) }] };
   const close = (v: unknown) => {
+    if (current !== req) return;
     set(null);
     (req.resolve as (x: unknown) => void)(v);
   };
   const cancelValue = req.kind === 'confirm' ? false : null;
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={() => close(cancelValue)} supportedOrientations={['portrait', 'landscape']}>
+    <Modal transparent visible animationType={reduserBevegelse() ? 'none' : 'fade'} onRequestClose={() => close(cancelValue)} supportedOrientations={['portrait', 'landscape']}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => close(cancelValue)} accessibilityLabel="Lukk" />
         <Animated.View style={[st.box, boks]} accessibilityViewIsModal>
-          <T weight="semibold" size={18}>{req.title}</T>
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+            <MenuBadge size={42} icon={req.kind === 'prompt' ? 'edit' : req.kind === 'choose' ? 'list' : 'info'} danger={req.kind === 'confirm' && req.danger} />
+            <T weight="semibold" size={19} style={{ flex: 1, letterSpacing: -0.5 }}>{req.title}</T>
+          </View>
           {req.text ? <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>{req.text}</T> : null}
           {req.kind === 'prompt' ? (
             <TextInput
@@ -69,25 +80,26 @@ export function DialogHost() {
               placeholderTextColor={colors.faint}
               keyboardAppearance={currentScheme()}
               onSubmitEditing={() => value.trim() && close(value.trim())}
-              style={st.input}
+              returnKeyType="done" selectTextOnFocus style={st.input}
               accessibilityLabel={req.title}
             />
           ) : null}
           {req.kind === 'choose' ? (
-            <ScrollView style={{ maxHeight: 380, marginTop: 12 }}>
+            <View style={{ marginTop: 14, borderRadius: radius.lg, backgroundColor: colors.card2 }}>
               {req.choices.map((c) => (
                 <Pressable key={c.value} onPress={() => close(c.value)} style={(p) => [st.choice, ((p as { hovered?: boolean }).hovered || p.pressed) && { backgroundColor: colors.card3 }]} accessibilityRole="button">
-                  {c.icon ? <Icon name={c.icon} size={18} color={c.color ?? colors.accent} fill={c.color && c.icon !== 'plus' ? `${c.color}40` : undefined} /> : null}
+                  {c.icon ? <MenuBadge icon={c.icon} color={c.color} size={32} /> : null}
                   <View style={{ flex: 1 }}>
                     <T size={15}>{c.label}</T>
                     {c.subtitle ? <T size={12} color={colors.dim}>{c.subtitle}</T> : null}
                   </View>
                 </Pressable>
               ))}
-            </ScrollView>
+            </View>
           ) : null}
+          </ScrollView>
           <View style={st.buttons}>
-            <Button title="Avbryt" variant="ghost" small onPress={() => close(cancelValue)} />
+            <Button title="Avbryt" variant="secondary" small onPress={() => close(cancelValue)} />
             {req.kind === 'confirm' ? <Button title={req.ok} variant={req.danger ? 'danger' : 'primary'} small onPress={() => close(true)} /> : null}
             {req.kind === 'prompt' ? <Button title={req.ok} small disabled={!value.trim()} onPress={() => close(value.trim())} /> : null}
           </View>
@@ -121,11 +133,11 @@ export function ToastHost() {
 }
 
 const ST_ = themed(() => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  box: { width: '100%', maxWidth: 420, backgroundColor: material ? colors.card2 : colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
+  backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  box: { width: '100%', maxWidth: 440, maxHeight: '94%', backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, padding: 20 },
   input: { marginTop: 14, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.accentDeep, backgroundColor: colors.bg, color: colors.text, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 15, outlineStyle: 'none' } as never,
-  buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
-  choice: { minHeight: material ? 52 : undefined, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, borderRadius: radius.md },
+  buttons: { flexWrap: 'wrap', flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
+  choice: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, borderRadius: radius.md },
   toastWrap: { position: 'absolute', left: 0, right: 0, bottom: 110, alignItems: 'center' },
   toast: { backgroundColor: colors.card3, borderRadius: radius.pill, paddingHorizontal: 18, paddingVertical: 11, borderWidth: 1, borderColor: colors.lineStrong, maxWidth: '90%' },
 }));

@@ -88,7 +88,7 @@ export function Toppfelt(p: ToppfeltProps) {
               {p.ikoner.map((x) => (
                 <Pressable key={x.label} onPress={x.onPress} trykk={!hasLiquidGlass} style={[{ width: 44, height: k }, midt]} accessibilityRole="button" accessibilityLabel={x.label} accessibilityState={{ selected: Boolean(x.aktiv) }}>
                   {Platform.OS === 'ios' && (x.icon === 'plus' || x.icon === 'grid' || x.icon === 'list')
-                    ? <SymbolView name={x.icon === 'plus' ? 'plus' : 'line.3.horizontal.decrease'} size={21} weight="bold" tintColor={x.aktiv ? colors.accentText : colors.text} />
+                    ? <SymbolView name={x.icon === 'plus' ? 'plus' : x.icon === 'grid' ? 'square.grid.2x2' : 'list.bullet'} size={21} weight="bold" tintColor={x.aktiv ? colors.accentText : colors.text} />
                     : <Icon name={x.icon} size={21} color={x.aktiv ? colors.accentText : colors.text} />}
                 </Pressable>
               ))}

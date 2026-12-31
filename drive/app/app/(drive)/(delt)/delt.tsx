@@ -1,6 +1,7 @@
+import { useFilvalg, type Filvalg } from '../../../src/components/Filvalg';
 import { DeltIOS } from '../../../src/components/DeltIOS';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Platform, RefreshControl, ScrollView, Share as RNShare, View } from 'react-native';
+import { Platform, RefreshControl, SectionList, Share as RNShare, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import * as Clipboard from 'expo-clipboard';
 import { openEntry, remember } from '../../../src/actions';
@@ -31,7 +32,7 @@ export default function Shared() {
       <Header title="Delt" back={false} />
       <View style={{ flexDirection: 'row', marginHorizontal: 16, marginBottom: 12, padding: 3, borderRadius: 22, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, maxWidth: wide ? 420 : undefined }}>
         {([['meg', 'Delt med meg'], ['lenker', 'Delt av meg']] as [Tab, string][]).map(([k, l]) => (
-          <Pressable key={k} onPress={() => router.setParams({ vis: k })} style={{ flex: 1, height: material ? 46 : 36, borderRadius: material ? 26 : 18, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === k ? (material ? colors.accentSoft : colors.card3) : 'transparent' }} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+          <Pressable key={k} onPress={() => router.setParams({ vis: k })} style={{ flex: 1, minHeight: material ? 48 : 44, borderRadius: material ? 26 : 18, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === k ? (material ? colors.accentSoft : colors.card3) : 'transparent' }} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
             <T size={13.5} weight={tab === k ? 'semibold' : 'medium'} color={tab === k ? colors.text : colors.dim}>{l}</T>
           </Pressable>
         ))}
@@ -42,30 +43,39 @@ export default function Shared() {
 }
 
 function WithMe() {
+  const valg = useFilvalg();
   const bottom = useBottomInset();
   const q = useQuery(async () => { const r = await api.client.sharedWithMe(); remember(r); return r; }, []);
   if (q.error && !q.data) return <ErrorView message={q.error} onRetry={q.reload} />;
   if (!q.data) return <Loading />;
-  if (!q.data.length) return <Empty icon="users" title="Ingen har delt noe med deg" text="Når andre på serveren deler filer eller mapper med deg, ser du dem her." />;
   const groups = groupByTime([...q.data].sort((a, b) => (b.shared_at ?? b.mtime) - (a.shared_at ?? a.mtime)), (e) => e.shared_at ?? e.mtime);
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottom + 40 }} refreshControl={<RefreshControl refreshing={q.loading} onRefresh={q.reload} tintColor={colors.accent} />}>
-      {groups.map((g) => (
-        <View key={g.title} style={{ marginBottom: 18 }}>
-          <T size={11} mono color={colors.dim} style={{ letterSpacing: 1.4, marginBottom: 8 }}>{g.title.toUpperCase()}</T>
-          <View style={{ borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
-            {g.items.map((e, i) => <SharedRow key={e.id} e={e} last={i === g.items.length - 1} />)}
-          </View>
+    <View style={{ flex: 1 }}><SectionList<Entry>
+      sections={groups.map(g => ({ title: g.title, data: g.items }))}
+      keyExtractor={item => item.id}
+      stickySectionHeadersEnabled={false}
+      contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: bottom + (valg.active ? 96 : 40) }}
+      refreshControl={<RefreshControl refreshing={q.loading} onRefresh={q.reload} tintColor={colors.accent} />}
+      ListEmptyComponent={<Empty icon="users" title="Ingen har delt noe med deg" text="Når andre på serveren deler filer eller mapper med deg, ser du dem her." />}
+      renderSectionHeader={({ section }) => (
+        <T size={11} mono color={colors.dim} style={{ letterSpacing: 1.4, marginBottom: 8 }}>{section.title.toUpperCase()}</T>
+      )}
+      renderItem={({ item, index, section }) => (
+        <View style={{ backgroundColor: colors.card, overflow: 'hidden',
+          ...(index === 0 && { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }),
+          ...(index === section.data.length - 1 && { borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, marginBottom: 18 }),
+        }}>
+          <SharedRow valg={valg} e={item} last={index === section.data.length - 1} />
         </View>
-      ))}
-    </ScrollView>
+      )}
+    />{valg.bar}</View>
   );
 }
 
-function SharedRow({ e, last }: { e: Entry; last: boolean }) {
+function SharedRow({ valg, e, last }: { valg: Filvalg; e: Entry; last: boolean }) {
   return (
-    <Pressable onPress={() => openEntry(e)} onLongPress={() => showActions(e)} accessibilityRole="button" accessibilityLabel={e.name}
-      style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 4, minHeight: 68, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.line }, p.pressed && { backgroundColor: colors.card2 }]}>
+    <Pressable {...valg.handlers(e)} accessibilityRole="button" accessibilityLabel={e.name}
+      style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 4, minHeight: 68, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.line }, valg.style(e), p.pressed && { backgroundColor: colors.card2 }]}>
       <View>
         <FileIcon entry={e} size={42} />
         <View style={{ position: 'absolute', right: -6, bottom: -4 }}>
@@ -102,20 +112,20 @@ const act = async (x: MyShare) => {
 };
 
 function MyLinks() {
+  const valg = useFilvalg();
   const bottom = useBottomInset();
   const q = useQuery(() => api.client.myShares(), []);
   if (q.error && !q.data) return <ErrorView message={q.error} onRetry={q.reload} />;
   if (!q.data) return <Loading />;
-  if (!q.data.length) return <Empty icon="link" title="Du har ikke delt noe ennå" text="Trykk ⋯ på en fil eller mappe og velg «Del lenke». Lenkene du lager, og det du deler med andre, ser du her." />;
   const links = q.data.filter((x) => x.kind === 'link');
   const people = q.data.filter((x) => x.kind === 'user');
 
-  const row = (x: MyShare, i: number, a: MyShare[]) => {
+  const row = (x: MyShare, i: number, a: readonly MyShare[]) => {
     const exp = x.expires_at ? formatDate(typeof x.expires_at === 'string' ? Date.parse(x.expires_at) : x.expires_at) : null;
     const fake = { id: x.file_id, name: x.name, path: x.path, type: x.type, size: 0, mime: '', mtime: 0, etag: '', starred: false, shared: true, has_thumb: false } as Entry;
     return (
-      <Pressable key={x.id} onPress={() => void act(x)} accessibilityRole="button" accessibilityLabel={x.name}
-        style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 12, minHeight: 64, borderBottomWidth: i === a.length - 1 ? 0 : 1, borderBottomColor: colors.line }, p.pressed && { backgroundColor: colors.card2 }]}>
+      <Pressable key={x.id} {...valg.handlers(fake)} accessibilityRole="button" accessibilityLabel={x.name}
+        style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 12, minHeight: 64, borderBottomWidth: i === a.length - 1 ? 0 : 1, borderBottomColor: colors.line }, valg.style(fake), p.pressed && { backgroundColor: colors.card2 }]}>
         {x.type === 'folder' ? <FolderGlyph size={40} /> : <FileIcon entry={fake} size={40} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <T size={14.5} weight="medium" numberOfLines={1}>{x.name}</T>
@@ -123,25 +133,31 @@ function MyLinks() {
             {x.kind === 'link' ? `${x.role === 'editor' ? 'Kan endre' : 'Kan se'}${x.has_password ? ' · passord' : ''}${exp ? ` · utløper ${exp}` : ''}` : `${x.user_name ?? 'En annen'} · ${x.role === 'editor' ? 'kan endre' : 'kan se'}`}
           </T>
         </View>
+        <IconButton icon="more" label={`Mer for ${x.name}`} onPress={() => void act(x)} />
         <Icon name={x.kind === 'link' ? 'link' : 'users'} size={18} color={x.kind === 'link' ? colors.accentText : colors.dim} />
       </Pressable>
     );
   };
 
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottom + 40 }} refreshControl={<RefreshControl refreshing={q.loading} onRefresh={q.reload} tintColor={colors.accent} />}>
-      {links.length ? (
-        <View style={{ marginBottom: 18 }}>
-          <T size={11} mono color={colors.dim} style={{ letterSpacing: 1.4, marginBottom: 8 }}>LENKER</T>
-          <View style={{ borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>{links.map(row)}</View>
+    <View style={{ flex: 1 }}><SectionList<MyShare>
+      sections={[{ title: 'LENKER', data: links }, { title: 'MED ANDRE', data: people }].filter(g => g.data.length)}
+      keyExtractor={item => item.id}
+      stickySectionHeadersEnabled={false}
+      contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: bottom + (valg.active ? 96 : 40) }}
+      refreshControl={<RefreshControl refreshing={q.loading} onRefresh={q.reload} tintColor={colors.accent} />}
+      ListEmptyComponent={<Empty icon="link" title="Du har ikke delt noe ennå" text="Trykk ⋯ på en fil eller mappe og velg «Del lenke». Lenkene du lager, og det du deler med andre, ser du her." />}
+      renderSectionHeader={({ section }) => (
+        <T size={11} mono color={colors.dim} style={{ letterSpacing: 1.4, marginBottom: 8 }}>{section.title.toUpperCase()}</T>
+      )}
+      renderItem={({ item, index, section }) => (
+        <View style={{ backgroundColor: colors.card, overflow: 'hidden',
+          ...(index === 0 && { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }),
+          ...(index === section.data.length - 1 && { borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, marginBottom: 18 }),
+        }}>
+          {row(item, index, section.data)}
         </View>
-      ) : null}
-      {people.length ? (
-        <View>
-          <T size={11} mono color={colors.dim} style={{ letterSpacing: 1.4, marginBottom: 8 }}>MED ANDRE</T>
-          <View style={{ borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>{people.map(row)}</View>
-        </View>
-      ) : null}
-    </ScrollView>
+      )}
+    />{valg.bar}</View>
   );
 }

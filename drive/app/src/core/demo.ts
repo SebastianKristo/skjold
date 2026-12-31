@@ -79,9 +79,14 @@ export function nyDemo(kontor = false) {
     if (rad) {
       if (sti==='/api/files' && metode==='GET') return svar({folder:rad,entries:aktive.filter(r=>(r.path.slice(0,r.path.lastIndexOf('/')) || '/')===rad.path)});
       if (sti==='/api/files/download') return new Response(rad.innhold);
-      if (sti==='/api/files/info') return svar({entry:rad});
+      if (sti==='/api/files/info') return svar({ ...rad, pinned: pins.has(rad.id) });
       if (sti==='/api/files/star') { rad.starred=b.starred; return svar(rad); }
-      if (sti==='/api/files' && metode==='PATCH') { rad.color=b.color; return svar(rad); }
+      if (sti==='/api/files' && metode==='PATCH') {
+        if ('color' in b) rad.color = b.color;
+        if ('labels' in b) rad.labels = b.labels;
+        if ('starred' in b) rad.starred = b.starred;
+        return svar(rad);
+      }
       if (sti==='/api/files/rename') {
         const fra=rad.path, til=fra.slice(0,fra.lastIndexOf('/')+1)+b.name;
         if (aktive.some(r=>r.path===til)) return svar({error:'Navnet er i bruk'},409);

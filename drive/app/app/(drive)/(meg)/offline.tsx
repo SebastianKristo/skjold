@@ -1,3 +1,5 @@
+import { confirm } from '../../../src/components/Dialog';
+import { toast } from '../../../src/store';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { seen } from '../../../src/actions';
@@ -18,7 +20,7 @@ export default function Offline() {
   const missing = files.filter((f) => !f.local).length;
   return (
     <View style={{ flex: 1 }}>
-      <Header title="Offline" back={!wide || fold} right={<IconButton icon="refresh" label="Synk nå" onPress={() => void syncOffline()} disabled={st.syncing} />} />
+      <Header title="Offline" back={!wide || fold} right={<IconButton icon="refresh" label="Synk nå" onPress={() => void syncOffline()} disabled={st.syncing || !st.pins.length} />} />
       <Page>
         <Card style={{ padding: 16, gap: 6 }}>
           <Kicker>På denne enheten</Kicker>
@@ -43,7 +45,10 @@ export default function Offline() {
                     if (single) { seen.set(single.id, { ...single, type: 'file', starred: false, shared: false, has_thumb: false }); router.push({ pathname: '/fil', params: { id: single.id } }); }
                     else router.push({ pathname: '/filer', params: { path: p } });
                   }}
-                  right={<IconButton icon="close" label={`Fjern ${baseName(p)} fra offline`} size={18} color={colors.dim} onPress={() => void removeOffline(p)} />}
+                  right={<IconButton icon="close" label={`Fjern ${baseName(p)} fra offline`} size={18} color={colors.dim} onPress={async () => {
+                    if (!await confirm('Fjern lokal kopi?', '«' + (baseName(p) || 'Min Drive') + '» blir fortsatt liggende på serveren.', { ok: 'Fjern fra offline', danger: true })) return;
+                    try { await removeOffline(p); } catch { toast('Kunne ikke fjerne den lokale kopien.'); }
+                  }} />}
                   last={i === st.pins.length - 1}
                 />
               );
