@@ -10,7 +10,7 @@ import type { App } from './app.js';
 import { sha256, type UserRow } from './auth.js';
 import { HttpError, baseUrl, contentDisposition, requireUser, sendFile, str, trygInlineType } from './http.js';
 import { mimeFor } from './mime.js';
-import { checkName, isHidden, normPath, receive, type Entry } from './store.js';
+import { baseName, freeFolderName, joinPath, parentPath, checkName, isHidden, normPath, receive, type Entry } from './store.js';
 import { rawBody, sortRows } from './routes/files.js';
 import { resolveTarget } from './access.js';
 import { fraHeader, lagSjekker } from './tjenestetoken.js';
@@ -559,7 +559,18 @@ export function diskRoutes(f: FastifyInstance, app: App) {
   f.post('/api/disks/:id/folder', async (req) => {
     const d = disk(req);
     const b = (req.body ?? {}) as Q;
-    return hub.entry(d, await hub.json(d.id, { op: 'mkdir', path: sti(b.path) }));
+    const path = sti(b.path);
+    const create = async (path: string) => hub.entry(d, await hub.json(d.id, { op: 'mkdir', path }));
+    try {
+      return await create(path);
+    } catch (e) {
+      if (b.conflict !== 'rename' || !(e instanceof HttpError && e.status === 409) || path === '/') throw e;
+      const dir = parentPath(path);
+      const list = await hub.json<{ entries: { name: string }[] }>(d.id, { op: 'list', path: dir });
+      const taken = new Set(list.entries.map(row => row.name));
+      if (!taken.has(baseName(path))) throw e;
+      return create(joinPath(dir, freeFolderName(baseName(path), n => taken.has(n))));
+    }
   });
 
   f.post('/api/disks/:id/move', async (req) => {

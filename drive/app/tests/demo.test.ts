@@ -1,3 +1,4 @@
+import { nyMappe } from '../src/nyMappe';
 import { it, expect } from 'vitest';
 import { DriveClient } from '../src/core/client';
 import { nyDemo } from '../src/core/demo';
@@ -16,4 +17,14 @@ it('bruker vanlige filoperasjoner i en isolert økt', async () => {
   await c.restoreTrash([x.id]);
   expect(await c.search('Prøve')).toHaveLength(1);
   expect(await start().search('Prøve')).toHaveLength(0);
+});
+
+it('velger neste ledige mappenavn også uten serverstøtte', async () => {
+  const c = new DriveClient({ base: 'https://demo.invalid', fetch: nyDemo().lokal });
+  const first = await nyMappe(c, '/Fjelltur', 'Ny mappe');
+  expect(first.path).toBe('/Fjelltur/Ny mappe');
+  expect((await nyMappe(c, '/Fjelltur', 'Ny mappe')).name).toBe('Ny mappe (1)');
+  expect((await nyMappe(c, '/Fjelltur', 'Ny mappe (1)')).name).toBe('Ny mappe (2)');
+  expect((await nyMappe(c, '/Fjelltur', 'Rute.txt')).name).toBe('Rute.txt (1)');
+  expect((await c.list(first.path)).folder.id).toBe(first.id);
 });

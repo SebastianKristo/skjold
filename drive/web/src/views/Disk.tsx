@@ -294,7 +294,11 @@ export function DiskView({ id, path }: { id: string; path: string }) {
       {preview && <Preview entry={preview.e} list={preview.list} onClose={() => setPreview(null)} />}
       {dialog === 'mappe' && (
         <Prompt title="Ny mappe" label="Navn" initial="Ny mappe" okLabel="Lag mappe" onClose={() => setDialog(null)}
-          onOk={(n) => void api.diskMkdir(id, join(path, n.trim())).then(() => { setDialog(null); reload(); }).catch(fail)} />
+          onOk={(n) => void api.diskMkdir(id, join(path, n.trim())).then((folder) => {
+            setDialog(null);
+            reload();
+            if (folder.name !== n.trim()) toast(`Mappen «${folder.name}» er laget`);
+          }).catch(fail)} />
       )}
       {dialog && typeof dialog === 'object' && (
         <Prompt title="Gi nytt navn" label="Navn" initial={dialog.navn.name} okLabel="Lagre" onClose={() => setDialog(null)}

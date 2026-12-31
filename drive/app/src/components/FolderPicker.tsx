@@ -3,7 +3,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { api } from '../api';
-import { breadcrumbs, isInside, joinPath, nameError } from '../core/paths';
+import { nyMappe } from '../nyMappe';
+import { breadcrumbs, isInside, nameError } from '../core/paths';
 import { sortEntries } from '../core/sort';
 import type { Entry } from '../core/types';
 import { colors, radius, themed } from '../theme';
@@ -56,10 +57,9 @@ export function FolderPickerHost() {
     if (saving || nameError(name)) return;
     save(true);
     try {
-      const child = joinPath(path, name);
-      await api.client.mkdir(child);
+      const child = await nyMappe(api.client, path, name);
       if (current !== req) return;
-      setPath(child);
+      setPath(child.path);
       edit(null);
       setTick(t => t + 1);
     } catch (e) { if (current === req) warn((e as Error).message); }

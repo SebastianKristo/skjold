@@ -182,6 +182,17 @@ function stamp(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
 }
 
+export function freeFolderName(name: string, taken: (n: string) => boolean): string {
+  const stem = name.replace(/ \([1-9]\d*\)$/, '');
+  for (let i = 1; ; i++) {
+    const suffix = ` (${i})`;
+    let prefix = stem.slice(0, 255 - suffix.length);
+    while (Buffer.byteLength(prefix + suffix) > 255) prefix = prefix.slice(0, -1);
+    prefix = prefix.replace(/[\uD800-\uDBFF]$/, '');
+    if (!taken(prefix + suffix)) return prefix + suffix;
+  }
+}
+
 /** «rapport.pdf» → «rapport (konflikt fra Mac 2026-11-30 14.05).pdf» */
 export function conflictName(name: string, device: string | undefined, d = new Date()): string {
   const i = name.lastIndexOf('.');
@@ -398,11 +409,17 @@ export class Store {
     return row.id;
   }
 
-  async mkdir(ownerId: string, path: string): Promise<FileRow> {
+  async mkdir(ownerId: string, path: string, conflict: 'error' | 'rename' = 'error'): Promise<FileRow> {
     return this.lock(ownerId, async () => {
       if (path === '/') throw new HttpError(400, 'Roten finnes allerede');
       const existing = this.byPath(ownerId, path);
-      if (existing) throw new HttpError(409, `«${existing.name}» finnes allerede`);
+      if (existing) {
+        if (conflict !== 'rename') throw new HttpError(409, `«${existing.name}» finnes allerede`);
+        // Velg og opprett under samme lås. Punktum er en del av mappenavnet.
+        const dir = parentPath(path);
+        const name = freeFolderName(baseName(path), n => Boolean(this.byPath(ownerId, joinPath(dir, n))));
+        path = joinPath(dir, name);
+      }
       const id = await this.ensureFolder(ownerId, path);
       return this.byId(id!)!;
     });

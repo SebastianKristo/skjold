@@ -189,7 +189,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const b = (req.body ?? {}) as Q;
     const color = checkColor(b.color);
     const t = resolveTarget(store, u, b);
-    const row = await store.mkdir(t.ownerId, t.path);
+    const row = await store.mkdir(t.ownerId, t.path, b.conflict === 'rename' ? 'rename' : 'error');
     if (color) db.run('UPDATE files SET color = ? WHERE id = ?', color, row.id);
     return entry(store.byId(row.id)!, u);
   });
