@@ -475,7 +475,11 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
         {moving && <MoveDialog items={moving.items} copy={moving.copy} onClose={() => setMoving(null)} onDone={() => { setMoving(null); refresh(); }} />}
         {dialog?.kind === 'mappe' && (
           <Prompt title="Ny mappe" label="Navn" initial="Ny mappe" okLabel="Lag mappe" onClose={() => setDialog(null)}
-            onOk={(name) => void api.mkdir(dialog.target, name).then(() => { setDialog(null); refresh(); }).catch(fail)} />
+            onOk={(name) => void api.newFolder(dialog.target, name).then((folder) => {
+              setDialog(null);
+              refresh();
+              if (folder.name !== name) toast(`Mappen «${folder.name}» er laget`);
+            }).catch(fail)} />
         )}
         {dialog?.kind === 'nytt-dokument' && (
           <Prompt title={dialog.app === 'skriv' ? 'Nytt Skriv-dokument' : 'Ny Notat-side'} label="Tittel" initial="Uten tittel"

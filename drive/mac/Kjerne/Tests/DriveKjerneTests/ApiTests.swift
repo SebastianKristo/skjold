@@ -69,6 +69,13 @@ final class ApiTests: XCTestCase {
         XCTAssertEqual(r.value(forHTTPHeaderField: "X-Device-Name"), "Testmac")
     }
 
+    func testNyMappeBrukerNavnetFraServeren() async throws {
+        sett("POST /api/files/folder", 200, #"{"id":"m2","path":"/Ny mappe (1)","name":"Ny mappe (1)","type":"folder"}"#)
+        let e = try await api.lagMappe(.iMappe(id: rotId, navn: "Ny mappe"))
+        XCTAssertEqual(e.path, "/Ny mappe (1)")
+        XCTAssertEqual(e.id, "m2")
+    }
+
     func testOpplastingMedIfMatchOgKonfliktkopi() async throws {
         sett("PUT /api/files/upload", 200, #"{"id":"k2","name":"a (konflikt fra Testmac 2026-12-12).txt","path":"/a (konflikt fra Testmac 2026-12-12).txt","type":"file","etag":"ny"}"#)
         let fil = FileManager.default.temporaryDirectory.appendingPathComponent("opp-\(UUID().uuidString).txt")

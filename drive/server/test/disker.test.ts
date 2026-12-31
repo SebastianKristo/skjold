@@ -134,6 +134,8 @@ describe('eksterne disker (Skjold Drive Lager)', () => {
     expect(readFileSync(join(rot, 'del.txt'), 'utf8')).toBe('abcdef');
     expect((await t.api('POST', `/api/disks/${diskId}/folder`, { path: '/Arkiv' }, ola)).status).toBe(200);
     expect((await t.api('POST', `/api/disks/${diskId}/folder`, { path: '/Arkiv' }, ola)).status).toBe(409);
+    const extra = await t.api('POST', `/api/disks/${diskId}/folder`, { path: '/Arkiv', conflict: 'rename' }, ola);
+    expect(extra.json.path).toBe('/Arkiv (1)');
     const m = await t.api('POST', `/api/disks/${diskId}/move`, { from: '/del.txt', to: '/Arkiv/del.txt' }, ola);
     expect(m.json.path).toBe('/Arkiv/del.txt');
     const rn = await t.api('POST', `/api/disks/${diskId}/move`, { from: '/Arkiv/del.txt', name: 'omdøpt.txt' }, ola);

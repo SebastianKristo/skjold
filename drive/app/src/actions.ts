@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { api } from './api';
 import { choose, confirm, prompt } from './components/Dialog';
 import { pickFolder } from './components/FolderPicker';
+import { nyMappe } from './nyMappe';
 import { baseName, joinPath, nameError, parentPath } from './core/paths';
 import { FOLDER_COLORS, LABELS } from './core/color';
 import type { Entry, LabelKey, Project } from './core/types';
@@ -314,6 +315,10 @@ export async function newFolder(dir: string) {
   if (!name) return;
   const err = nameError(name);
   if (err) { toast(err); return; }
-  try { await api.client.mkdir(joinPath(dir, name)); api.changed(); toast('Mappen er laget'); } catch (x) { toast((x as Error).message); }
+  try {
+    const folder = await nyMappe(api.client, dir, name);
+    api.changed();
+    toast(`Mappen «${folder.name}» er laget`);
+  } catch (x) { toast((x as Error).message); }
 }
 

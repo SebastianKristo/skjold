@@ -336,7 +336,7 @@ public final class DriveApi: @unchecked Sendable {
     }
 
     public func lagMappe(_ mal: Mal) async throws -> Entry {
-        var body: [String: Any] = [:]
+        var body: [String: Any] = ["conflict": "rename"]
         for (k, v) in mal.felter { body[k] = v }
         return try entry(try await send(foresporsel("POST", "/api/files/folder", json: body)))
     }
