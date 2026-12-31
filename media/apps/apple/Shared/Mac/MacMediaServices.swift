@@ -178,6 +178,7 @@
         if save {
           let changed = values.filter { original[$0.key] != $0.value }
           values = try await model.api.send("PUT", endpoint, body: changed)
+          NotificationCenter.default.post(name:.mediaStyleSaved,object:nil)
           message = "Lagret"
         } else {
           struct Config: Decodable {

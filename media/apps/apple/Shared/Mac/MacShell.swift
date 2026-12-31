@@ -11,6 +11,8 @@ import AppKit
 struct MacWebShell: View {
     @Environment(AppModel.self) private var model
     @State private var router = MacRouter()
+    @State private var style = MacServerStyle()
+    @State private var styleRevision = 0
     @State private var data = MacShellData()
     @State private var search = MacSearchState()
     /// Hvilke biblioteker som er festet i sidepanelet, og rekkefølgen (lagres per bruker, som på web).
@@ -76,6 +78,24 @@ struct MacWebShell: View {
                 .environment(model)
                 .environment(router)
         }
+        .sheet(item: $router.mediaDestination) { target in
+            MacServerView(target:target).environment(model).environment(router)
+        }
+        .onChange(of:model.user?.id) { _,_ in
+            router.mediaDestination = nil
+            router.toolSession.reset()
+        }
+        .onChange(of:model.token) { _,_ in
+            router.mediaDestination = nil
+            router.toolSession.reset()
+        }
+        .onReceive(NotificationCenter.default.publisher(for:.mediaStyleSaved)) { _ in styleRevision += 1 }
+        .task(id:"\(model.api.baseURL)-\(styleRevision)-\(model.user?.id ?? "")") {
+            style = MacServerStyle()
+            if !model.isDemo, let result: MacServerStyle = try? await model.api.get("/api/media-style"), !Task.isCancelled { style = result }
+        }
+        .environment(\.serverStyle, style)
+        .tint(style.tint)
         .environment(router)
         .environment(data)
         .environment(search)
@@ -292,6 +312,7 @@ struct MacTopBar: View {
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 // «2 · 64 %» mens noe lastes ned (`.topbar__dlchip`), ellers skjult
+                if !model.isDemo && model.user?.isKid == false { MacMediaMenu() }
                 MacDownloadChip()
                     .padding(.trailing, 2)
                 // Verktøyene i én kapsel (`.topbar__tools`): fyll + 1 pt kant, knappene 36 × 36
@@ -349,14 +370,16 @@ struct MacTopBar: View {
 
 /// Ordmerket i toppfeltet: «Vifte»-logoen og SKJOLD i Sora SemiBold med 0,16 em sperring (`.wordmark` på web).
 struct MacWordmark: View {
+    @Environment(\.serverStyle) private var style
     var body: some View {
         HStack(spacing: 10) {
-            MediaLogo(height: 22)
-            Text(verbatim: "SKJOLD")
+            if let logo = style.logo { Image(nsImage:logo).resizable().scaledToFit().frame(width:26,height:26) }
+            else { MediaLogo(height:22) }
+            Text(verbatim: style.wordmark.flatMap { $0.isEmpty ? nil : $0 } ?? "SKJOLD")
                 .font(.custom("Sora-SemiBold", fixedSize: 20))
                 .tracking(3.2)
                 .foregroundStyle(Brand.light)
-                .fixedSize()
+                .lineLimit(1).fixedSize().frame(maxWidth:180,alignment:.leading).clipped()
         }
     }
 }

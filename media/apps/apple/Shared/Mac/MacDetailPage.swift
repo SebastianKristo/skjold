@@ -74,6 +74,7 @@ private struct MacDetailView: View {
     @State private var busy = false
     @State private var moreHover = false
     @State private var reportIssue = false
+    @State private var lookBack = false
     @State private var showDisc = false
     @State private var theme = MacThemeMusic.shared
 
@@ -115,6 +116,7 @@ private struct MacDetailView: View {
         }
         .onAppear(perform: consumePendingAction)
         .onDisappear { theme.release(fade: true) }
+        .sheet(isPresented: $lookBack) { MacLookBack(item:detail.id) }
         .sheet(isPresented: $reportIssue) { MacMediaReport(item: detail.id) }
         .sheet(isPresented: $showDisc) {
             if let source, source.container == "dvd" {
@@ -275,6 +277,7 @@ private struct MacDetailView: View {
             }
             if let overview = detail.overview, !overview.isEmpty {
                 overviewView(overview)
+                MacTranslation(text:overview).id(detail.id)
                     .padding(.top, detail.tagline?.isEmpty == false ? 6 : 18)
             }
             yourActivity.padding(.top, 20)
@@ -458,6 +461,12 @@ private struct MacDetailView: View {
                 MacMenuItem("Undertekster", systemImage: "captions.bubble") { sheet = .subtitles }
             }
             if !model.isDemo && model.user?.isKid != true {
+                if isMovie || isEpisode {
+                    MacMenuItem("Tilbakeblikk",systemImage:"clock.arrow.circlepath"){lookBack=true}
+                    MacMenuItem("Nettspiller med lydvalg",systemImage:"waveform"){
+                        router.mediaDestination = .init("Nattmodus, tale og lydforsinkelse","/play/"+APIClient.pathComponent(detail.id))
+                    }
+                }
                 MacMenuItem("Rapporter feil", systemImage: "exclamationmark.bubble") { reportIssue = true }
             }
             MacMenuItem("Medieinfo", systemImage: "info.circle") { sheet = .mediainfo }
@@ -811,7 +820,8 @@ private struct MacDetailView: View {
         }
         async let rating = try? api.macRating(id)
         async let own = try? api.macExtras(id)
-        async let sim: [ItemSummary]? = (isMovie || isShow) ? (try? api.similar(id)) : []
+        let hasSimilar = isMovie || isShow
+        async let sim: [ItemSummary]? = hasSimilar ? (try? api.similar(id)) : []
         let (r, o, s) = await (rating, own, sim)
         myRating = r
         extras = o ?? []

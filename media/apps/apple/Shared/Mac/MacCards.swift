@@ -102,6 +102,7 @@ enum MacCardVariant { case poster, thumb }
 /// seg, plakaten får en tynn gull kant og gull skygge, mørk flate, gull spill-knapp, ✎ (administratorer) og ⋮-meny.
 /// Under: tittel og dempede linjer (koder og år i IBM Plex Mono, vurderingen som gull pille).
 struct MacPosterCard: View {
+    @Environment(\.serverStyle) private var style
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
     let item: ItemSummary
@@ -259,8 +260,8 @@ struct MacPosterCard: View {
         return Color.clear
             .aspectRatio(variant == .poster ? 2.0 / 3.0 : 16.0 / 9.0, contentMode: .fit)
             .overlay { MacArtwork(url: imageURL, title: caption.title, cornerRadius: WebUI.rSM) }
-            .overlay(alignment: .topLeading) { badges }
-            .overlay(alignment: .topTrailing) { corner }
+            .overlay(alignment: style.badgeLeft == false ? .topTrailing : .topLeading) { badges }
+            .overlay(alignment: style.badgeLeft == false ? .topLeading : .topTrailing) { corner }
             .overlay(alignment: .bottom) { progress }
             .overlay {
                 shape.fill(Color.black.opacity(lit ? 0.5 : 0))
@@ -325,7 +326,7 @@ struct MacPosterCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 if item.unmatched {
                     WebQualityBadge(text: "Uten treff", unmatched: true)
-                } else {
+                } else if style.badges != false {
                     ForEach(qualityBadges, id: \.self) { WebQualityBadge(text: $0) }
                 }
             }

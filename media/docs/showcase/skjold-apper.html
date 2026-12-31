@@ -4662,7 +4662,12 @@ function dvdDemo(d) {
 }
 function screenView(d) {
   if (st.screen === 'plus') return `<div style="position:absolute;inset:0;z-index:90;display:grid;place-content:center;gap:1em;background:#17171a;color:white">
-    <h1>Meldinger og samlinger</h1><h2>Feilrapporter</h2>
+    <h1>Meldinger og samlinger</h1>
+    ${d.os==='mac'?`<details><summary>Medieverktøy</summary>
+      <details><summary>Mitt seerår</summary><p>128 timer · 31 filmer · 94 episoder</p><label>Januar <progress value="15" max="20"></progress> 15 t</label></details>
+      <details><summary>Undertekster</summary><label>Start i sekunder <input type="number" step="0.1" value="8.5"></label><label>Replikk <input value="God kveld!"></label></details>
+      <p>Kinomodus, fjernkontroll og flervisning åpnes i en egen nettøkt.</p></details>`:''}
+    <h2>Feilrapporter</h2>
     <details><summary>${st.reportDone ? 'Løst' : 'Åpen'} · Skimmer · Lyd</summary><p>Lyden mangler i episode 24.</p>
     <button class="btn" data-act="plusReply">${st.reportDone ? 'Åpne igjen' : 'Merk som løst'}</button></details>
     <h2>Mine samlinger</h2><label><input type="checkbox"> Del julefavoritter med voksne på serveren</label>

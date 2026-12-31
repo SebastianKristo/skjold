@@ -915,22 +915,8 @@ private struct MacLivePlayerView: View {
 // MARK: - Gratis filmer
 
 struct MacFreeFilmsPage: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openURL) private var openURL
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MacPageHeader(title: "Gratis filmer", subtitle: "Offentlig eiendom og Creative Commons")
-                .padding(.top, 8)
-            WebEmptyState(systemImage: "film.stack", title: "Gratis filmer åpnes i nettleseren",
-                          message: "Filmene fra Internet Archive, YouTube, Blender og Wikimedia Commons spilles av i Skjold på nettet.") {
-                Button("Åpne Gratis filmer") {
-                    if let url = model.api.url("/gratis") { openURL(url) }
-                }
-                .buttonStyle(.webPrimary)
-            }
-            Spacer()
-        }
+        MacServerView(target:.init("Gratis filmer","/gratis"), modal:false)
     }
 }
 #endif

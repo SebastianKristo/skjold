@@ -429,8 +429,9 @@ private struct MacHomeActivity: View {
             a.sort = "added"
             a.order = "desc"
             a.limit = 30
-            async let wp = try? api.macItems(w)
-            async let ap = try? api.macItems(a)
+            let watchedQuery = w, addedQuery = a
+            async let wp = try? api.macItems(watchedQuery)
+            async let ap = try? api.macItems(addedQuery)
             let (wr, ar) = await (wp, ap)
             watched = wr?.items ?? []
             added = ar?.items ?? []
