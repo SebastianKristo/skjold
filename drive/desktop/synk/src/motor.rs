@@ -518,10 +518,14 @@ pub fn start(mut motor: Motor, pauset: bool) -> Kjorer {
 }
 
 fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<AtomicBool>, pause: Arc<AtomicBool>) {
-    let _ = std::fs::create_dir_all(&motor.oppsett.rot);
+    // Opprett bare en ny synkmappe uten tidligere filer. En frakoblet disk
+    // må aldri bli erstattet med en tom mappe før runde() ser den.
+    if !motor.oppsett.rot.is_dir() && motor.db.alle().is_ok_and(|r| r.is_empty()) {
+        let _ = std::fs::create_dir_all(&motor.oppsett.rot);
+    }
     // Lokale endringer. Watcheren må leve like lenge som løkka.
     let rot = motor.oppsett.rot.clone();
-    let _watcher = {
+    let overvåk = || {
         use notify::{RecursiveMode, Watcher};
         let tx = tx.clone();
         let rot2 = rot.clone();
@@ -537,6 +541,7 @@ fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<
             Ok(mut w) => {
                 if let Err(e) = w.watch(&rot, RecursiveMode::Recursive) {
                     log::warn!("kan ikke følge med på {}: {e}", rot.display());
+                    return None;
                 }
                 Some(w)
             }
@@ -547,6 +552,7 @@ fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<
         }
     };
 
+    let mut watcher = overvåk();
     let hendelser = motor.hendelser.clone();
     let mut skitten = true;
     let mut neste_forsok = Duration::from_secs(5);
@@ -560,6 +566,11 @@ fn kjor(motor: &mut Motor, rx: Receiver<Signal>, tx: Sender<Signal>, stopp: Arc<
         }
         if skitten && !pause.load(Ordering::Relaxed) {
             skitten = false;
+            if !rot.is_dir() {
+                watcher = None;
+            } else if watcher.is_none() {
+                watcher = overvåk();
+            }
             match motor.synk_en_gang() {
                 Ok(sum) => {
                     neste_forsok = Duration::from_secs(5);

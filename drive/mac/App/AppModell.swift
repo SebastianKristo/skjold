@@ -12,7 +12,10 @@ enum Domene {
     static var manager: NSFileProviderManager? { NSFileProviderManager(for: domene) }
 
     static func leggTil() async throws {
-        try await NSFileProviderManager.add(domene)
+        let aktive = try await NSFileProviderManager.domains()
+        if !aktive.contains(where: { $0.identifier == domene.identifier }) {
+            try await NSFileProviderManager.add(domene)
+        }
     }
 
     /// Fjerner Skjold Drive fra Finder, med de lokale kopiene. Filene på serveren røres ikke.
@@ -157,12 +160,8 @@ final class AppModell: ObservableObject {
         }
         konto = k
         bruker = b
-        do {
-            try await Domene.leggTil()
-        } catch {
-            feil = "Fikk ikke lagt Skjold Drive til i Finder: \(error.localizedDescription)"
-        }
         await startet()
+        guard status == .oppdatert else { return }
         visIFinder()
     }
 
@@ -171,9 +170,17 @@ final class AppModell: ObservableObject {
         guard let api = Kontolager.api() else { status = .utlogget; return }
         do {
             bruker = try await api.meg()
-            status = .oppdatert
             // Domenet kan ha blitt fjernet (f.eks. i Systeminnstillinger). Legg det til igjen.
-            try? await Domene.leggTil()
+            do {
+                try await Domene.leggTil()
+            } catch {
+                lytter?.cancel()
+                status = .feil("Finder er ikke tilkoblet")
+                feil = "Fikk ikke lagt til Skjold Drive i Finder. Sjekk filtilbydere i Systeminnstillinger og trykk «Synk nå». " + error.localizedDescription
+                return
+            }
+            feil = nil
+            status = .oppdatert
             Domene.vekk()
         } catch ApiFeil.uautorisert {
             status = .loggInnIgjen
@@ -211,8 +218,13 @@ final class AppModell: ObservableObject {
             while !Task.isCancelled {
                 guard let api = Kontolager.api() else { return }
                 do {
-                    if cursor < 0 { cursor = try await api.gjeldendeCursor() }
+                    if cursor < 0 {
+                        cursor = try await api.gjeldendeCursor()
+                        // Hent også endringer gjort mens Macen var uten nett.
+                        Domene.vekk()
+                    }
                     let (endret, ny) = try await api.ventPaEndringer(cursor: cursor, timeout: 50)
+                    try Task.checkCancellation()
                     if endret || ny != cursor { Domene.vekk() }
                     cursor = ny
                     pause = 2
@@ -243,7 +255,11 @@ final class AppModell: ObservableObject {
         Task {
             do {
                 let url = try await Domene.mappe()
-                NSWorkspace.shared.open(url)
+                guard NSWorkspace.shared.open(url) else {
+                    feil = "Kunne ikke åpne Skjold Drive i Finder. Trykk «Synk nå» og prøv igjen."
+                    return
+                }
+                feil = nil
             } catch {
                 feil = "Fant ikke Skjold Drive i Finder ennå. Prøv igjen om litt."
             }

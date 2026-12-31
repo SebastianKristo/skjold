@@ -147,7 +147,7 @@ struct Statusvisning: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 if let l = m.lagring { Lagringsmaler(brukt: l.brukt, grense: l.grense) }
-                Text("Skjold Drive ligger under Steder i Finder. Filene lastes ned når du åpner dem. Høyreklikk og velg «Fjern nedlasting» for å frigjøre plass.")
+                Text("Åpne Skjold Drive under Steder i Finder. Dra inn filer og mapper for å laste dem opp, eller velg Skjold Drive når du lagrer. Filer lastes ned når du åpner dem.")
                     .font(.sora(12))
                     .foregroundStyle(Tema.dempet)
                     .fixedSize(horizontal: false, vertical: true)

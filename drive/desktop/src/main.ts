@@ -231,18 +231,29 @@ async function visInnlogget(v: Visning) {
   const kontoKort = el('section', { class: 'kort konto' }, el('p', { class: 'dempet' }, 'Henter kontoen …'));
 
   // Mappe
+  const windows = navigator.userAgent.includes('Windows');
   const mappeSti = el('code', { class: 'sti' }, v.mappe);
   const mappeFeil = el('p', { class: 'feil' });
   const mappeKort = el('section', { class: 'kort' },
-    el('h2', {}, 'Mappe på denne maskinen'),
+    el('h2', {}, windows ? 'Skjold Drive i Filutforsker' : 'Skjold Drive i Finder'),
+    el('p', { class: 'dempet' }, 'Dra filer og mapper inn i synkmappen for å laste dem opp. Endringer og slettinger synkroniseres begge veier.'),
+    el('p', { class: 'dempet' }, windows ? 'Høyreklikk på mappen og velg «Fest til Hurtigtilgang» for å ha den i sidemenyen.' : 'Dra mappen til Favoritter i sidepanelet for rask tilgang.'),
     mappeSti,
     el('div', { class: 'knapper' },
-      knapp('Åpne', () => invoke('apne_mappe')),
+      knapp(windows ? 'Åpne i Filutforsker' : 'Vis i Finder', async () => {
+        try {
+          await invoke('apne_mappe');
+          mappeFeil.textContent = '';
+        } catch (e) {
+          mappeFeil.textContent = feiltekst(e);
+        }
+      }),
       knapp('Endre …', async () => {
         const valgt = await open({ directory: true, multiple: false, defaultPath: v.mappe, title: 'Velg Skjold Drive-mappen' });
         if (typeof valgt !== 'string') return;
         try {
           await invoke('sett_mappe', { mappe: valgt });
+          v.mappe = valgt;
           mappeSti.textContent = valgt;
           mappeFeil.textContent = '';
         } catch (e) {
