@@ -10,7 +10,7 @@ struct Hovedvindu: View {
 
     var body: some View {
         ZStack {
-            Glod(varm: !m.innlogget)
+            if m.innlogget { Glod(varm: false) }
             // Innlogging og status toner over i hverandre (340 ms), med et lite løft på den som kommer.
             if m.innlogget {
                 Statusvisning()
@@ -57,55 +57,99 @@ struct Innloggingsvisning: View {
     @State private var server = ""
     @State private var bruker = ""
     @State private var passord = ""
-    @State private var avansert = false
+    @State private var viaSkjold = false
+    @State private var hjelp = false
+
+    private var opptatt: Bool { m.arbeider || viaSkjold }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Logo(storrelse: 40)
-            Spacer()
-            Text("Skjold Drive\ni Finder")
-                .font(.sora(40, .semibold))
-                .foregroundStyle(Tema.tekst)
-                .lineSpacing(-4)
-            Text("Logg inn, så ligger filene dine under Steder i Finder. Du kan åpne og lagre rett i dem fra alle programmer.")
-                .font(.sora(13))
-                .foregroundStyle(Tema.dempet)
-                .padding(.top, 10)
-                .fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(spacing: 0) {
+                DriveMappe()
+                    .padding(.top, 24)
+                Text("Skjold Drive")
+                    .font(.sora(27, .semibold))
+                    .padding(.top, 13)
+                Text("Logg inn for å åpne filene dine i Finder.")
+                    .font(.sora(13))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .padding(.top, 5)
 
-            VStack(spacing: 10) {
-                Felt(ikon: "server.rack", tittel: "Serveradresse (drive.eksempel.no)", tekst: $server, feil: m.feil != nil && server.isEmpty)
-                Felt(ikon: "person", tittel: "Brukernavn eller e-post", tekst: $bruker)
-                Felt(ikon: "key", tittel: "Passord", tekst: $passord, hemmelig: true)
-                if let f = m.feil { Feillinje(tekst: f).transition(.opacity) }
+                VStack(spacing: 14) {
+                    Felt(ikon: "server.rack", tittel: "Serveradresse", hint: "drive.eksempel.no", tekst: $server)
+                    Felt(ikon: "person", tittel: "Brukernavn eller e-post", hint: "navn@eksempel.no", tekst: $bruker)
+                    Felt(ikon: "lock", tittel: "Passord", hint: "Skriv inn passord", tekst: $passord, hemmelig: true)
+                }
+                .padding(.top, 22)
+                .disabled(opptatt)
+
+                if let f = m.feil {
+                    Feillinje(tekst: f).padding(.top, 10).transition(.opacity)
+                }
 
                 Button {
+                    guard !opptatt else { return }
                     Task { await m.loggInn(server: server, bruker: bruker, passord: passord) }
                 } label: {
-                    if m.arbeider { ProgressView().controlSize(.small) } else { Text("Logg inn") }
+                    if m.arbeider && !viaSkjold {
+                        ProgressView().controlSize(.small).environment(\.colorScheme, .light)
+                    } else {
+                        HStack(spacing: 8) {
+                            Text("Logg inn")
+                            Image(systemName: "arrow.right")
+                        }
+                    }
                 }
-                .buttonStyle(Kapselknapp(aktiv: !m.arbeider))
+                .buttonStyle(Innloggingsknapp(primær: true))
                 .keyboardShortcut(.defaultAction)
-                .disabled(m.arbeider)
-                .padding(.top, 6)
+                .disabled(opptatt)
+                .padding(.top, 20)
+
+                HStack(spacing: 12) {
+                    Rectangle().frame(height: 1).foregroundStyle(Tema.kant)
+                    Text("eller").font(.sora(11)).foregroundStyle(Tema.dempet)
+                    Rectangle().frame(height: 1).foregroundStyle(Tema.kant)
+                }
+                .padding(.vertical, 11)
 
                 Button {
-                    Task { await loggInnMedSkjold() }
+                    viaSkjold = true
+                    Task {
+                        defer { viaSkjold = false }
+                        await loggInnMedSkjold()
+                    }
                 } label: {
-                    Label("Logg inn med Skjold", systemImage: "shield.lefthalf.filled")
-                        .frame(maxWidth: .infinity)
+                    if viaSkjold { ProgressView().controlSize(.small) }
+                    else { Label("Logg inn med Skjold", systemImage: "shield.lefthalf.filled") }
                 }
-                .skjoldGlassKnapp()
-                .disabled(m.arbeider)
+                .buttonStyle(Innloggingsknapp(primær: false))
+                .disabled(opptatt)
 
-                Text("Glemt passordet? Spør administratoren av serveren.")
-                    .font(.sora(11))
-                    .foregroundStyle(Tema.svak)
-                    .padding(.top, 4)
+                Button("Trenger du hjelp?") { hjelp = true }
+                    .font(.sora(12))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .buttonStyle(.plain)
+                    .padding(.top, 15)
+                    .popover(isPresented: $hjelp) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Hjelp med innlogging").font(.headline)
+                            Text("Bruk adressen du åpner Drive med i nettleseren. Begge innloggingsmåtene trenger serveradressen.")
+                            Text("Har du glemt passordet? Kontakt den som administrerer serveren din.")
+                        }.padding(18).frame(width: 290).fixedSize(horizontal: false, vertical: true)
+                    }
             }
-            .padding(.top, 22)
+            .foregroundStyle(Tema.tekst)
+            .padding(.horizontal, 42)
+            .padding(.bottom, 16)
         }
-        .padding(28)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .background {
+            RadialGradient(colors: [Color(red: 0.22, green: 0.18, blue: 0.14),
+                                    Color(red: 0.095, green: 0.092, blue: 0.105),
+                                    Color(red: 0.065, green: 0.065, blue: 0.075)],
+                           center: .top, startRadius: 0, endRadius: 320).ignoresSafeArea()
+        }
     }
 
     private func loggInnMedSkjold() async {

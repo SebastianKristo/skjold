@@ -161,37 +161,6 @@ struct Logo: View {
     }
 }
 
-/// Tekstfelt med ikon foran. Rød ramme når feltet har en feil.
-struct Felt: View {
-    let ikon: String
-    let tittel: String
-    @Binding var tekst: String
-    var hemmelig = false
-    var feil = false
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: ikon)
-                .foregroundStyle(Tema.svak)
-                .frame(width: 18)
-            Group {
-                if hemmelig {
-                    SecureField(tittel, text: $tekst)
-                } else {
-                    TextField(tittel, text: $tekst)
-                }
-            }
-            .textFieldStyle(.plain)
-            .font(.sora(14))
-            .foregroundStyle(Tema.tekst)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 42)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(feil ? Tema.rod : Tema.kant))
-    }
-}
-
 /// Rød feillinje med ⓘ-ikon.
 struct Feillinje: View {
     let tekst: String
