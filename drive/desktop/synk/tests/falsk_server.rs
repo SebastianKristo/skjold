@@ -454,6 +454,27 @@ fn manglende_mappe_slettes_ikke_pa_serveren() {
     assert!(s.lock().unwrap().papirkurv.is_empty());
 }
 
+#[test]
+fn oppstart_med_frakoblet_disk_oppretter_ikke_tom_mappe() {
+    let (adr, s) = start_server();
+    let d = tempfile::tempdir().unwrap();
+    let rot = d.path().join("disk");
+    s.lock().unwrap().skriv("/behold.txt", b"behold");
+    let (mut m, logg) = motor(&adr, &rot, vec![]);
+    m.synk_en_gang().unwrap();
+    std::fs::rename(&rot, d.path().join("frakoblet")).unwrap();
+    logg.status.lock().unwrap().clear();
+    let jobb = skjold_drive_synk::motor::start(m, true);
+    for _ in 0..200 {
+        if !logg.status.lock().unwrap().is_empty() { break; }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    jobb.stopp();
+    assert!(matches!(logg.status.lock().unwrap().last(), Some(Status::Pause)));
+    assert!(!rot.exists());
+    assert!(s.lock().unwrap().papirkurv.is_empty());
+}
+
 fn walk(p: &Path) -> Vec<String> {
     let mut ut = vec![];
     if let Ok(l) = std::fs::read_dir(p) {

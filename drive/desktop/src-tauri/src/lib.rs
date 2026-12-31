@@ -345,7 +345,9 @@ fn sett_utvalg(app: AppHandle, utelatt: Vec<String>) -> Result<(), String> {
 #[tauri::command(async)]
 fn sett_mappe(app: AppHandle, mappe: String) -> Result<(), String> {
     let ny = PathBuf::from(&mappe);
-    std::fs::create_dir_all(&ny).map_err(|e| format!("Kan ikke bruke mappen: {e}"))?;
+    if !ny.is_dir() {
+        return Err("Velg en eksisterende mappe på en tilkoblet disk.".into());
+    }
     stopp_motor(&app);
     // Grunnlaget gjelder den gamle mappen.
     if let Ok(db) = Tilstand::apne(&tilstandsfil(&app)) {
@@ -393,16 +395,19 @@ fn synk_na(t: Felles) {
     }
 }
 
-fn apne_mappe_inner(app: &AppHandle) {
+fn apne_mappe_inner(app: &AppHandle) -> Result<(), String> {
     let i = app.state::<Tilstander>().innst.lock().unwrap().clone();
     let p = if i.mappe.is_empty() { standard_mappe(app) } else { PathBuf::from(i.mappe) };
-    let _ = std::fs::create_dir_all(&p);
-    let _ = app.opener().open_path(p.to_string_lossy(), None::<&str>);
+    if !p.is_dir() {
+        return Err("Finner ikke synkmappen. Koble til disken og velg «Synk nå».".into());
+    }
+    app.opener().open_path(p.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("Kunne ikke åpne synkmappen: {e}"))
 }
 
 #[tauri::command]
-fn apne_mappe(app: AppHandle) {
-    apne_mappe_inner(&app);
+fn apne_mappe(app: AppHandle) -> Result<(), String> {
+    apne_mappe_inner(&app)
 }
 
 #[tauri::command]
@@ -438,7 +443,12 @@ fn lag_meny(app: &AppHandle) -> tauri::Result<()> {
         b = b.icon(ikon.clone());
     }
     b.on_menu_event(|app, ev| match ev.id().as_ref() {
-        "apne_mappe" => apne_mappe_inner(app),
+        "apne_mappe" => {
+            if let Err(feil) = apne_mappe_inner(app) {
+                vis_vindu(app);
+                let _ = app.notification().builder().title("Skjold Drive").body(feil).show();
+            }
+        }
         "apne_nett" => apne_nett(app.clone()),
         "synk_na" => {
             if let Some(k) = app.state::<Tilstander>().kjorer.lock().unwrap().as_ref() {
