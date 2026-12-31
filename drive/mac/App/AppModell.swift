@@ -11,11 +11,21 @@ enum Domene {
 
     static var manager: NSFileProviderManager? { NSFileProviderManager(for: domene) }
 
+    static func sjekkAktiv() async throws {
+        let liste = try await NSFileProviderManager.domains()
+        guard let d = liste.first(where: { $0.identifier == domene.identifier }) else {
+            throw NSFileProviderError(.providerNotFound)
+        }
+        if !d.userEnabled { throw NSFileProviderError(.domainDisabled) }
+        if d.isDisconnected { throw NSFileProviderError(.providerNotFound) }
+    }
+
     static func leggTil() async throws {
         let aktive = try await NSFileProviderManager.domains()
         if !aktive.contains(where: { $0.identifier == domene.identifier }) {
             try await NSFileProviderManager.add(domene)
         }
+        try await sjekkAktiv()
     }
 
     /// Fjerner Skjold Drive fra Finder, med de lokale kopiene. Filene på serveren røres ikke.
@@ -166,6 +176,12 @@ final class AppModell: ObservableObject {
     }
 
     /// Etter start eller innlogging: sjekk kontoen, vekk utvidelsen og vent på endringer.
+    private func finderAv() {
+        lytter?.cancel()
+        status = .feil("Finder er slått av")
+        feil = "Slå på Skjold Drive under Systeminnstillinger → Generelt → Påloggingsobjekter og utvidelser. Trykk så «Synk nå»."
+    }
+
     func startet() async {
         guard let api = Kontolager.api() else { status = .utlogget; return }
         do {
@@ -173,6 +189,9 @@ final class AppModell: ObservableObject {
             // Domenet kan ha blitt fjernet (f.eks. i Systeminnstillinger). Legg det til igjen.
             do {
                 try await Domene.leggTil()
+            } catch let e as NSFileProviderError where e.code == .domainDisabled {
+                finderAv()
+                return
             } catch {
                 lytter?.cancel()
                 status = .feil("Finder er ikke tilkoblet")
@@ -230,11 +249,13 @@ final class AppModell: ObservableObject {
                     pause = 2
                     if self?.status != .oppdatert { self?.status = .oppdatert }
                 } catch ApiFeil.uautorisert {
+                    guard !Task.isCancelled else { return }
                     self?.status = .loggInnIgjen
                     return
                 } catch is CancellationError {
                     return
                 } catch {
+                    guard !Task.isCancelled else { return }
                     self?.status = .frakoblet((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
                     try? await Task.sleep(nanoseconds: pause * 1_000_000_000)
                     pause = min(pause * 2, 60)
@@ -254,12 +275,19 @@ final class AppModell: ObservableObject {
     func visIFinder() {
         Task {
             do {
+                try await Domene.sjekkAktiv()
                 let url = try await Domene.mappe()
-                guard NSWorkspace.shared.open(url) else {
-                    feil = "Kunne ikke åpne Skjold Drive i Finder. Trykk «Synk nå» og prøv igjen."
+                // getUserVisibleURL gir en sikkerhetsavgrenset URL. Hold tilgangen gjennom åpningen.
+                let tilgang = url.startAccessingSecurityScopedResource()
+                defer { if tilgang { url.stopAccessingSecurityScopedResource() } }
+                let workspace = NSWorkspace.shared
+                guard workspace.open(url) || workspace.selectFile(nil, inFileViewerRootedAtPath: url.path) else {
+                    feil = "Velg Skjold Drive under Steder i Finder. Hvis mappen mangler, trykk «Synk nå»."
                     return
                 }
                 feil = nil
+            } catch let e as NSFileProviderError where e.code == .domainDisabled {
+                finderAv()
             } catch {
                 feil = "Fant ikke Skjold Drive i Finder ennå. Prøv igjen om litt."
             }
