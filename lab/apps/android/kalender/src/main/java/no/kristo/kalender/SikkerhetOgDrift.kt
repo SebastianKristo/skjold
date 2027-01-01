@@ -394,7 +394,7 @@ class K51State(private val vm: KalVm) {
         for (x in list) {
             if (x.id in seen) continue
             seen.add(x.id); changed = true
-            val text = x.device + (if (x.place.isNotBlank()) " · " + x.place else "") + ". Godkjenn eller avvis i Kalender → Innstillinger → Sikkerhet."
+            val text = x.device + (if (x.place.isNotBlank()) " · " + x.place else "") + ". Godkjenn eller avvis i Kalender → Innstillinger → Konto og sikkerhet."
             val id = x.id.hashCode() and 0x7fffffff
             val n = NotificationCompat.Builder(ctx, Kal51.CH_SEC).setSmallIcon(R.drawable.ic_kal_notif).setColor(Red.toArgb())
                 .setContentTitle("Ny enhet vil logge inn").setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))

@@ -587,7 +587,7 @@ final class KalSec51Model {
             c.title = "Ny enhet vil logge inn"
             var body: String = p.device
             if !p.place.isEmpty { body += " · " + p.place }
-            c.body = body + ". Godkjenn eller avvis i Kalender → Innstillinger → Sikkerhet."
+            c.body = body + ". Godkjenn eller avvis i Kalender → Innstillinger → Konto og sikkerhet."
             c.sound = .default
             c.threadIdentifier = "sikkerhet"
             c.userInfo = ["sec51": p.id, "url": "kalender://sikkerhet"]
