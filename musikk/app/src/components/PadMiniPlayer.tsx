@@ -7,7 +7,9 @@ import { select, success, tap, thud } from '../haptics';
 import { StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { player, usePlayer } from '../player';
+import type { MenuAction } from './Menu';
+import { padSpillerLayout } from '../brettLayout';
+import { player, usePlayerValue } from '../player';
 import { Glass } from './Glass';
 import { Icon, type IconName } from './Icon';
 import { trackMenu } from './media';
@@ -31,34 +33,51 @@ function Btn({ icon, label, onPress, size = 22, color: valgtFarge }: { icon: Ico
 export function PadMiniPlayer() {
   const s = useStil();
   const colors = useFarger();
-  const st = usePlayer();
-  const t = st.queue[st.index];
+  const t = usePlayerValue(s => s.queue[s.index]);
+  const playing = usePlayerValue(s => s.visPause);
+  const shuffle = usePlayerValue(s => s.shuffle);
+  const repeat = usePlayerValue(s => s.repeat);
   const insets = useSafeAreaInsets();
   const width = useMainWidth();
   // Trykk på tom plass i kapselen (mellom knappene og ved kantene) åpner spilleren, som et trykk på sangen.
   const tomrom = useTomromTrykk(() => åpneSpiller(), 'Åpne spilleren');
   if (!t) return null;
-  const w = Math.min(Math.max(width * 0.58, 600), 820, width - 40);
+  const { bredde: w, kompakt, smal } = padSpillerLayout(width);
+  function meny() {
+    const kontroller: MenuAction[] = [];
+    if (smal) kontroller.push(
+      { text: 'Forrige', icon: 'prev', onPress: () => void player.previous() },
+      { text: 'Neste', icon: 'next', onPress: () => void player.next() },
+    );
+    if (kompakt) {
+      if (!t?.podcast) kontroller.push({ text: 'Sangtekst', icon: 'lyrics', onPress: () => åpneSpiller('lyrics') });
+      kontroller.push(
+        { text: 'Tilfeldig', icon: 'shuffle', active: shuffle, onPress: () => void player.toggleShuffle() },
+        { text: 'Gjenta', icon: 'repeat', active: repeat !== 'none', onPress: () => void player.cycleRepeat() },
+      );
+    }
+    if (t) trackMenu(t, { kontroller });
+  }
   const dim = `rgba(${colors.blekk},0.45)`;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}>
       <SveipbarMini key={t.id} style={{ width: w }}>{avbryt => (
         <Glass interactive radius={30} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(22,22,26,0.78)'} style={[s.bar, { width: w }]}>
           <View {...tomrom} style={s.row}>
-            <Btn icon="shuffle" label="Tilfeldig" size={19} color={st.shuffle ? colors.accent : dim} onPress={() => { tap(); void player.toggleShuffle(); }} />
-            <Btn icon="prev" label="Forrige" size={26} onPress={() => { tap(); void player.previous(); }} />
-            <Btn icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} size={30} onPress={() => { tap(); void player.toggle(); }} />
-            <Btn icon="next" label="Neste" size={26} onPress={() => { tap(); void player.next(); }} />
-            <Btn icon="repeat" label="Gjenta" size={19} color={st.repeat !== 'none' ? colors.accent : dim} onPress={() => { tap(); void player.cycleRepeat(); }} />
+            {!kompakt && <Btn icon="shuffle" label="Tilfeldig" size={19} color={shuffle ? colors.accent : dim} onPress={() => { tap(); void player.toggleShuffle(); }} />}
+            {!smal && <Btn icon="prev" label="Forrige" size={26} onPress={() => { tap(); void player.previous(); }} />}
+            <Btn icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Spill av'} size={30} onPress={() => { tap(); void player.toggle(); }} />
+            {!smal && <Btn icon="next" label="Neste" size={26} onPress={() => { tap(); void player.next(); }} />}
+            {!kompakt && <Btn icon="repeat" label="Gjenta" size={19} color={repeat !== 'none' ? colors.accent : dim} onPress={() => { tap(); void player.cycleRepeat(); }} />}
             <Pressable onPress={avbryt ?? (() => åpneSpiller())} style={s.song} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
-              <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={6} />
+              <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={6} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Marquee weight="semibold" size={15}>{t.title}</Marquee>
                 <T size={14} color={`rgba(${colors.blekk},0.6)`} numberOfLines={1}>{t.artist}</T>
               </View>
             </Pressable>
-            <Btn icon="more" label="Flere valg" onPress={() => trackMenu(t)} />
-            {t.podcast ? null : <Btn icon="lyrics" label="Sangtekst" onPress={() => åpneSpiller('lyrics')} />}
+            <Btn icon="more" label="Flere valg" onPress={meny} />
+            {kompakt || t.podcast ? null : <Btn icon="lyrics" label="Sangtekst" onPress={() => åpneSpiller('lyrics')} />}
             <Btn icon="queue" label="Kø" onPress={() => åpneSpiller('queue')} />
           </View>
         </Glass>)}

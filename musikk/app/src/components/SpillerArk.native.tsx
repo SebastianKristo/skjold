@@ -1,6 +1,6 @@
 import { useFarger } from '../tema';
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { Platform, useWindowDimensions } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState, Platform, useWindowDimensions } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { router, useNavigation } from 'expo-router';
 import { androidLayout } from '../brettLayout';
 import { lukkSpiller, spillerRamme } from '../lukkSpiller';
 import { FJAER, useReduceMotion } from '../motion';
+import { LIQUID_GLASS, SpillerGlassKlart } from './Glass';
 import { maalMini } from './miniMaal';
 import type { ArkApi } from './SpillerArk';
 
@@ -33,6 +34,16 @@ export function SpillerArk({ children }: { children: (api: ArkApi) => ReactNode 
   const rolig = useReduceMotion();
   const navigation = useNavigation();
   const lukker = useRef(false);
+  const [åpnet, settÅpnet] = useState(false);
+  const [aktiv, settAktiv] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    if (!LIQUID_GLASS) return;
+    const abonnement = AppState.addEventListener('change', status => {
+      if (status === 'background') settAktiv(false);
+      if (status === 'active') settAktiv(true);
+    });
+    return () => abonnement.remove();
+  }, []);
   const p = useSharedValue(1);
   const dy = useSharedValue(0);
   const bar = useSharedValue(anslag(width, height, bottom, left, right));
@@ -44,7 +55,13 @@ export function SpillerArk({ children }: { children: (api: ArkApi) => ReactNode 
   }, [width, height, bottom, left, right, bar]);
 
   useEffect(() => {
-    if (!lukker.current) p.value = withTiming(0, { duration: rolig ? 140 : 340, easing: Easing.bezier(0.2, 0.8, 0.2, 1) });
+    if (lukker.current) return;
+    // UIKit kan utelate effekten når foreldrene er gjennomsiktige under åpning.
+    // Opprett glasset på nytt når hele arket er synlig.
+    const visGlass = () => settÅpnet(true);
+    p.value = withTiming(0, { duration: rolig ? 140 : 340, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }, ferdig => {
+      if (ferdig && LIQUID_GLASS) scheduleOnRN(visGlass);
+    });
   }, [p, rolig]);
 
   const api = useMemo<ArkApi>(() => ({
@@ -59,7 +76,7 @@ export function SpillerArk({ children }: { children: (api: ArkApi) => ReactNode 
       lukker.current = true;
       const tilbake = () => {
         if (navigation.isFocused()) lukkSpiller(router);
-        else { lukker.current = false; p.value = 0; dy.value = 0; }
+        else { lukker.current = false; settÅpnet(true); p.value = 0; dy.value = 0; }
       };
       const fart = Math.min(3, Math.max(0, fraDra?.vy ?? 0));
       p.value = withTiming(1, {
@@ -70,20 +87,26 @@ export function SpillerArk({ children }: { children: (api: ArkApi) => ReactNode 
     },
   }), [dy, p, rolig, navigation]);
 
+  // La klippingen stå for overgangen på iOS med glass. Hvis begge lag tones
+  // ut, kan UIKit beholde den matte flaten selv etter at arket er åpent.
   const ramme = useAnimatedStyle(() => {
     if (rolig) return { left: 0, top: dy.value, width, height, opacity: 1 - p.value, borderRadius: 0 };
     const v = p.value;
     return {
       ...spillerRamme(width, height, bar.value, dy.value, v),
       borderRadius: Math.min(1, dy.value / 100 + v * 3) * (android ? 24 : Math.min(32, bar.value.h / 2)),
-      opacity: Math.min(1, (1 - v) * 4),
+      opacity: LIQUID_GLASS ? 1 : Math.min(1, (1 - v) * 4),
     };
   });
   // Klipp den store spilleren uten å strekke omslaget. Den ekte minispilleren ligger under.
-  const innhold = useAnimatedStyle(() => ({ opacity: rolig ? 1 : Math.min(1, (1 - p.value) * 2) }));
+  const innhold = useAnimatedStyle(() => ({ opacity: rolig || LIQUID_GLASS ? 1 : Math.min(1, (1 - p.value) * 2) }));
   return (
     <Animated.View style={[{ position: 'absolute', overflow: 'hidden', backgroundColor: colors.lys ? colors.surface2 : android ? '#262626' : '#262629' }, ramme]}>
-      <Animated.View style={[{ width, height }, innhold]}>{children(api)}</Animated.View>
+      <Animated.View style={[{ width, height }, innhold]}>
+        <SpillerGlassKlart.Provider value={!LIQUID_GLASS || (åpnet && aktiv)}>
+          {children(api)}
+        </SpillerGlassKlart.Provider>
+      </Animated.View>
     </Animated.View>
   );
 }

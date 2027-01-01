@@ -1,3 +1,4 @@
+import { bildeKilde } from '../../../../src/bildeKilde';
 import { lagStil, useFarger } from '../../../../src/tema';
 import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -72,11 +73,11 @@ export default function YouTubePlaylistScreen() {
     <View style={{ flex: 1 }}>
     <Screen back bleed onRefresh={q.reload} extraBottom={selecting ? 66 : 0}>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + 440, overflow: 'hidden' }}>
-        {p?.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 160) }} style={StyleSheet.absoluteFill} blurRadius={40} /> : null}
+        {p?.thumbnail ? <Image source={bildeKilde(p.thumbnail, 160)} style={StyleSheet.absoluteFill} blurRadius={40} /> : null}
         <LinearGradient colors={[colors.bg + '59', colors.bg]} style={StyleSheet.absoluteFill} />
       </View>
       <View style={{ paddingTop: insets.top + 64, paddingHorizontal: 20, alignItems: 'center' }}>
-        {p?.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 900) }} style={s.cover} cachePolicy="memory-disk" /> : <View style={[s.cover, { backgroundColor: colors.surface3 }]} />}
+        {p?.thumbnail ? <Image source={bildeKilde(p.thumbnail, 900)} style={s.cover} cachePolicy="memory-disk" /> : <View style={[s.cover, { backgroundColor: colors.surface3 }]} />}
         <T weight="extrabold" size={28} style={{ letterSpacing: -0.8, marginTop: 18, textAlign: 'center' }}>{p?.title ?? ''}</T>
         {p ? (
           <T size={13} color={`rgba(${colors.blekk},0.75)`} style={{ marginTop: 6, textAlign: 'center' }}>

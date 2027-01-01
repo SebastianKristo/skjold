@@ -15,7 +15,7 @@ import type { Track } from '../../../src/types';
 type Item = { playedAt: string; track: Track };
 
 /** Sanger fra YouTube Music trenger strømadressen for å spilles igjen. */
-const playable = (t: Track): Track => (t.id.startsWith('youtube:') && !t.url ? { ...t, url: api.absolute(`/api/yt/stream/${t.id.slice(8)}`) } : t);
+const playable = (t: Track): Track => (t.id.startsWith('youtube:') && !t.url && !api.lokal ? { ...t, url: api.absolute(`/api/yt/stream/${t.id.slice(8)}`) } : t);
 
 function dayLabel(iso: string) {
   const d = new Date(iso);

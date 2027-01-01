@@ -8,7 +8,7 @@ import { go } from '../../../src/nav';
 import { podcastPath } from '../../../src/components/Podcast';
 import { Cover } from '../../../src/components/ui';
 import { api } from '../../../src/api';
-import { useDebounced, useIsWide, useQuery, useSvar } from '../../../src/hooks';
+import { useDebounced, useIsWide, useLibraryPage, useSvar } from '../../../src/hooks';
 import { Screen } from '../../../src/components/Screen';
 import { SearchField } from '../../../src/components/SearchField';
 import { Icon } from '../../../src/components/Icon';
@@ -78,9 +78,9 @@ export default function Podcasts() {
   const innhold = useContentWidth();
   const { width } = useWindowDimensions();
   const { cardW, contW, size } = podkastKort(rail ? innhold : width, rail, wide, ipad);
-  const mine = useQuery(() => api.podcasts(), []);
-  const top = useQuery(() => api.podcastTop('no'), []);
-  const world = useQuery(() => api.podcastTop('us'), []);
+  const mine = useLibraryPage('podcasts', () => api.podcasts());
+  const top = useLibraryPage('podcasts:no', () => api.podcastTop('no'));
+  const world = useLibraryPage('podcasts:us', () => api.podcastTop('us'));
   const [q, setQ] = useState('');
   const [focused, setFocused] = useState(false);
   // Søket ligger bak forstørrelsesglasset øverst, både for podkaster og radio.
@@ -117,7 +117,7 @@ export default function Podcasts() {
     <Screen
       title="Media"
       onRefresh={() => { mine.reload(); top.reload(); world.reload(); }}
-      refreshing={mine.loading && Boolean(d)}
+      refreshing={mine.loading && !mine.preview && Boolean(d)}
       actions={android ? <SokKnapp label="Søk etter podkaster" onPress={sok} /> : undefined}
       items={android ? undefined : [{ label: 'Søk etter podkaster', icon: 'search', sf: 'magnifyingglass', onPress: sok }]}
     >

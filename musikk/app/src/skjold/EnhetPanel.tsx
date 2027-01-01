@@ -118,6 +118,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
   const { top, bottom } = panel ? { top: 0, bottom: 0 } : insets;
   const [hoyde, settHoyde] = useState(0);
   const [utvidet, visMer] = useState(false);
+  useEffect(() => { if (!utvidet) settJustererEq(false); }, [utvidet]);
   const tilbake = panel
     ? <Toppknapp glass icon="speaker" label="Åpne enhet i fullskjerm"
         onPress={() => router.push(('/skjold-enhet?vert=' + encodeURIComponent(vert)) as never)} />
@@ -132,7 +133,7 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
         contentContainerStyle={{ flexGrow: 1, paddingTop: top + 8, paddingBottom: bottom + 16 }}>
         <View style={[s.innhold, { flexGrow: 1 }]}>
           <View style={s.rad}>
-            {tilbake}
+            {utvidet ? <Toppknapp glass icon="back" label="Tilbake til spilleren" onPress={() => visMer(false)} /> : tilbake}
             <View style={{ flex: 1, alignItems: 'center', gap: 3 }}>
               <T weight="bold" size={18} numberOfLines={2}>{navn}</T>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -176,9 +177,8 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
     return panel ? status : <Screen title="Skjold" back>{status}</Screen>;
   }
 
-  const lyst = !panel && st.pa && !!(st.spiller || st.tittel);
-  const blekk = lyst ? '#0B0B0C' : colors.text;
-  const sekundar = lyst ? '#42372C' : colors.textDim;
+  const blekk = colors.text;
+  const sekundar = colors.textDim;
   const settVolum = (v: number) => {
     volumVenter.current = true;
     setSt((s) => (s ? { ...s, volum: v } : s));
@@ -187,167 +187,172 @@ export function EnhetPanel({ vert, panel = false }: { vert: string; panel?: bool
 
   const innhold = (
     <>
-      <View style={[s.innhold, { minHeight: Math.max(0, hoyde - top) }]}>
+      <View style={[s.innhold, { minHeight: utvidet ? 0 : Math.max(0, hoyde - top) }]}>
         <View style={s.rad}>
-          {tilbake}
+          {utvidet ? <Toppknapp glass icon="back" label="Tilbake til spilleren" onPress={() => visMer(false)} /> : tilbake}
           <View style={{ flex: 1, alignItems: 'center' }}>
-            <T size={18} weight="bold" numberOfLines={2}>{st.navn}</T>
+            <T size={18} weight="bold" numberOfLines={2}>{utvidet ? 'Lyd og oppsett' : st.navn}</T>
             <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
               <StatusPrikk pa />
-              <T size={12} color={colors.textDim}>{produktNavn(st.produkt)}{!st.pa ? ' · Standby' : st.demp ? ' · Dempet' : panel ? ' · ' + kildeNavn(st.kilde) : ''}</T>
+              <T size={12} color={colors.textDim}>{utvidet ? st.navn + ' · ' : ''}{produktNavn(st.produkt)}{!st.pa ? ' · Standby' : st.demp ? ' · Dempet' : panel ? ' · ' + kildeNavn(st.kilde) : ''}</T>
             </View>
           </View>
           <Toppknapp glass icon="power" label={st.pa ? 'Slå av' : 'Slå på'} color={st.pa ? colors.gold : colors.textDim}
             onPress={() => void send('/api/power', { on: !st.pa })} />
         </View>
-        {lyd.aktivProfil && <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 9, paddingHorizontal: 16, paddingVertical: 12 }}>
-          {EQ_FORVALG.map(([navn], i) => {
-            const valgt = lyd.aktivProfil?.preset === i;
-            return <Pressable key={navn} accessibilityRole="button" accessibilityState={{ selected: valgt }}
-              style={[s.profil, valgt && { backgroundColor: '#FFF4D8', borderColor: '#FFF4D8' }]}
-              onPress={() => lyd.aktivProfil && lyd.endre(velgForvalg(lyd.aktivProfil, i), EQ_FOR_KILDE[st.kilde])}>
-              <T weight="semibold" size={13} color={valgt ? '#111111' : colors.text}>{navn}</T>
-            </Pressable>;
-          })}
-        </ScrollView>}
-        <View style={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8 }}>
-          <Produktbilde produkt={st.produkt} bredde={panel ? 480 : 340} hoyde={panel ? Math.min(186, Math.max(108, hoyde - 540)) : Math.min(184, Math.max(100, hoyde - top - bottom - 590))} />
-        </View>
-        <View style={[s.panel, { paddingBottom: Math.max(8, bottom) }]}>
-          <VolumLinje verdi={st.volum} onEndre={v => volum.endre(v)}
-            onAvbryt={() => { volum.stopp(); volumVenter.current = false; void hent(); }}
-            onSlipp={settVolum} deaktivert={!st.pa}
-            demping={{ aktiv: st.demp, bytt: () => void send('/api/mute', { mute: !st.demp }) }} />
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Lydvalg tittel="Velg kilde" info={st.navn} aktiv={st.kilde} valg={st.kilder.map(k => ({
-              id: k, navn: kildeNavn(k), ikon: kildeIkon(k), velg: () => void send('/api/input', { input: k }),
-            }))}>
-              <View style={s.mellom}>
-                <View style={s.ikon}><Icon name={kildeIkon(st.kilde)} color={colors.bg} /></View>
-                <Icon name="chevronDown" size={18} />
-              </View>
-              <View style={s.valgtekst}>
-                <T weight="semibold" size={14} numberOfLines={2} style={{ flexShrink: 1 }}>{kildeNavn(st.kilde)}</T>
-                <T size={12} color={colors.textDim}>Kilde</T>
-              </View>
-            </Lydvalg>
-            <View style={s.valg}>
-              <View style={s.mellom}>
-                <View style={s.ikon}><Icon name={st.natt !== undefined ? 'moon' : 'mute'} color={colors.bg} /></View>
-                {st.natt !== undefined ?
-                  <Switch accessibilityLabel="Nattmodus" value={st.natt} onValueChange={on => void send('/api/night', { on })} /> :
-                  <Switch accessibilityLabel="Demp lyden" value={st.demp} onValueChange={mute => void send('/api/mute', { mute })} />}
-              </View>
-              <View style={s.valgtekst}>
-                <T weight="semibold" size={14} style={{ flexShrink: 1 }}>{st.natt !== undefined ? 'Nattmodus' : 'Demp lyden'}</T>
-                <T size={12} color={colors.textDim}>{(st.natt ?? st.demp) ? 'På' : 'Av'}</T>
-              </View>
-            </View>
+        {!utvidet && <>
+          {lyd.aktivProfil && <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 9, paddingHorizontal: 16, paddingVertical: 12 }}>
+            {EQ_FORVALG.map(([navn], i) => {
+              const valgt = lyd.aktivProfil?.preset === i;
+              return <Pressable key={navn} accessibilityRole="button" accessibilityState={{ selected: valgt }}
+                style={[s.profil, valgt && { backgroundColor: '#FFF4D8', borderColor: '#FFF4D8' }]}
+                onPress={() => lyd.aktivProfil && lyd.endre(velgForvalg(lyd.aktivProfil, i), EQ_FOR_KILDE[st.kilde])}>
+                <T weight="semibold" size={13} color={valgt ? '#111111' : colors.text}>{navn}</T>
+              </Pressable>;
+            })}
+          </ScrollView>}
+          <View style={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8 }}>
+            <Produktbilde produkt={st.produkt} bredde={panel ? 480 : 340} hoyde={panel ? Math.min(186, Math.max(108, hoyde - 540)) : Math.min(184, Math.max(100, hoyde - top - bottom - 590))} />
           </View>
-          <View style={[s.spiller, panel && { backgroundColor: colors.lys ? colors.surface2 : '#283348' }, lyst && { backgroundColor: '#F6D590' }]}>
-            {lyst && !!st.omslag && <Image accessible={false} pointerEvents="none" source={{ uri: st.omslag }}
-              blurRadius={40} style={[StyleSheet.absoluteFill, { opacity: 0.26 }]} />}
-            <View style={s.topp}>
-              <View style={s.bilde}>
-                {st.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> : <Icon name={produktIkon(st.produkt)} size={40} color={colors.gold} />}
+          <View style={[s.panel, { paddingBottom: Math.max(8, bottom) }]}>
+            <VolumLinje verdi={st.volum} onEndre={v => volum.endre(v)}
+              onAvbryt={() => { volum.stopp(); volumVenter.current = false; void hent(); }}
+              onSlipp={settVolum} deaktivert={!st.pa}
+              demping={{ aktiv: st.demp, bytt: () => void send('/api/mute', { mute: !st.demp }) }} />
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <Lydvalg tittel="Velg kilde" info={st.navn} aktiv={st.kilde} valg={st.kilder.map(k => ({
+                id: k, navn: kildeNavn(k), ikon: kildeIkon(k), velg: () => void send('/api/input', { input: k }),
+              }))}>
+                <View style={s.mellom}>
+                  <View style={s.ikon}><Icon name={kildeIkon(st.kilde)} size={20} color={colors.gold} /></View>
+                  <Icon name="chevronDown" size={18} />
+                </View>
+                <View style={s.valgtekst}>
+                  <T weight="semibold" size={14} numberOfLines={2} style={{ flexShrink: 1 }}>{kildeNavn(st.kilde)}</T>
+                  <T size={12} color={colors.textDim}>Kilde</T>
+                </View>
+              </Lydvalg>
+              <View style={s.valg}>
+                <View style={s.mellom}>
+                  <View style={s.ikon}><Icon name={st.natt !== undefined ? 'moon' : 'mute'} size={20} color={colors.gold} /></View>
+                  {st.natt !== undefined ?
+                    <Switch trackColor={{ true: colors.gold }} accessibilityLabel="Nattmodus" value={st.natt} onValueChange={on => void send('/api/night', { on })} /> :
+                    <Switch trackColor={{ true: colors.gold }} accessibilityLabel="Demp lyden" value={st.demp} onValueChange={mute => void send('/api/mute', { mute })} />}
+                </View>
+                <View style={s.valgtekst}>
+                  <T weight="semibold" size={14} style={{ flexShrink: 1 }}>{st.natt !== undefined ? 'Nattmodus' : 'Demp lyden'}</T>
+                  <T size={12} color={colors.textDim}>{(st.natt ?? st.demp) ? 'På' : 'Av'}</T>
+                </View>
               </View>
-              <View style={{ flex: 1, gap: 4 }}>
-                <T size={17} color={blekk} weight="bold" numberOfLines={2}>{st.pa ? st.tittel || kildeNavn(st.kilde) : 'Standby'}</T>
-                <T size={14} color={sekundar} numberOfLines={1}>{!st.pa ? produktNavn(st.produkt) : st.artist || (st.tittel ? kildeNavn(st.kilde) : st.spiller ? 'Spiller' : 'Stille')}</T>
-              </View>
-              <TaOverRom st={st} vert={vert} farge={blekk} />
-              <IconButton icon="more" label="Flere avspillingsvalg" color={blekk} onPress={() => showMenu({
-                title: st.navn,
-                actions: [
-                  { text: st.demp ? 'Slå på lyden' : 'Demp lyden', onPress: () => void send('/api/mute', { mute: !st.demp }) },
-                  ...(st.natt !== undefined ? [{ text: st.natt ? 'Slå av nattmodus' : 'Slå på nattmodus', onPress: () => void send('/api/night', { on: !st.natt }) }] : []),
-                ],
-              })} />
             </View>
-            {st.starterPaNytt ? <T size={13} color={lyst ? blekk : colors.gold} style={{ marginHorizontal: 20 }}>Enheten starter på nytt …</T> : null}
+            <View style={s.spiller}>
+              <View style={s.topp}>
+                <View style={s.bilde}>
+                  {st.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> : <Icon name={produktIkon(st.produkt)} size={40} color={colors.gold} />}
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <T size={17} color={blekk} weight="bold" numberOfLines={2}>{st.pa ? st.tittel || kildeNavn(st.kilde) : 'Standby'}</T>
+                  <T size={14} color={sekundar} numberOfLines={1}>{!st.pa ? produktNavn(st.produkt) : st.artist || (st.tittel ? kildeNavn(st.kilde) : st.spiller ? 'Spiller' : 'Stille')}</T>
+                </View>
+                <TaOverRom st={st} vert={vert} farge={blekk} />
+                <IconButton icon="more" label="Flere avspillingsvalg" color={blekk} onPress={() => showMenu({
+                  title: st.navn,
+                  actions: [
+                    { text: st.demp ? 'Slå på lyden' : 'Demp lyden', onPress: () => void send('/api/mute', { mute: !st.demp }) },
+                    ...(st.natt !== undefined ? [{ text: st.natt ? 'Slå av nattmodus' : 'Slå på nattmodus', onPress: () => void send('/api/night', { on: !st.natt }) }] : []),
+                  ],
+                })} />
+              </View>
+              {st.starterPaNytt ? <T size={13} color={colors.gold} style={{ marginHorizontal: 20 }}>Enheten starter på nytt …</T> : null}
 
-            <Avspilling lyst={lyst} spiller={st.spiller} posisjon={st.posisjon} varighet={st.varighet} direkte={st.pa && st.spiller && st.kilde === 'radio'}
-              spol={st.kanSpole ? pos => void send('/api/seek', { pos }) : undefined}
-              send={action => { tap(); void send('/api/transport', { action }); }} />
+              <Avspilling lyst={colors.lys} spiller={st.spiller} posisjon={st.posisjon} varighet={st.varighet} direkte={st.pa && st.spiller && st.kilde === 'radio'}
+                spol={st.kanSpole ? pos => void send('/api/seek', { pos }) : undefined}
+                send={action => { tap(); void send('/api/transport', { action }); }} />
+            </View>
+            <Pressable style={s.utvid} accessibilityRole="button" onPress={() => visMer(true)}>
+              <Icon name="settings" size={18} color={colors.gold} /><T weight="semibold" size={14}>Lyd og oppsett</T>
+              <Icon name="chevronRight" size={16} color={colors.gold} />
+            </Pressable>
           </View>
-          <Pressable style={s.utvid} accessibilityRole="button" accessibilityState={{ expanded: utvidet }} onPress={() => visMer(!utvidet)}>
-            <Icon name="settings" size={18} /><T weight="semibold" size={14}>{panel ? 'Lyd og oppsett' : 'Kilder og brytere'}</T>
-            <Icon name={utvidet ? 'chevronUp' : 'chevronDown'} size={16} color={colors.gold} />
-          </Pressable>
+        </>}
+        <View style={{ display: utvidet ? 'flex' : 'none' }}>
+          {utvidet && <Equalizer lyd={lyd} justerer={settJustererEq} />}
+          <Oppsettmeny key={vert} rader={[
+            { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, brytere og høyttalertest', innhold: <>
+              <Seksjon tittel="Lyd">
+                {lyd.profil && <Bryter ikon="waves" tittel="Loudness" under="Mer bass og diskant på lavt volum"
+                  verdi={lyd.profil.loud} sett={loud => lyd.profil && lyd.endre({ ...lyd.profil, loud })} />}
+                <Button title="Test høyttalerne" variant="secondary" icon="speaker" onPress={async () => {
+                  // 440 Hz i venstre, så høyre (POST /api/test).
+                  try {
+                    await enhet.send(vert, '/api/test', { channel: 'L' }, 12_000);
+                    await new Promise((r) => setTimeout(r, 300));
+                    await enhet.send(vert, '/api/test', { channel: 'R' }, 12_000);
+                  } catch (e) { toast((e as Error).message); }
+                }} />
+              </Seksjon>
+              <Innganger kilder={st.kilder} kilde={st.kilde} velg={input => void send('/api/input', { input })} />
+              <Seksjon tittel="Brytere">
+                <View>
+                  <Bryter ikon="power" tittel="Påslått" under={st.pa ? 'Spiller når enheten mottar lyd' : 'Standby'}
+                    verdi={st.pa} sett={on => void send('/api/power', { on })} />
+                  <Bryter skille ikon="mute" tittel="Demp lyden" verdi={st.demp} sett={mute => void send('/api/mute', { mute })} />
+                  {st.rele !== undefined && <Bryter skille ikon="speaker" tittel="Høyttalerrelé" under="Slå av høyttalerne uten å slå av enheten"
+                    verdi={st.rele} sett={on => void send('/api/speaker_relay', { on })} />}
+                  {st.natt !== undefined && <Bryter skille ikon="moon" tittel="Nattmodus"
+                    verdi={st.natt} sett={on => void send('/api/night', { on })} />}
+                </View>
+                {st.usb !== undefined && <Linje tittel="USB-bryter">
+                  <View style={skjoldStil.rad}>{st.navnUsb.map((navn, i) => <Chip key={i} label={navn} active={st.usb === i+1}
+                    onPress={() => void send('/api/usbsw', { pc: i+1 })} />)}</View>
+                </Linje>}
+                <T selectable size={11} color={colors.textFaint} style={{ fontFamily: fonts.mono }}>{vert}</T>
+              </Seksjon>
+              <Innstillinger tittel="Volum" felt={st.panel.lyd} send={send} />
+              <Kildevalg valg={st.valg} send={send} />
+            </> },
+            ...(st.panel.skjerm.length || st.panel.strom.length || st.produkt.toLowerCase() === 'touch' ? [{
+              navn: st.produkt === 'touch' ? 'Skjold Touch' : st.panel.skjerm.length ? 'Skjerm og strøm' : 'Strøm',
+              ikon: 'moon' as const, info: st.produkt === 'touch' ? 'Rolle, startside, lys og standby' : 'Visning og oppvåkning',
+              innhold: <>
+                <Innstillinger tittel={st.produkt === 'touch' ? 'Touch' : 'Skjerm og lys'} felt={st.panel.skjerm} send={send} />
+                <Innstillinger tittel="Strøm" felt={st.panel.strom} send={send} />
+                {st.produkt.toLowerCase() === 'touch' && <TouchLys vert={vert} />}
+              </>,
+            }] : []),
+            { navn: 'Rom og høyttalere', ikon: 'speaker', info: 'Måling, testlyd, surround og programtillegg', innhold: <>
+              <Rommaaling key={vert} vert={vert} lagret={() => oppdaterRom(v => v + 1)} />
+              <Hoyttalerprofil key={'h'+romVersjon} vert={vert} />
+              <Romkorreksjon key={'r'+romVersjon} vert={vert} />
+              <Utstyrsvalg versjon={romVersjon} vert={vert} />
+            </> },
+            { navn: 'Radio', ikon: 'radio', info: 'Kanaler og favoritter', innhold: <Radiofavoritter vert={vert} /> },
+            { navn: 'Enhet og nettverk', ikon: 'settings', info: 'Navn, Wi-Fi, oppdatering og nytt oppsett', innhold: <>
+              <Navn vert={vert} navn={st.navn} onLagret={(n) => { setSt((x) => (x ? { ...x, navn: n } : x)); void huskEnhet(vert, { ...st, navn: n }); }} />
+              <WifiSeksjon vert={vert} />
+              <Seksjon tittel="Programvare">
+                <Programvare vert={vert} navn={st.navn} modell={produktNavn(st.produkt)} />
+              </Seksjon>
+              <Seksjon tittel="Enheten">
+                <Button title="Kjør oppsett på nytt" icon="settings" variant="secondary"
+                  onPress={() => router.push(`/skjold-ny?igjen=${encodeURIComponent(vert)}` as never)} />
+                <Button title="Start på nytt" icon="refresh" variant="secondary" onPress={() => showMenu({
+                  title: `Starte ${st.navn} på nytt?`,
+                  subtitle: 'Musikken stopper. Enheten er tilbake etter et minutt.',
+                  actions: [{ text: 'Start på nytt', icon: 'refresh', destructive: true, onPress: () => void send('/api/reboot', {}, 'Starter på nytt …') }],
+                })} />
+                <Button title="Glem enheten" icon="trash" variant="ghost" onPress={() => showMenu({
+                  title: `Glemme ${st.navn}?`,
+                  subtitle: 'Den forsvinner fra lista til appen finner den på nettet igjen. Ingenting endres på enheten.',
+                  actions: [{ text: 'Glem', icon: 'trash', destructive: true, onPress: () => { void glemEnhet(vert); if (!panel) router.back(); } }],
+                })} />
+              </Seksjon>
+            </> },
+          ]} />
+        <View style={{ height: 32 }} />
         </View>
       </View>
-      {utvidet && <>
-      <Innganger kilder={st.kilder} kilde={st.kilde} velg={input => void send('/api/input', { input })} />
-      <Seksjon tittel="Brytere">
-        <View>
-          <Bryter ikon="power" tittel="Påslått" under={st.pa ? 'Spiller når enheten mottar lyd' : 'Standby'}
-            verdi={st.pa} sett={on => void send('/api/power', { on })} />
-          <Bryter skille ikon="mute" tittel="Demp lyden" verdi={st.demp} sett={mute => void send('/api/mute', { mute })} />
-          {st.rele !== undefined && <Bryter skille ikon="speaker" tittel="Høyttalerrelé" under="Slå av høyttalerne uten å slå av enheten"
-            verdi={st.rele} sett={on => void send('/api/speaker_relay', { on })} />}
-          {st.natt !== undefined && <Bryter skille ikon="moon" tittel="Nattmodus"
-            verdi={st.natt} sett={on => void send('/api/night', { on })} />}
-        </View>
-        {st.usb !== undefined && <Linje tittel="USB-bryter">
-          <View style={skjoldStil.rad}>{st.navnUsb.map((navn, i) => <Chip key={i} label={navn} active={st.usb === i+1}
-            onPress={() => void send('/api/usbsw', { pc: i+1 })} />)}</View>
-        </Linje>}
-        <T selectable size={11} color={colors.textFaint} style={{ fontFamily: fonts.mono }}>{vert}</T>
-      </Seksjon>
-      </>}
-      <Equalizer lyd={lyd} justerer={settJustererEq} test={async () => {
-        // 440 Hz i venstre, så høyre (POST /api/test).
-        try {
-          await enhet.send(vert, '/api/test', { channel: 'L' }, 12_000);
-          await new Promise((r) => setTimeout(r, 300));
-          await enhet.send(vert, '/api/test', { channel: 'R' }, 12_000);
-        } catch (e) { toast((e as Error).message); }
-      }} />
-      <Oppsettmeny key={vert} rader={[
-        { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, Bluetooth og tale', innhold: <>
-          <Innstillinger tittel="Volum" felt={st.panel.lyd} send={send} />
-          <Kildevalg valg={st.valg} send={send} />
-        </> },
-        ...(st.panel.skjerm.length || st.panel.strom.length || st.produkt.toLowerCase() === 'touch' ? [{
-          navn: st.produkt === 'touch' ? 'Skjold Touch' : st.panel.skjerm.length ? 'Skjerm og strøm' : 'Strøm',
-          ikon: 'moon' as const, info: st.produkt === 'touch' ? 'Rolle, startside, lys og standby' : 'Visning og oppvåkning',
-          innhold: <>
-            <Innstillinger tittel={st.produkt === 'touch' ? 'Touch' : 'Skjerm og lys'} felt={st.panel.skjerm} send={send} />
-            <Innstillinger tittel="Strøm" felt={st.panel.strom} send={send} />
-            {st.produkt.toLowerCase() === 'touch' && <TouchLys vert={vert} />}
-          </>,
-        }] : []),
-        { navn: 'Rom og høyttalere', ikon: 'speaker', info: 'Måling, testlyd, surround og programtillegg', innhold: <>
-          <Rommaaling key={vert} vert={vert} lagret={() => oppdaterRom(v => v + 1)} />
-          <Hoyttalerprofil key={'h'+romVersjon} vert={vert} />
-          <Romkorreksjon key={'r'+romVersjon} vert={vert} />
-          <Utstyrsvalg versjon={romVersjon} vert={vert} />
-        </> },
-        { navn: 'Radio', ikon: 'radio', info: 'Kanaler og favoritter', innhold: <Radiofavoritter vert={vert} /> },
-        { navn: 'Enhet og nettverk', ikon: 'settings', info: 'Navn, Wi-Fi, oppdatering og nytt oppsett', innhold: <>
-          <Navn vert={vert} navn={st.navn} onLagret={(n) => { setSt((x) => (x ? { ...x, navn: n } : x)); void huskEnhet(vert, { ...st, navn: n }); }} />
-          <WifiSeksjon vert={vert} />
-          <Seksjon tittel="Programvare">
-            <Programvare vert={vert} navn={st.navn} modell={produktNavn(st.produkt)} />
-          </Seksjon>
-          <Seksjon tittel="Enheten">
-            <Button title="Kjør oppsett på nytt" icon="settings" variant="secondary"
-              onPress={() => router.push(`/skjold-ny?igjen=${encodeURIComponent(vert)}` as never)} />
-            <Button title="Start på nytt" icon="refresh" variant="secondary" onPress={() => showMenu({
-              title: `Starte ${st.navn} på nytt?`,
-              subtitle: 'Musikken stopper. Enheten er tilbake etter et minutt.',
-              actions: [{ text: 'Start på nytt', icon: 'refresh', destructive: true, onPress: () => void send('/api/reboot', {}, 'Starter på nytt …') }],
-            })} />
-            <Button title="Glem enheten" icon="trash" variant="ghost" onPress={() => showMenu({
-              title: `Glemme ${st.navn}?`,
-              subtitle: 'Den forsvinner fra lista til appen finner den på nettet igjen. Ingenting endres på enheten.',
-              actions: [{ text: 'Glem', icon: 'trash', destructive: true, onPress: () => { void glemEnhet(vert); if (!panel) router.back(); } }],
-            })} />
-          </Seksjon>
-        </> },
-      ]} />
-      {!panel && <View style={{ height: 32 }} />}
     </>
   );
   return (
@@ -549,10 +554,10 @@ const useStil = lagStil(colors => StyleSheet.create({
   proev: { minHeight: 48, borderRadius: 24, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, backgroundColor: colors.gold },
   innhold: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
-  profil: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24, borderWidth: 1, borderColor: colors.textFaint },
+  profil: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   panel: { paddingHorizontal: 16, paddingTop: 8, borderTopLeftRadius: 30, borderTopRightRadius: 30, gap: 12, backgroundColor: colors.surface },
   mellom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 34 },
-  ikon: { backgroundColor: colors.text, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  ikon: { flexShrink: 0, backgroundColor: colors.surface2, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   valgtekst: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.text + '24', paddingTop: 10, gap: 4 },
   valg: { flex: 1, backgroundColor: colors.surface3, padding: 13, borderRadius: 22, gap: 12 },
   spiller: { backgroundColor: colors.surface2, padding: 14, borderRadius: 26, gap: 8, overflow: 'hidden' },

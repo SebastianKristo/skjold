@@ -66,3 +66,29 @@ test('et kall som henger på gammel adresse, stopper ikke det nye og overskriver
   await assert.rejects(feiler);
   assert.equal(lager.les('home'), 'nyere');
 });
+
+test('Siste sanger og albumsiden deler spor uten en ekstra tur til serveren', async () => {
+  const lager = new SideLager();
+  const key = JSON.stringify(['album', undefined, 's:1']);
+  const data = { tracks: [{ id: 't' }], fromPhone: false };
+  let antall = 0;
+  const hent = () => lager.hent(key, async () => { antall++; return data; }, 'server');
+  const [a, b] = await Promise.all([hent(), hent()]);
+  assert.equal(a, b);
+  assert.equal(lager.les(key), data);
+  assert.equal(antall, 1);
+});
+
+test('forhenting av Hjem deles én gang, også ved svar før montering', async () => {
+  const lager = new SideLager();
+  let n = 0;
+  const les = async () => ++n;
+  await lager.hent('home', les, 'lokal', true);
+  assert.equal(await lager.hent('home', les, 'lokal'), 1);
+  assert.equal(await lager.hent('home', les, 'lokal'), 2);
+  const jobb = lager.hent('home', les, 'lokal', true);
+  assert.equal(await lager.hent('home', les, 'lokal'), await jobb);
+  assert.equal(await lager.hent('home', les, 'lokal'), 4);
+  await lager.hent('home', les, 'lokal', true);
+  assert.equal(await lager.hent('home', les, 'ute'), 6);
+});

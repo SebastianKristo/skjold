@@ -8,6 +8,8 @@ import type { Output, OutputStatus } from '../types';
 type Svar = { ok: boolean; status: number; text(): Promise<string> };
 export type FetchLike = (input: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Svar>;
 
+// Sonos oppgir ofte mediespilleren med suffikset _MR. Grupper bruker selve rom-ID-en.
+const sonosId = (udn: string) => /^(RINCON_[a-z0-9]+)(?:_MR)?$/i.exec(udn)?.[1];
 const AVT = 'urn:schemas-upnp-org:service:AVTransport:1';
 const RC = 'urn:schemas-upnp-org:service:RenderingControl:1';
 const CM = 'urn:schemas-upnp-org:service:ConnectionManager:1';
@@ -91,7 +93,7 @@ export function lesBeskrivelse(xml: string, location: string): DlnaRenderer | nu
   const cm = tjenesteAv(e, CM);
   return {
     udn: felt(e, 'UDN').replace(/^uuid:/i, '') || location,
-    navn: felt(e, 'friendlyName') || felt(e, 'modelName') || 'DLNA-spiller',
+    navn: (sonosId(felt(e, 'UDN').replace(/^uuid:/i, '')) && felt(xml, 'roomName')) || felt(e, 'friendlyName') || felt(e, 'modelName') || 'DLNA-spiller',
     ...(felt(e, 'manufacturer') ? { produsent: felt(e, 'manufacturer') } : {}),
     ...(felt(e, 'modelName') ? { modell: felt(e, 'modelName') } : {}),
     location,
@@ -248,6 +250,7 @@ export async function dlnaUtganger(f: FetchLike, locations: string[], kjente?: M
 // ---------- styringen ----------
 
 type Spiller = {
+  ekstern?: { title: string; artist: string };
   r: DlnaRenderer;
   ko: DlnaElement[];
   index: number;
@@ -371,6 +374,10 @@ export class LokalDlna {
       const gen = sp.gen;
       const [ti, pi] = await Promise.all([this.avt(sp, 'GetTransportInfo'), this.avt(sp, 'GetPositionInfo')]);
       if (gen !== sp.gen) return;
+      if (sonosId(sp.r.udn) && !sp.ko.length) {
+        const meta = pi.TrackMetaData || '';
+        sp.ekstern = meta.length < 65536 ? { title: felt(meta, 'title'), artist: felt(meta, 'creator') || felt(meta, 'artist') } : undefined;
+      }
       sp.tilstand = (ti.CurrentTransportState || 'STOPPED').toUpperCase();
       sp.pos = lesTid(pi.RelTime) || (sp.tilstand === 'STOPPED' ? sp.pos : 0);
       const d = lesTid(pi.TrackDuration);
@@ -426,6 +433,28 @@ export class LokalDlna {
 
   async control(id: string, action: string, value?: number): Promise<unknown> {
     const sp = await this.spiller(id);
+    const rom = sonosId(sp.r.udn);
+    if (rom && (action === 'sonos:bass' || action === 'sonos:treble')) {
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < -10 || value > 10) throw new Error('Velg et nivå mellom −10 og 10.');
+      return action === 'sonos:bass'
+        ? this.rc(sp, 'SetBass', { DesiredBass: value })
+        : this.rc(sp, 'SetTreble', { DesiredTreble: value });
+    }
+    if (rom && action === 'sonos:loudness' && (value === 0 || value === 1)) {
+      return this.rc(sp, 'SetLoudness', { Channel: 'Master', DesiredLoudness: value });
+    }
+    if (rom && (action === 'sonos:leave' || action.startsWith('sonos:join:'))) {
+      if (sp.ko.length) throw new Error('Koble fra Skjold-køen før du bytter gruppe.');
+      if (action === 'sonos:leave') return this.avt(sp, 'BecomeCoordinatorOfStandaloneGroup');
+      const mal = action.slice('sonos:join:'.length);
+      if (!mal || mal === rom || sonosId(mal) !== mal || ![...this.kjente.values()].some(r => sonosId(r.udn) === mal)) {
+        throw new Error('Velg et annet Sonos-rom på dette nettet.');
+      }
+      return this.avt(sp, 'SetAVTransportURI', { CurrentURI: 'x-rincon:' + mal, CurrentURIMetaData: '' });
+    }
+    if (rom && !sp.ko.length && (action === 'next' || action === 'previous')) {
+      return this.avt(sp, action === 'next' ? 'Next' : 'Previous');
+    }
     switch (action) {
       case 'play':
         sp.egenStopp = false;
@@ -458,6 +487,7 @@ export class LokalDlna {
         sp.volumLest = this.naa();
         return;
       }
+      case 'mute': return this.rc(sp, 'SetMute', { Channel: 'Master', DesiredMute: value ? 1 : 0 });
       case 'stop':
         sp.egenStopp = true;
         await this.avt(sp, 'Stop');
@@ -483,6 +513,7 @@ export class LokalDlna {
       durationSec: sp.varighet,
       index: sp.index,
       volume: sp.volum,
+      ...(!sp.ko.length && sp.ekstern),
     };
   }
 }

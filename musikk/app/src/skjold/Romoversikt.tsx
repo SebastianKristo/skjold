@@ -4,7 +4,8 @@ import { Platform } from 'react-native';
 import { useRomarkStil } from './romark';
 import { useRomstatus } from './useRomstatus';
 import { TaOverRom } from './TaOver';
-import { Produktbilde, romfarge } from './Produktbilde';
+import { Enhetskort, Overskrift, useRomstil } from './Enhetskort';
+import { Produktbilde } from './Produktbilde';
 import { direkteVolum } from './direkteVolum';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
@@ -15,7 +16,6 @@ import { Button, IconButton, T } from '../components/ui';
 import { produktNavn } from '../cast/lanLogikk';
 import { useQuery } from '../hooks';
 import { success, warn } from '../haptics';
-import { fonts, radius } from '../theme';
 import { toast } from '../toast';
 import { enhet, lyrionKommandoer, synkGrupper, type EnhetRad } from './enheter';
 import { forlatGruppe, kildeNavn, spillerNa, synkKommandoer, type Gruppe } from './logikk';
@@ -137,11 +137,9 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
     finally { settAvspilling(undefined); }
   });
 
-  return <View style={s.liste}>
-    <View style={s.rad}>
-      <T size={20} weight="bold" style={s.fleks}>Rom og soner</T>
-      <T size={12} color={colors.textDim} style={s.mono}>{rader.some(r => r.kobler) ? 'Sjekker status …' : `${rader.filter(r => r.status).length} av ${rader.length} på nett`}</T>
-    </View>
+  const romstil = useRomstil();
+  return <View style={romstil.liste}>
+    <Overskrift tittel="Rom og soner" info={rader.some(r => r.kobler) ? 'Sjekker status …' : `${rader.filter(r => r.status).length} av ${rader.length} på nett`} />
     {kort.map(k => {
       const { rom, medlemmer, server, liste } = k;
       const r = rom.find(x => x.status?.pa && x.status.spiller) ?? rom.find(x => x.status?.pa) ?? rom[0];
@@ -166,52 +164,33 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
           label={(valgt ? 'Løsne ' : 'Fest ') + x.navn} onPress={() => fest(id)} />;
       };
       const linje = (x: EnhetRad) => romlinje(send, k, x, opptatt || !volum, oppdater);
-      return <View key={key} style={[s.kort, { backgroundColor: romfarge(r.produkt) }, aktiv && s.aktiv,
-        !!valgtVert && rom.some(x => x.vert === valgtVert) && s.valgt]}>
-        <View style={s.rad}>
-          <Pressable accessibilityRole="button" style={[s.rad, s.fleks, s.trykk]} onPress={gruppe ? veksle : () => apne(r)}
-            accessibilityLabel={gruppe ? 'Vis rom i ' + navn : 'Åpne ' + r.navn}>
-            <T size={19} weight="bold" style={{ flexShrink: 1 }}>{tittel}</T>
-            <Icon name="chevronRight" size={15} color={colors.textDim} />
-          </Pressable>
-          {st && <TaOverRom st={st} vert={r.vert} navn={tittel} />}
-          {!gruppe && pin(r)}
-          {kanVelge ? <View style={{ borderRadius: 22, backgroundColor: colors.surface3 }}>
-            <Pressable style={s.sone} accessibilityRole="button" accessibilityLabel={'Velg sone for ' + tittel}
-              onPress={() => velg({ kort: k, grupper })}>
-              <Icon name="speaker" size={17} /><T weight="semibold" size={13}>{gruppe ? 'Endre' : 'Sone'}</T>
-            </Pressable>
-          </View> : null}
-        </View>
-        <View style={s.rad}>
-          <View style={[s.fleks, { gap: valgtVert ? 2 : 8 }]}>
-            <View style={s.rad}>
-              {!!st?.omslag && <Image source={{ uri: st.omslag }} style={s.bilde} />}
-              <T size={13} color={colors.textDim} numberOfLines={1} style={s.fleks}>
-                {gruppe ? rom.map(x => produktNavn(x.produkt)).join(' + ') : produktNavn(r.produkt)}
-              </T>
+      const status = !st ? r.kobler ? 'Kobler til …' : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet'
+        : !st.pa ? spillerNa(st) : st.demp ? 'Dempet' : aktiv ? 'Spiller nå' : 'På nett';
+      return <Enhetskort key={key} navn={tittel} produkt={r.produkt}
+        modell={gruppe ? rom.map(x => produktNavn(x.produkt)).join(' + ') : produktNavn(r.produkt)}
+        status={status} spiller={!!aktiv} fremhevet={!!aktiv} utilgjengelig={!st || !st.pa}
+        valgt={!!valgtVert && rom.some(x => x.vert === valgtVert)}
+        apne={gruppe ? veksle : () => apne(r)} utvidet={gruppe ? vis : undefined}
+        handling={!gruppe && pin(r)}>
+        {st?.pa && <View style={[s.rad, s.avspilling]}>
+          <Pressable style={[s.rad, s.fleks, s.trykk]} onPress={() => apne(r)} accessibilityRole="button">
+            {!!st.omslag && <Image source={{ uri: st.omslag }} style={s.bilde} />}
+            <View style={s.fleks}>
+              <T weight="semibold" size={14} numberOfLines={1}>{st.tittel || st.artist || kildeNavn(st.kilde)}</T>
+              {!!(st.tittel || st.artist) && <T size={12} color={colors.textDim} numberOfLines={1}>{[st.tittel && st.artist, kildeNavn(st.kilde)].filter(Boolean).join(' · ')}</T>}
             </View>
-            <View style={s.rad}>
-              {st?.pa && <IconButton style={[s.spill, aktiv && { backgroundColor: colors.text }]}
-                size={19} color={aktiv ? colors.bgDeep : colors.text}
-                icon={aktiv ? 'pause' : 'play'} label={(aktiv ? 'Pause i ' : 'Spill i ') + r.navn}
-                onPress={() => spill(r)} />}
-              <Pressable style={[s.fleks, { minHeight: 44, justifyContent: 'center', gap: 2 }]}
-                onPress={() => apne(r)} accessibilityRole="button">
-                <T weight="semibold" size={14} numberOfLines={st?.pa ? 1 : 2}>
-                  {st?.pa && st.tittel || (st ? spillerNa(st) : r.kobler ? 'Kobler til …' : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet')}
-                </T>
-                {st?.pa && (st.tittel || st.demp || st.artist) ? <T color={aktiv ? colors.teal : colors.textDim} size={12} numberOfLines={1}>
-                  {[st.demp && 'Dempet', st.tittel && kildeNavn(st.kilde), st.artist].filter(Boolean).join(' · ')}
-                </T> : null}
-              </Pressable>
-            </View>
-          </View>
-          <Pressable style={{ width: '40%', maxWidth: 180 }} onPress={() => apne(r)}
-            accessibilityRole="button" accessibilityLabel={'Åpne ' + r.navn}>
-            <Produktbilde produkt={r.produkt} bredde={180} hoyde={valgtVert ? 64 : 86} />
           </Pressable>
-        </View>
+          <TaOverRom st={st} vert={r.vert} navn={tittel} />
+          <IconButton style={[s.spill, aktiv && { backgroundColor: colors.text }]} size={19}
+            color={aktiv ? colors.bgDeep : colors.text} icon={aktiv ? 'pause' : 'play'}
+            label={(aktiv ? 'Pause i ' : 'Spill i ') + r.navn} onPress={() => spill(r)} />
+        </View>}
+        {kanVelge && <Pressable style={s.sone} accessibilityRole="button" accessibilityLabel={'Velg sone for ' + tittel}
+          onPress={() => velg({ kort: k, grupper })}>
+          <Icon name="speaker" size={17} color={colors.teal} />
+          <T weight="semibold" color={colors.teal} size={13}>{gruppe ? 'Endre sone' : 'Spill sammen'}</T>
+          <Icon name="chevronRight" size={14} color={colors.teal} />
+        </Pressable>}
         {!gruppe ? linje(r) : <>
           <View style={s.rad}>
             <Pressable style={[s.rad, s.fleks, s.trykk]} accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={veksle}>
@@ -245,7 +224,7 @@ export function Romoversikt({ valgtVert, onVelg: apne = apneSide, rader, festet,
         </>}
         {server && spiller(r) && ((!grupper && !synk.loading) || !unik) ?
           <T size={13} color={colors.textDim}>{!unik ? 'Flere enheter har samme spiller-ID.' : 'Fikk ikke kontakt med Lyrion.'}</T> : null}
-      </View>;
+      </Enhetskort>;
     })}
     {valg && <Sonevalg {...valg} opptatt={opptatt} spill={spill} rader={rader}
       volum={r => {
@@ -327,8 +306,8 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
             const r = finn(id);
             const nr = valgt.indexOf(id);
             const annen = andre.find(g => g.medlemmer.includes(id));
-            return <View key={id} style={[s.rad, s.valg]}>
-              <View style={[s.mini, { backgroundColor: romfarge(r?.produkt) }]}>
+            return <View key={id} style={[s.rad, s.valg, nr >= 0 && s.markert]}>
+              <View style={[s.mini, { backgroundColor: colors.surface2 }]}>
                 <Produktbilde produkt={r?.produkt} bredde={62} hoyde={54} />
               </View>
               <View style={s.fleks}>
@@ -339,7 +318,7 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
                     <T weight="semibold">{navn(id)}</T>
                     <T size={12} color={nr === 0 ? colors.teal : colors.textDim}>{nr === 0 ? 'Styrer musikken' : annen ? 'I sone med ' + annen.medlemmer.filter(x => x !== id).map(navn).join(', ') : r ? spillerNa(r.status!) : 'Annen Lyrion-spiller'}</T>
                   </View>
-                  <View style={[s.ring, nr >= 0 && { backgroundColor: colors.text }]}>
+                  <View style={[s.ring, nr >= 0 && { backgroundColor: colors.teal, borderColor: colors.teal }]}>
                     {nr >= 0 && <Icon name="check" size={16} color={colors.bgDeep} />}
                   </View>
                 </Pressable>
@@ -362,17 +341,13 @@ function Sonevalg({ kort, grupper, lukk, oppdater, rader, spill, volum, opptatt 
 }
 
 const useStil = lagStil(colors => StyleSheet.create({
-  liste: { gap: 12, marginTop: 10, maxWidth: 720, alignSelf: 'center', width: '92%' },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   fleks: { flex: 1 },
   trykk: { minHeight: 44 },
-  mono: { fontFamily: fonts.mono },
-  kort: { backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 6 },
-  valgt: { borderColor: colors.teal, backgroundColor: colors.lys ? colors.surface2 : '#1E3333', borderWidth: 2, paddingHorizontal: 15, paddingVertical: 5 },
-  aktiv: { borderColor: colors.teal + '55' },
-  sone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, minHeight: 44 },
-  bilde: { width: 20, height: 20, backgroundColor: colors.bgDeep + '70', borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  spill: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.text + '15' },
+  avspilling: { paddingTop: 9 },
+  sone: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, alignSelf: 'flex-start' },
+  bilde: { width: 40, height: 40, borderRadius: 9 },
+  spill: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.text + '15' },
   steg: { width: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.text + '15' },
   ...useRomarkStil.forTema(colors),
 }));

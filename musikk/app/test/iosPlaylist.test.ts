@@ -8,14 +8,15 @@ test('iOS melder feil på rett spor før automatisk købytte, også ved gjentatt
   const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
   assert.equal(plugin.patch(swift), swift);
   assert.throws(() => plugin.patch(''), /expo-audio/);
-  assert.match(swift, /ref.pause\(\)\s+updateStatus\(with: \["currentIndex": index, "playing": false, "error"/);
+  assert.match(swift, /ref.pause\(\)\s+let itemErrorCode = [^\n]+\s+updateStatus\(with: \["currentIndex": index, "playing": false, "error"/);
   assert.match(swift, /reportFailedItem\(previous\)\s+return[\s\S]*self.emitTrackChanged/);
   assert.match(swift, /reportFailedItem\(self.currentTrackIndex\)/);
 });
 
 test('iOS åpner kun valgt strøm og godtar sangslutt kun fra aktivt spor', () => {
   const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
-  assert.doesNotMatch(swift, /advanceToNextItem|\.advance\b|for i in index\.\.</);
+  assert.equal(swift.split('advanceToNextItem').length, 2); // bare til sangen som er gjort klar
+  assert.doesNotMatch(swift, /\.advance\b|for i in index\.\.</);
   assert.match(swift, /func next\(\)[\s\S]*skipTo\(index: currentTrackIndex \+ 1\)/);
   assert.match(swift, /item === self.ref.currentItem, item.status == .readyToPlay/);
   assert.match(swift, /guard item.currentTime\(\).seconds > 0 else/);
@@ -35,7 +36,7 @@ test('iOS setter hele køen én gang og oppretter bare valgt strøm', () => {
 test('iOS starter bibliotekstrømmer tidlig og gjenoppretter vanlig bufring ved fremdrift på riktig sang', () => {
   const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
   assert.match(swift, /source.headers == nil,[\s\S]*hasSuffix\("\/api\/stream"\)[\s\S]*!url.lastPathComponent.hasPrefix\("bok:"\)[\s\S]*!url.lastPathComponent.hasPrefix\("youtube:"\)/);
-  assert.match(swift, /item = AVPlayerItem\(url: url\)\s+\}\s+quickStartItem = item[\s\S]*AudioUtils.createAVPlayerItem\(from: source\)\s+quickStartItem = nil/);
+  assert.match(swift, /item = AVPlayerItem\(url: url\)\s+\}\s+quickStartItem = url\.fragment == "skjold-mp3" \? item : nil[\s\S]*AudioUtils.createAVPlayerItem\(from: source\)\s+quickStartItem = nil/);
   assert.match(swift, /quickStartItem === ref.currentItem && currentTime == 0\s+ref.automaticallyWaitsToMinimizeStalling = !quickStart/);
   const observer = swift.split('private func registerTimeObserver()')[1].split('var volume')[0];
   assert.match(observer, /item === self.ref.currentItem, item.currentTime\(\).seconds > 0[\s\S]*self.ref.automaticallyWaitsToMinimizeStalling = true/);
@@ -56,4 +57,36 @@ test('iOS fjerner hintet og bruker kort MP3-buffer bare frem til første fremdri
   const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
   assert.match(swift, /url.fragment == "skjold-mp3"[\s\S]*parts.fragment = nil[\s\S]*AVURLAssetOverrideMIMETypeKey: "audio\/mpeg"[\s\S]*preferredForwardBufferDuration = 0\.5/);
   assert.match(swift, /item === self.ref.currentItem, item.currentTime\(\).seconds > 0[\s\S]*item.preferredForwardBufferDuration = 0\s/);
+});
+
+test('iOS lytter etter strømbrudd bare for gjeldende element og skiller bufring fra feil', () => {
+  const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
+  assert.match(swift, /AVPlayerItemFailedToPlayToEndTime[\s\S]*?item === self.ref.currentItem[\s\S]*?self.reportFailedItem\(index\)/);
+  assert.match(swift, /AVPlayerItemPlaybackStalled[\s\S]*?timeControlStatus != .paused[\s\S]*?isBuffering": true/);
+  assert.equal(plugin.patch(swift), swift);
+});
+
+test('YouTube starter på første lyd, og neste sang er klar før den trengs', () => {
+  const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
+  const del = (navn: string) => swift.split(`func ${navn}`)[1]!.split(/\n {2}(?:private )?func /)[0]!;
+  assert.match(del('rebuildPlaylist('), /isDirectYouTube\(url\) \{\s+item = directItem\(url, headers: source.headers\)[\s\S]*quickStartItem = item/);
+  // Bare én ferdig sang, aldri lydbøker, og aldri mens én sang gjentas.
+  assert.match(del('prepareNext()'), /loopMode != \.single[\s\S]*playerItems\[index\] == nil[\s\S]*isPlaybackLikelyToKeepUp[\s\S]*!name.hasPrefix\("bok:"\)/);
+  assert.match(del('startPrepared('), /item.status != .failed, ref.items\(\).count == 2[\s\S]*ref.advanceToNextItem\(\)/);
+  assert.match(del('skipTo('), /if !startPrepared\(index\) \{\s+rebuildPlaylist/);
+  // Køen kan endres mens sangen ligger klar.
+  assert.match(del('insert('), /index > currentTrackIndex \{\s+dropPrepared\(\)/);
+  assert.match(del('remove('), /index < playerItems.count \{\s+dropPrepared\(\)/);
+});
+
+test('iPhone demper vokalen selv, bare på sangen som spilles', () => {
+  const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
+  const module = plugin.patchModule(readFileSync('node_modules/expo-audio/ios/AudioModule.swift', 'utf8'));
+  assert.equal(module.split('Function("setVocal")').length, 2);
+  assert.equal(swift.split('private final class VocalFilter').length, 2);
+  const sett = swift.split('func setVocal(')[1]!.split('private func isDirectYouTube')[0]!;
+  assert.match(sett, /vocalItem === item[\s\S]*mChannelsPerFrame == 2[\s\S]*item.audioMix = mix/);
+  // Ny sang har et nytt spor uten filter. En forsinket «klar» fra forrige sang skal ikke dempe den nye.
+  assert.match(swift, /pending.item === self.ref.currentItem/);
+  assert.match(swift, /import Accelerate\nimport MediaToolbox/);
 });

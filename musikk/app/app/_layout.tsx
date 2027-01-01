@@ -1,5 +1,6 @@
 import { useFarger } from '../src/tema';
 import * as SplashScreen from 'expo-splash-screen';
+import { NesteOmslag } from '../src/components/NesteOmslag';
 import { MusicLaunch } from '../src/components/MusicLaunch';
 import { Innloggingsvarsel } from '../src/components/Innloggingsvarsel';
 import { OsGodkjenning } from '../src/components/OsGodkjenning';
@@ -23,6 +24,8 @@ import { setupMonthlyRecap } from '../src/monthlyRecap';
 import { setupChromecast } from '../src/cast/setup';
 import { promptAndroidUpdate } from '../src/androidUpdate';
 import '../src/widgets';
+import { forberedHjem } from '../src/hjemStart';
+import { useLibraryVersion } from '../src/libraryVersion';
 import { useAuth } from '../src/hooks';
 import { MenuHost, noteTouch } from '../src/components/Menu';
 import { ToastHost } from '../src/components/ToastHost';
@@ -109,25 +112,25 @@ function AppContent() {
   const segments = useSegments();
   const lokal = lokalEnhetsside(segments, LAN_SOK);
   useEffect(() => {
-    if (api.demo || !api.ready || !api.loggedIn) return;
+    if (api.demo || api.lokal || !api.ready || !api.loggedIn) return;
     // Nedlastingene kan vente til startbildet er borte, så de ikke bremser første side.
     let stopp: (() => void) | undefined;
     const avbestill = oppstart.etter(() => { stopp = startSmartSync(); });
     return () => { avbestill(); stopp?.(); };
   }, [api.ready, api.loggedIn, api.user?.id]);
   useEffect(() => {
-    if (api.ready && !api.demo) return planleggBakgrunn();
+    if (api.ready && !api.demo && !api.lokal) return planleggBakgrunn();
   }, [api.ready, api.loggedIn, api.user?.id]);
   const onLogin = segments[0] === 'login';
 
   useEffect(() => {
     if (!api.demo && api.ready && api.loggedIn) {
       loadOffline();
-      setupMonthlyRecap();
+      if (!api.lokal) setupMonthlyRecap();
       try { setupChromecast(); } catch { /* Chromecast ikke tilgjengelig */ }
       setTimeout(() => void promptAndroidUpdate(), 4000);
       // Apple Watch: send nye sanger i spillelistene som ligger på klokka.
-      setTimeout(() => void syncWatch().catch(() => undefined), 8000);
+      if (!api.lokal) setTimeout(() => void syncWatch().catch(() => undefined), 8000);
     }
   }, [api.ready, api.loggedIn]);
 
@@ -139,6 +142,13 @@ function AppContent() {
   }, [api.ready, api.loggedIn, lokal, onLogin, segments[0]]);
 
   const lastet = (fontsLoaded || !!fontError) && api.ready;
+  const versjon = useLibraryVersion();
+  useEffect(() => {
+    if (Platform.OS === 'ios' && !lastet && api.ready && api.loggedIn && !api.demo &&
+        !oppstart.ferdig() && siderSomMelder(segments) && !onLogin) {
+      forberedHjem(versjon);
+    }
+  }, [lastet, versjon, api.ready, api.loggedIn, api.user?.id, onLogin, segments]);
   const visFeil = loginFailed && !api.ready;
   const selvmeldt = siderSomMelder(segments);
   useEffect(() => { if (visFeil || (lastet && !selvmeldt)) oppstart.meldKlar(); }, [visFeil, lastet, selvmeldt]);
@@ -161,6 +171,7 @@ function AppContent() {
 
   return (
     <SafeAreaProvider>
+      <NesteOmslag />
       <ThemeProvider value={colors.lys ? LYST_TEMA : NAV_THEME}>
       <StatusBar style={colors.lys ? 'dark' : 'light'} />
       {/* Hvor du sist trykket: menyene (•••, hold inne) åpnes der i stedet for midt på skjermen. */}
@@ -193,7 +204,7 @@ function AppContent() {
         <MusicSetup key={api.user.id} onActive={setSetupActive} />}
       <NyheterHost av={setupActive || !!api.demo || !api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
       {Platform.OS !== 'web' && api.kanGodkjenne && <Innloggingsvarsel key={api.godkjennOkt} />}
-      {Platform.OS !== 'web' && api.loggedIn && !api.demo && <OsGodkjenning key={`${api.user?.id}-${api.serverUrl}`} />}
+      {Platform.OS !== 'web' && api.loggedIn && !api.demo && !api.lokal && <OsGodkjenning key={`${api.user?.id}-${api.serverUrl}`} />}
       </ThemeProvider>
     </SafeAreaProvider>
   );

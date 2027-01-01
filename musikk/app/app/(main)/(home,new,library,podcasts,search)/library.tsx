@@ -140,6 +140,7 @@ export default function Library() {
         { label: 'Bla gjennom', icon: 'grid', sf: 'square.grid.2x2', onPress: () => go('/browse') },
         { label: 'Lyttermerker', icon: 'star', sf: 'star.fill', onPress: () => go('/merker') },
         { label: 'Historikk', icon: 'history', sf: 'clock.arrow.circlepath', onPress: () => go('/history') },
+        { label: 'Importer og synkroniser', icon: 'playlist', sf: 'arrow.triangle.2.circlepath', onPress: () => go('/listeimport') },
         // iPhone/iPad: systemets navnedialog (feltet havner ikke under navigasjonslinja eller tastaturet).
         { label: 'Ny spilleliste', icon: 'plus', sf: 'plus', onPress: () => (Platform.OS === 'ios'
           ? Alert.prompt('Ny spilleliste', 'Gi spillelisten et navn.', [{ text: 'Avbryt', style: 'cancel' }, { text: 'Lag', onPress: (v?: string) => void create(v ?? '') }], 'plain-text')

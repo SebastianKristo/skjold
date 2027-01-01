@@ -22,6 +22,111 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'karaoke-knapp', versjon: '0.3.86', illustrasjon: 'merke', plattformer: ['ios'],
+    tittel: 'Karaoke på iPhone',
+    tekst: 'Trykk på «Karaoke» i spilleren. Telefonen demper vokalen selv, og teksten følger sangen ord for ord når den finnes. Sangen må være i stereo.',
+  },
+  {
+    id: 'mer-uten-server', versjon: '0.3.86', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Mer virker uten server',
+    tekst: 'Podkaster, nettradio, topplister, sangtekster og nedlasting virker nå også når du bruker Musikk uten server.',
+  },
+  {
+    id: 'uten-server', versjon: '0.3.85', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Bruk Musikk uten server',
+    tekst: 'Velg «Bruk uten server» på innloggingen. Søk, radio og lyd hentes rett fra YouTube. Favoritter, spillelister og historikk lagres på telefonen.',
+  },
+  {
+    id: 'yt-rett-til-telefonen', versjon: '0.3.85', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Sanger serveren ikke har',
+    tekst: 'Telefonen henter nå lyden rett fra YouTube. Går det ikke, tar serveren over. Du kan slå det av under Innstillinger → Feilsøking.',
+  },
+  {
+    id: 'listeimport', versjon: '0.3.84', illustrasjon: 'merke',
+    tittel: 'Hent spillelister til biblioteket',
+    tekst: 'Med serveren satt opp kan du importere fra Spotify og YouTube. Bruk samme lenke for å synkronisere nye sanger. Du kan også velge tekstkilde under sangteksten.',
+  },
+  {
+    id: 'spilleliste-glassvalg', versjon: '0.3.84', illustrasjon: 'merke', plattformer: ['ios'],
+    tittel: 'Sortering i spillelister',
+    tekst: 'Trykk på rekkefølgen i spillelisten. I den nye glassmenyen står en hake ved valget ditt.',
+  },
+  {
+    id: 'pause-ved-start', versjon: '0.3.84', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Pause med én gang',
+    tekst: 'Du kan sette sangen på pause allerede mens den lastes inn.',
+  },
+  {
+    id: 'tekst-bak-mikrofon', versjon: '0.3.84', illustrasjon: 'merke',
+    tittel: 'Mer plass til sangteksten',
+    tekst: 'Sangteksten ruller bak mikrofonen og tones ut nederst på skjermen.',
+  },
+  {
+    id: 'ordtider-forst', versjon: '0.3.84', illustrasjon: 'merke',
+    tittel: 'Følg sangen ord for ord',
+    tekst: 'Med oppdatert server velger spilleren ordtider fra Unison først. Hvis de mangler, prøver den biblioteket ditt og deretter LRCLIB.',
+  },
+  {
+    id: 'karaoke-stereo', versjon: '0.3.84', illustrasjon: 'merke',
+    tittel: 'Syng med',
+    tekst: 'Åpne sangteksten og trykk på mikrofonen for å dempe vokalen i stereosanger fra biblioteket. På mobilen drar du opp for mer vokal og ned for mindre. Effekten avhenger av miksen og krever oppdatert server.',
+  },
+  {
+    id: 'startmerke-384', versjon: '0.3.84', illustrasjon: 'bevegelse', plattformer: ['ios', 'android'],
+    tittel: 'Ny oppstart',
+    tekst: 'Skjoldet, spillpilen og lydbølgene kommer til syne mens appen åpnes. Med redusert bevegelse toner merket rolig ut.',
+  },
+  {
+    id: 'omslag-384', versjon: '0.3.84', illustrasjon: 'ko',
+    tittel: 'Mykere overganger mellom sanger',
+    tekst: 'Spilleren gjør neste omslag klart på forhånd. På datamaskinen kan du bla i søkeforslag med piltastene og velge med Enter.',
+  },
+  {
+    id: 'tekst-384', versjon: '0.3.84', illustrasjon: 'merke', plattformer: ['ios'],
+    tittel: 'Sangtekst i fargene fra omslaget',
+    tekst: 'På iPhone starter teksten høyere på skjermen over fargene fra omslaget. Når ordene har tidskoder, fylles de gradvis og løftes litt på lange toner. På iPhone hentes snarveier og omslag tidligere. Logoen venter til første side er klar.',
+  },
+  {
+    id: 'sok-384', versjon: '0.3.84', illustrasjon: 'merke',
+    tittel: 'Raskere søk i biblioteket',
+    tekst: 'Du får artistforslag mens du skriver. Treff fra biblioteket kan vises før de andre musikktjenestene svarer.',
+  },
+  {
+    id: 'sporbytte-384', versjon: '0.3.84', illustrasjon: 'ko', plattformer: ['ios'],
+    tittel: 'Når neste sang skal starte',
+    tekst: 'Spilleren bruker vanlig bufring mellom sangene og prøver samme spor igjen hvis det ikke starter i bakgrunnen.',
+  },
+  {
+    id: 'hjem-384', versjon: '0.3.84', illustrasjon: 'bevegelse',
+    tittel: 'Raskere tilbake til musikken',
+    tekst: 'Startbildet har fått en kortere, roligere overgang. Trykk på sangen som spiller på Hjem for å åpne spilleren. Bakgrunnen skifter mykt mellom omslagsfargene. På mobil kan du sveipe gjennom filtrene uten en pil over teksten. Flere sider viser forrige innhold mens de henter nytt.',
+  },
+  {
+    id: 'sonos-384', versjon: '0.3.84', illustrasjon: 'ikoner',
+    tittel: 'Sonos-valg i Skjold',
+    tekst: 'Åpne en Sonos-spiller på lokalnettet for å dempe lyden eller spille sammen med et annet Sonos-rom.',
+  },
+  {
+    id: 'romstyring-384', versjon: '0.3.84', illustrasjon: 'merke',
+    tittel: 'En samlet oversikt over spillerne dine',
+    tekst: 'Se hva som spiller i hvert rom. Trykk på en høyttaler for å styre lyden eller velge lydprofil under Lyd og oppsett. Grupper spillerne etter merke eller tilkobling.',
+  },
+  {
+    id: 'spillerglass-383', versjon: '0.3.83', illustrasjon: 'bevegelse', plattformer: ['ios'],
+    tittel: 'Jevnere bakgrunn i søket',
+    tekst: 'Søkefeltet og treffene deler nå bakgrunn også i mørk modus. Glassknappene i spilleren får effekten når spilleren er helt åpen.',
+  },
+  {
+    id: 'tilpasning-382', versjon: '0.3.82', illustrasjon: 'bevegelse',
+    tittel: 'Siste sanger fra artister og band',
+    tekst: 'Se de nyeste sangene på artistsiden, sortert etter utgivelsesår. Minispilleren på iPad tilpasser seg smale vinduer. Android beholder valgt fane når du bretter ut skjermen. På nett kan du fortsette å skrive mens serveren svarer.',
+  },
+  {
+    id: 'fjordpuls-381', versjon: '0.3.81', illustrasjon: 'merke', plattformer: ['web'],
+    tittel: 'Ny innlogging i Skjold Musikk',
+    tekst: 'På nett, Mac og Windows velger du innloggingsmåte direkte. Under Flere valg finner du blant annet servervalg og konto.',
+  },
+  {
     id: 'konto-skrivebord-379', versjon: '0.3.79', illustrasjon: 'merke', plattformer: ['web'],
     tittel: 'Ny innloggingsside på Mac og Windows',
     tekst: 'Når du har koblet til serveren, kjenner du igjen plateomslaget fra velkomstskjermen.',

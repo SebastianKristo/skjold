@@ -1,5 +1,5 @@
 import { lagStil, useFarger } from '../tema';
-import { StyleSheet, Switch, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Icon, type IconName } from '../components/Icon';
 import { Pressable } from '../components/Trykk';
 import { Button, ErrorView, Loading, T } from '../components/ui';
@@ -51,36 +51,42 @@ export function Bryter({ ikon, tittel, under, verdi, sett, skille }: {
   </View>;
 }
 
-export function Equalizer({ test, lyd, justerer }: {
-  test: () => void; justerer: (aktiv: boolean) => void;
+export function Equalizer({ lyd, justerer, test }: {
+  test?: () => void;
+  justerer: (aktiv: boolean) => void;
   lyd: { profil: EqProfil | null; kilde: string; setKilde: (k: string) => void; endre: (p: EqProfil) => void; feil?: string; proev?: () => void };
 }) {
-  const skjoldStil = useSkjoldStil();
   const s = useStil();
   const colors = useFarger();
   const { profil, kilde, setKilde, endre } = lyd;
   return (
-    <Seksjon tittel="Equalizer" hoyre={<T size={12} weight="medium" color={colors.gold} style={s.omrade}>±12 dB</T>}>
-      <View style={skjoldStil.rad}>
-        <Lydvalg tittel="Inngang" info="Velg hvilken inngang du vil justere." aktiv={kilde}
+    <View style={{ marginHorizontal: 16, marginTop: 16, padding: 16, borderRadius: 22, gap: 10, backgroundColor: colors.surface }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <T weight="bold" size={20} style={{ flex: 1 }}>Lydprofil</T>
+        <T size={11} color={colors.textDim}>±12 dB</T>
+        <Lydvalg kompakt tittel="Inngang" info="Velg hvilken inngang du vil justere." aktiv={kilde}
           valg={EQ_KILDER.map(([k, navn]) => ({ id: k, navn, ikon: kildeIkon(k), velg: () => setKilde(k) }))} />
-        {profil && <Lydvalg tittel="Lydprofil" aktiv={String(profil.preset)}
-          valg={EQ_FORVALG.map(([navn], i) => ({ id: String(i), navn, velg: () => endre(velgForvalg(profil, i)) }))} />}
       </View>
+      {profil && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {EQ_FORVALG.map(([navn], i) => <Pressable key={navn} accessibilityRole="button"
+          accessibilityState={{ selected: profil.preset === i }} onPress={() => endre(velgForvalg(profil, i))}
+          style={[s.profil, profil.preset === i && { backgroundColor: colors.gold }]}>
+          <T size={13} weight="semibold" color={profil.preset === i ? colors.bgDeep : colors.text}>{navn}</T>
+        </Pressable>)}
+      </ScrollView>}
       {lyd.feil ? <ErrorView message={lyd.feil} onRetry={lyd.proev} /> : !profil ? <Loading /> : (
-        <>
-          <View style={{ flexDirection: 'row', paddingTop: 4, marginHorizontal: -6 }}>
-            {EQ_BAND.map((b, i) => <EqBand justerer={justerer} key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
+        <View>
+          {EQ_BAND.map((b, i) => <EqBand justerer={justerer} key={kilde + b.hz} {...b} verdi={profil.eq[i] ?? 0}
               sett={db => endre(settBand(profil, i, db))} />)}
-          </View>
-          <View style={s.strek}>
-            <Bryter ikon="waves" tittel="Loudness" under="Mer bass og diskant på lavt volum"
-              verdi={profil.loud} sett={loud => endre({ ...profil, loud })} />
-          </View>
-        </>
+        </View>
       )}
-      <Button title="Test høyttalerne" variant="secondary" icon="speaker" onPress={test} />
-    </Seksjon>
+      {/* Demoen har stereotesten her. På enheten ligger den under Lyd og kilder. */}
+      {test && <>
+        {profil && <Bryter ikon="waves" tittel="Loudness" under="Mer bass og diskant på lavt volum"
+          verdi={profil.loud} sett={loud => endre({ ...profil, loud })} />}
+        <Button title="Test høyttalerne" variant="secondary" icon="speaker" onPress={test} />
+      </>}
+    </View>
   );
 }
 
@@ -92,5 +98,5 @@ const useStil = lagStil(colors => StyleSheet.create({
   bryterFelt: { flex: 1, paddingVertical: 6 },
   symbol: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface2 },
   strek: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  omrade: { paddingHorizontal: 10, paddingVertical: 4, backgroundColor: colors.gold + '14', borderRadius: radius.pill, overflow: 'hidden' },
+  profil: { paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', backgroundColor: colors.surface2, borderRadius: radius.pill },
 }));

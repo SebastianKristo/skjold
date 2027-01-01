@@ -3,7 +3,22 @@
 // Ren logikk uten React Native, testes i test/oppstart.test.ts.
 
 /** Startbildet venter aldri lenger enn dette. Er serveren treg, viser appen heller sin egen lasting. */
-export const LENGST_MS = 2500;
+export const LENGST_MS = 1100;
+export const MERKE_MS = 330;
+export const UTTONING_MS = 150;
+
+// På iOS er skjoldet ferdig tegnet fra første bilde. Ta med tiden som allerede gikk.
+export function starttider(ios: boolean, brukt: number) {
+  return ios
+    ? { merke: 0, vent: Math.max(0, 220 - Math.max(0, brukt)), ut: 265 }
+    : { merke: MERKE_MS, vent: LENGST_MS, ut: UTTONING_MS };
+}
+
+/** Samme avgjørelse på animasjonstråden og i testene. */
+export function kanToneUt(tid: number, klar: boolean, ventet: boolean) {
+  'worklet';
+  return tid >= MERKE_MS && (klar || ventet);
+}
 
 export function lagOppstart(naa: () => number = Date.now) {
   const start = naa();
@@ -11,16 +26,24 @@ export function lagOppstart(naa: () => number = Date.now) {
   let ferdig = false;
   const lyttere = new Set<() => void>();
   const ventende = new Set<() => void>();
+  let ramme: ReturnType<typeof setTimeout> | undefined;
+  function meldKlar() {
+    if (klar || ferdig) return;
+    if (ramme !== undefined) clearTimeout(ramme);
+    klar = true;
+    lyttere.forEach((fn) => fn());
+  }
   return {
     klar: () => klar,
     ferdig: () => ferdig,
     /** Tid siden JavaScript-koden startet. */
     brukt: () => naa() - start,
     abonner(fn: () => void) { lyttere.add(fn); return () => { lyttere.delete(fn); }; },
-    meldKlar() {
-      if (klar) return;
-      klar = true;
-      lyttere.forEach((fn) => fn());
+    meldKlar,
+    // Gi en tom førstegangsvisning en kort frist til å få data. Klokka
+    // starter først når Hjem med toppfelt og filtre faktisk er montert.
+    meldRamme() {
+      if (!klar && !ferdig && ramme === undefined) ramme = setTimeout(meldKlar, starttider(true, 0).vent);
     },
     meldFerdig() {
       if (ferdig) return;
@@ -45,5 +68,26 @@ export const oppstart = lagOppstart();
 /** Sidene som selv melder fra når de har innhold: Hjem og innloggingen. Andre sider vises med en gang. */
 export function siderSomMelder(segmenter: readonly string[]): boolean {
   if (!segmenter.length || segmenter[0] === 'login') return true;
-  return segmenter[0] === '(main)' && (segmenter.length === 1 || (segmenter.length === 2 && segmenter[1] === '(home)'));
+  return segmenter[0] === '(main)' && (segmenter.length === 1 || (segmenter.length === 2 && ['(home)', '(home,new,library,podcasts,search)'].includes(segmenter[1]!)));
+}
+
+/** Slipp det innebygde startbildet én gang. Vent med bakgrunnsjobbene til uttoningen er over. */
+export function visStartbilde(start: ReturnType<typeof lagOppstart>, vent: number, ut: number, skjul: (ms: number) => void) {
+  if (start.ferdig()) return;
+  let ferdig: ReturnType<typeof setTimeout> | undefined;
+  const slipp = () => {
+    if (ferdig !== undefined) return;
+    clearTimeout(frist);
+    avmeld();
+    skjul(ut);
+    ferdig = setTimeout(() => start.meldFerdig(), ut);
+  };
+  const avmeld = start.abonner(slipp);
+  const frist = setTimeout(slipp, vent);
+  if (start.klar()) slipp();
+  return () => {
+    avmeld();
+    clearTimeout(frist);
+    // Etter at iOS har begynt å tone ut må også ventende jobber få klarsignal.
+  };
 }

@@ -1,5 +1,5 @@
 import { lagStil, useFarger } from '../tema';
-import { type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { GlassContainer, GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -17,16 +17,44 @@ function safe(fn: () => boolean) {
   }
 }
 
+// Andre skjermer er synlige med en gang. Spilleren venter til arket er åpnet.
+export const SpillerGlassKlart = createContext(true);
+
+// Vent på både knappens mål og arket. Gi UIKit en tegnerunde uten effekt før
+// glasset settes, også når en tidligere brukt iOS-visning kommer tilbake.
+function SpillerGlass(props: React.ComponentProps<typeof GlassView>) {
+  const klart = useContext(SpillerGlassKlart);
+  const [målt, settMålt] = useState(false);
+  const [vis, settVis] = useState(false);
+  useEffect(() => {
+    if (!klart || !målt) {
+      settVis(false);
+      return;
+    }
+    let ramme = requestAnimationFrame(() => {
+      ramme = requestAnimationFrame(() => settVis(true));
+    });
+    return () => cancelAnimationFrame(ramme);
+  }, [klart, målt]);
+  return <GlassView {...props} onLayout={() => settMålt(true)} glassEffectStyle={vis && klart ? 'regular' : 'none'} />;
+}
+
 export function Glass({
-  children, style, interactive, tint, radius = 24,
-}: { children?: ReactNode; style?: StyleProp<ViewStyle>; interactive?: boolean; tint?: string; radius?: number }) {
+  children, style, interactive, spillerflate, tint, radius = 24,
+}: { children?: ReactNode; style?: StyleProp<ViewStyle>; interactive?: boolean; spillerflate?: boolean; tint?: string; radius?: number }) {
   const s = useStil();
   const colors = useFarger();
   if (LIQUID_GLASS) {
+    const Flate = spillerflate ? SpillerGlass : GlassView;
     return (
-      <GlassView glassEffectStyle="regular" colorScheme={colors.lys ? 'light' : 'dark'} isInteractive={interactive} tintColor={tint} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
+      <Flate glassEffectStyle="regular" colorScheme={colors.lys ? 'light' : 'dark'} isInteractive={interactive} tintColor={tint} style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
+        {/* Behold konturen også når UIKit midlertidig ikke tegner glasset. */}
+        {spillerflate ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+          borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.28)',
+          backgroundColor: colors.lys ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.08)',
+        }]} /> : null}
         {children}
-      </GlassView>
+      </Flate>
     );
   }
   return (

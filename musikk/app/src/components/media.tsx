@@ -18,6 +18,7 @@ import { api } from '../api';
 import { OFFLINE_SUPPORTED, offline } from '../offline';
 import { DownloadedMark } from './OfflineButton';
 import { player, useCurrentId } from '../player';
+import { ytDirekte } from '../ytDirekteValg';
 import { colors } from '../theme';
 import type { Album, Playlist, Track } from '../types';
 import { formatDuration } from '../hooks';
@@ -90,7 +91,7 @@ export function PlaylistRow({ playlist }: { playlist: Playlist }) {
 /** Avkrysning i en sanglinje (web: vises når musa er over, som i YouTube Music). */
 export interface RowSelect { checked: boolean; /** Noe er valgt: hele linja huker av/på, og boksene vises hele tiden. */ active: boolean; onToggle: () => void }
 
-type TrackRowProps = { track: Track; onPress: () => void; showCover?: boolean; index?: number; select?: RowSelect; /** Erstatter sangmenyen ved langt trykk (f.eks. start valg i en spilleliste). */ onLongPress?: () => void; /** Brede skjermer: albumet (spillelister) eller artisten (albumsider) i egen kolonne mellom tittelen og lengden. */ column?: 'album' | 'artist' };
+type TrackRowProps = { utgivelsesår?: number; track: Track; onPress: () => void; showCover?: boolean; index?: number; select?: RowSelect; /** Erstatter sangmenyen ved langt trykk (f.eks. start valg i en spilleliste). */ onLongPress?: () => void; /** Brede skjermer: albumet (spillelister) eller artisten (albumsider) i egen kolonne mellom tittelen og lengden. */ column?: 'album' | 'artist' };
 
 // Sveip på en sang (iPhone, iPad, Android): mot høyre = spill neste, mot venstre = legg i kø.
 const SPILL_NESTE = { ikon: 'playNext', tekst: 'Neste', farge: colors.gold } as const;
@@ -114,7 +115,7 @@ export function TrackRow(p: TrackRowProps) {
 /** Gå til en side uten at klikket også spiller sangen (linja rundt er selv en knapp). */
 const lenkeTil = (sti: string) => (e: GestureResponderEvent) => { (e as unknown as { stopPropagation?: () => void })?.stopPropagation?.(); go(sti); };
 
-function TrackRowInner({ track, onPress, showCover = true, index, select, onLongPress, column }: TrackRowProps) {
+function TrackRowInner({ track, utgivelsesår, onPress, showCover = true, index, select, onLongPress, column }: TrackRowProps) {
   const mstyles = useMstylesStil();
   const colors = useFarger();
   const current = useCurrentId() === track.id;
@@ -123,6 +124,7 @@ function TrackRowInner({ track, onPress, showCover = true, index, select, onLong
   return (
     <Row
       onPress={select?.active ? select.onToggle : onPress}
+      onPressIn={!select?.active && track.id.startsWith('youtube:') ? () => void ytDirekte.finn(track.id) : undefined}
       {...menuProps(track)}
       {...(onLongPress ? { onLongPress } : null)}
       onHoverIn={() => setHover(true)}
@@ -142,6 +144,7 @@ function TrackRowInner({ track, onPress, showCover = true, index, select, onLong
           <DownloadedMark trackId={track.id} />
           {track.quality?.lossless ? <T size={10} weight="bold" color={colors.gold}>FLAC</T> : null}
           <T size={13} color={colors.textDim} numberOfLines={1} style={{ flexShrink: 1 }}>
+            {utgivelsesår ? `${utgivelsesår} · ` : null}
             {/* Telefon: hele linja spiller sangen, også artistnavnet. Web: artisten er en egen lenke. */}
             {column === 'artist' || Platform.OS !== 'web' ? track.artist : <Lenke onPress={artistPath(track) ? lenkeTil(artistPath(track)!) : undefined} etikett={`${track.artist}, gå til artisten`}>{track.artist}</Lenke>}
           </T>
@@ -226,7 +229,7 @@ export function menuProps(t: Track, naviger?: (path: string) => void) {
 }
 
 /** Handlingsmeny for en sang: fliser for det vanligste, liste for resten (Apple Music × Spotify × YT Music). */
-export function trackMenu(t: Track, opts: { naviger?: (path: string) => void } = {}) {
+export function trackMenu(t: Track, opts: { kontroller?: MenuAction[]; naviger?: (path: string) => void } = {}) {
   const nav = opts.naviger ?? go;
   const podcast = Boolean(t.podcast);
   const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
@@ -237,7 +240,7 @@ export function trackMenu(t: Track, opts: { naviger?: (path: string) => void } =
       : { text: 'Legg i spilleliste', icon: 'plusCircle', onPress: () => openAddToPlaylist(t) },
     { text: 'Del', icon: 'share', onPress: share },
   ];
-  const actions: MenuAction[] = [];
+  const actions: MenuAction[] = [...(opts.kontroller ?? [])];
   if (!podcast) {
     actions.push({ text: 'Legg i kø', icon: 'queue', onPress: () => player.addToQueue(t) });
     actions.push({ text: 'Start miks', icon: 'radio', detail: 'Sanger som ligner', onPress: () => void startMix(t) });
@@ -257,7 +260,7 @@ export function trackMenu(t: Track, opts: { naviger?: (path: string) => void } =
   if (t.albumId) actions.push({ text: 'Gå til album', icon: 'disc', detail: t.album, onPress: () => nav(`/album/${encodeURIComponent(t.albumId!)}`) });
   if (t.podcast) actions.push({ text: 'Gå til podkasten', icon: 'mic', detail: t.artist, onPress: () => nav(artistPath(t)!) });
   else if (t.artistId) actions.push({ text: 'Gå til artist', icon: 'person', detail: t.artist, onPress: () => nav(`/artist/${encodeURIComponent(t.artistId!)}`) });
-  if (!podcast) {
+  if (!podcast && !api.lokal) {
     actions.push({
       text: 'Ikke interessert', icon: 'close', detail: 'Ikke foreslå denne sangen',
       onPress: () => {

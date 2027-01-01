@@ -8,7 +8,7 @@ import { BookTile, ContinueBook } from '../../../src/components/Books';
 import { Screen } from '../../../src/components/Screen';
 import { Button, Chip, ErrorView, Loading, SectionHeader, T } from '../../../src/components/ui';
 import { ingenBoker } from '../../../src/ingenBoker';
-import { useIsWide, useQuery } from '../../../src/hooks';
+import { useIsWide, useLibraryPage } from '../../../src/hooks';
 import { toast } from '../../../src/toast';
 import type { AudioBook, EBook } from '../../../src/types';
 
@@ -21,7 +21,7 @@ export default function Books() {
   const params = useLocalSearchParams<{ fane?: string }>();
   const [tab, setTab] = useState<Tab>(params.fane === 'les' ? 'les' : 'lyd');
   const [sort, setSort] = useState<BookSort>('nylig');
-  const q = useQuery(() => api.books(), []);
+  const q = useLibraryPage('books', () => api.books());
   const wide = useIsWide();
   const { width } = useWindowDimensions();
   const [gw, setGw] = useState(0);
@@ -66,7 +66,7 @@ export default function Books() {
     <Screen
       title="Bøker"
       onRefresh={q.reload}
-      refreshing={q.loading && Boolean(d)}
+      refreshing={q.loading && !q.preview && Boolean(d)}
       items={api.isAdmin ? [{ label: 'Let etter nye bøker', icon: 'refresh', sf: 'arrow.clockwise', onPress: () => void rescan() }] : undefined}
     >
       <View style={s.tabs}>

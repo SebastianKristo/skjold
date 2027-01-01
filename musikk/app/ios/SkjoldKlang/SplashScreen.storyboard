@@ -16,6 +16,15 @@
                     <view key="view" userInteractionEnabled="NO" contentMode="scaleToFill" insetsLayoutMarginsFromSafeArea="NO" id="EXPO-ContainerView" userLabel="ContainerView">
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="center" image="MusikkStart" translatesAutoresizingMaskIntoConstraints="NO" id="musikk-start">
+                                <rect key="frame" x="6.5" y="236" width="380" height="380"/>
+                            </imageView>
+                        </subviews>
+                        <constraints>
+                            <constraint firstItem="musikk-start" firstAttribute="centerX" secondItem="EXPO-ContainerView" secondAttribute="centerX" id="musikk-x"/>
+                            <constraint firstItem="musikk-start" firstAttribute="centerY" secondItem="EXPO-ContainerView" secondAttribute="centerY" id="musikk-y"/>
+                        </constraints>
                         <viewLayoutGuide key="safeArea" id="Rmq-lb-GrQ"/>
                         <color key="backgroundColor" name="SplashScreenBackground"/>
                     </view>
@@ -26,6 +35,7 @@
         </scene>
     </scenes>
     <resources>
+        <image name="MusikkStart" width="380" height="380"/>
         <systemColor name="systemBackgroundColor">
             <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
         </systemColor>

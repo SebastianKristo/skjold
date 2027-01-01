@@ -81,15 +81,11 @@ async function findInLibrary(title: string, artist: string): Promise<Track | nul
  * Spill en sang du ikke har, rett fra YouTube Music, og be Yubal laste den ned samtidig.
  * Neste gang ligger den i Navidrome, og søket velger din egen kopi i stedet.
  */
-export async function playFromYouTube(item: RemoteItem, liste: RemoteItem[] = [item]) {
+export async function playFromYouTube(item: RemoteItem) {
   const t = youtubeTrack(item);
   const id = t?.id.slice('youtube:'.length);
-  // Serveren er nede: telefonen henter lyden selv. Resten av treffene legges i køen, for miksen lages på serveren.
-  if (t && api.utenServer) {
-    if (!await ytDirekte.klar(t.id, 8000, true)) return toast('Serveren er nede, og telefonen fikk ikke lyden fra YouTube. Prøv en annen sang eller vent litt.', 6000);
-    const ko = liste.flatMap((x) => youtubeTrack(x) ?? []);
-    return player.playList(ko, Math.max(0, ko.findIndex((x) => x.id === t.id)));
-  }
+  // Serveren er nede: telefonen henter lyden selv, og radioen fyller køen (player.ts).
+  if (t && api.utenServer) return player.playList([t], 0);
   // Start oppslaget av lydstrømmen på serveren med en gang, mens vi sjekker biblioteket.
   if (id) api.ytWarm([id]);
   // Lastet ned i mellomtiden? Spill din egen kopi – men vent ikke lenge på svaret.
@@ -102,5 +98,6 @@ export async function playFromYouTube(item: RemoteItem, liste: RemoteItem[] = [i
   // Spill med en gang (som i YouTube Music-appen): strømmen på serveren venter på det samme oppslaget.
   // Går det ikke (YouTube avviser), lastes lyden ned på serveren og spilles derfra; feil vises som melding.
   player.playList([t], 0);
-  api.ytPrepare(id).catch((e) => toast(`Fikk ikke spilt fra YouTube Music: ${(e as Error).message}. Se Innstillinger → YouTube Music.`));
+  // Spiller telefonen sangen selv, er det ingenting å melde.
+  api.ytPrepare(id).catch((e) => ytDirekte.adresse(t.id) ? undefined : toast(`Fikk ikke spilt fra YouTube Music: ${(e as Error).message}. Se Innstillinger → YouTube Music.`));
 }

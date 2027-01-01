@@ -14,6 +14,13 @@ public class KlangAirplayModule: Module {
     #endif
     return false
   }
+  // Behold samme velger i vinduet også når systemmenyen er åpen i flere sekunder.
+  @MainActor private lazy var routePicker: AVRoutePickerView = {
+    let picker = AVRoutePickerView(frame: .zero)
+    picker.isHidden = true
+    picker.prioritizesVideoDevices = false
+    return picker
+  }()
   private var volumeObservation: NSKeyValueObservation?
   /// Pågående ShazamKit-lytting (SHManagedSession, iOS 17+), så den kan avbrytes.
   private var shazamSession: AnyObject?
@@ -132,17 +139,20 @@ public class KlangAirplayModule: Module {
     // Åpne systemets AirPlay-velger fra en vanlig knapp/rad (Skjold Cast-menyen), uten egen AirPlay-knapp.
     Function("showAirPlayPicker") {
       DispatchQueue.main.async {
-        let picker = AVRoutePickerView(frame: .zero)
-        picker.isHidden = true
+        let picker = self.routePicker
         let window = UIApplication.shared.connectedScenes
           .compactMap { ($0 as? UIWindowScene)?.windows.first(where: { $0.isKeyWindow }) }
           .first
-        window?.addSubview(picker)
+        guard let window else { return }
+        if picker.superview !== window { window.addSubview(picker) }
         if let button = picker.subviews.compactMap({ $0 as? UIButton }).first {
           button.sendActions(for: .touchUpInside)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { picker.removeFromSuperview() }
       }
+    }
+
+    OnDestroy {
+      DispatchQueue.main.async { self.routePicker.removeFromSuperview() }
     }
 
     View(KlangAirplayView.self) {

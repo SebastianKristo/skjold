@@ -78,7 +78,7 @@ export function RadioSpiller({ k, onClose }: { k: RadioKanal; onClose: () => voi
           {buffering ? <T size={13} color={colors.textDim}>Kobler til …</T> : null}
         </View>
 
-        <View style={{ gap: 10 }}>
+        {api.lokal ? null : <View style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <T size={11} color={colors.textDim} style={{ fontFamily: fonts.mono, letterSpacing: 1 }}>SPILLER I</T>
             <OutputButton size={20} />
@@ -92,9 +92,9 @@ export function RadioSpiller({ k, onClose }: { k: RadioKanal; onClose: () => voi
               <T size={13} weight="semibold">Velg rom …</T>
             </Pressable>
           </View>
-        </View>
+        </View>}
 
-        <OpptakPanel k={k} />
+        {api.lokal ? null : <OpptakPanel k={k} />}
 
         <View style={{ gap: 10 }}>
           <T size={11} color={colors.textDim} style={{ fontFamily: fonts.mono, letterSpacing: 1 }}>SOVETIMER</T>

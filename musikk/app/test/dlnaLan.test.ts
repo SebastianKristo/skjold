@@ -180,3 +180,32 @@ test('UPnP-radio med AVTransport 2 vises én gang og erstatter frakoblet servero
   server.connected = true;
   assert.deepEqual(delOpp([server], liste), { lokale: [], hjemme: [server] });
 });
+
+test('Sonos bruker romnavnet og styrer egen kø og bare kjente grupper', async () => {
+  const xml = '<root><device><roomName>Stue</roomName><deviceList><device><UDN>uuid:RINCON_A01400_MR</UDN><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/av</controlURL></service></serviceList></device></deviceList></device></root>';
+  const r = lesBeskrivelse(xml, LOC)!;
+  assert.equal(r.navn, 'Stue');
+  r.rc = { type: 'urn:schemas-upnp-org:service:RenderingControl:1', control: LOC };
+  const kall: string[] = [];
+  const dlna = new LokalDlna(async (_, init) => {
+    kall.push(init!.body!);
+    return { ok: true, status: 200, text: async () => '' };
+  }, new Map([[LOC, r], ['kjokken', { ...r, udn: 'RINCON_B01400_MR' }]]));
+  const id = dlnaLanId(LOC);
+  await dlna.control(id, 'next');
+  await dlna.control(id, 'sonos:join:RINCON_B01400');
+  await dlna.control(id, 'sonos:leave');
+  await assert.rejects(dlna.control(id, 'sonos:join:RINCON_C01400'));
+  await assert.rejects(dlna.control(id, 'sonos:join:RINCON_A01400'));
+  assert.equal(kall.length, 3);
+  assert.match(kall[0], /u:Next/);
+  assert.match(kall[1], /x-rincon:RINCON_B01400</);
+  assert.match(kall[2], /BecomeCoordinatorOfStandaloneGroup/);
+  await assert.rejects(dlna.control(id, 'sonos:bass', -11));
+  await dlna.control(id, 'sonos:bass', -3);
+  await dlna.control(id, 'sonos:treble', 8);
+  await dlna.control(id, 'sonos:loudness', 1);
+  assert.match(kall[3], /<DesiredBass>-3</);
+  assert.match(kall[4], /<DesiredTreble>8</);
+  assert.match(kall[5], /<DesiredLoudness>1</);
+});

@@ -49,7 +49,7 @@ export function TaOver({ enhet, tittel, artist, tid, coverId, omslag, farge }: {
     const valgt = flytt === hit;
     return <Pressable accessibilityRole="radio" accessibilityState={{ checked: valgt, disabled: venter }}
       disabled={venter} onPress={() => { settFlytt(hit); settFeil(''); }}
-      style={({ pressed }) => [rad, s.valg, pressed && { opacity: 0.7 }]}>
+      style={({ pressed }) => [rad, s.valg, valgt && s.markert, pressed && { opacity: 0.7 }]}>
       <View style={[s.mini, { backgroundColor: colors.surface3 }]}>
         {hit ? <Icon name="phone" size={30} /> :
           <Produktbilde bredde={62} hoyde={54} produkt={enhet.product || enhet.model}
@@ -59,7 +59,7 @@ export function TaOver({ enhet, tittel, artist, tid, coverId, omslag, farge }: {
         <T weight="semibold">{tekst}</T>
         <T size={13} color={valgt ? colors.teal : colors.textDim}>{forklaring}</T>
       </View>
-      <View style={[s.ring, valgt && { backgroundColor: colors.text }]}>
+      <View style={[s.ring, valgt && { backgroundColor: colors.teal, borderColor: colors.teal }]}>
         {valgt && <Icon name="check" size={16} color={colors.bgDeep} />}
       </View>
     </Pressable>;

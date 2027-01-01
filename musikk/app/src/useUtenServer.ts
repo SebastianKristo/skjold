@@ -23,7 +23,7 @@ export function useUtenServer(home: Query<unknown>) {
 
   const vis = loading ? lokal : manglerServer(errorStatus);
   useFocusEffect(useCallback(() => {
-    if (loading || api.demo || (error && !vis)) return;
+    if (loading || api.demo || api.lokal || (error && !vis)) return;
     let aktiv = true;
     // En reserve kan svare på helsesjekken før den kan levere biblioteket.
     // Bare et vellykket svar på Hjem skal ta oss ut av lokal visning.

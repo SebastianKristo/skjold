@@ -100,6 +100,150 @@ function patchErrors(source) {
   return source;
 }
 
+// Sanger rett fra YouTube starter på første lyd, og neste sang gjøres klar mens denne spiller.
+// Bare én sang i forkant. Alt som endrer køen etter den aktive, kaster den.
+function patchYtStart(source) {
+  if (source.includes('func prepareNext()')) return source;
+  const bytt = (before, after) => {
+    if (source.split(before).length !== 2) throw Error('Kontroller YouTube-start i expo-audio: ' + before);
+    source = source.replace(before, () => after);
+  };
+  bytt(`      quickStartItem = url.fragment == "skjold-mp3" ? item : nil
+    } else {`, `      quickStartItem = url.fragment == "skjold-mp3" ? item : nil
+    } else if let url = source.uri, isDirectYouTube(url) {
+      item = directItem(url, headers: source.headers)
+      // Ikke vent på full buffer. Vanlig bufring overtar etter første fremdrift.
+      item?.preferredForwardBufferDuration = 1
+      quickStartItem = item
+    } else {`);
+  bytt('  private func rebuildPlaylist(startingAt index: Int) {', `  private func isDirectYouTube(_ url: URL) -> Bool {
+    url.scheme == "https" && (url.host ?? "").hasSuffix(".googlevideo.com")
+  }
+
+  private func directItem(_ url: URL, headers: [String: String]?) -> AVPlayerItem {
+    AVPlayerItem(asset: AVURLAsset(url: url, options: headers.map { ["AVURLAssetHTTPHeaderFieldsKey": $0] }))
+  }
+
+  private func prepareNext() {
+    let index = currentTrackIndex + 1
+    guard loopMode != .single, validIndex(index), playerItems.indices.contains(index), playerItems[index] == nil,
+          ref.currentItem?.isPlaybackLikelyToKeepUp == true, let url = sources[index].uri else { return }
+    let name = url.lastPathComponent
+    let folder = url.deletingLastPathComponent().path
+    let youtube = name.hasPrefix("youtube:") || folder.hasSuffix("/api/yt/stream")
+    let library = (url.scheme == "https" || url.scheme == "http") &&
+      (youtube || folder.hasSuffix("/api/stream")) && !name.hasPrefix("bok:")
+    // Via serveren: gi telefonen tid til å finne sin egen adresse først.
+    guard isDirectYouTube(url) || (library && (!youtube || currentTime > 10)) else { return }
+    let item: AVPlayerItem
+    if library {
+      var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+      parts?.fragment = nil
+      item = AVPlayerItem(url: parts?.url ?? url)
+    } else {
+      item = directItem(url, headers: sources[index].headers)
+    }
+    item.preferredForwardBufferDuration = 15
+    playerItems[index] = item
+    ref.insert(item, after: ref.currentItem)
+  }
+
+  private func dropPrepared() {
+    for index in playerItems.indices where index > currentTrackIndex {
+      if let item = playerItems[index] {
+        ref.remove(item)
+        playerItems[index] = nil
+      }
+    }
+  }
+
+  /** Bruker sangen som er gjort klar. Gir false når den mangler eller feilet. */
+  private func startPrepared(_ index: Int) -> Bool {
+    guard index == currentTrackIndex + 1, playerItems.indices.contains(index), let item = playerItems[index],
+          item.status != .failed, ref.items().count == 2, ref.items().last === item else { return false }
+    item.preferredForwardBufferDuration = 0
+    quickStartItem = item.isPlaybackLikelyToKeepUp ? nil : item
+    ref.advanceToNextItem()
+    // Slipp lyden til sangen som er ferdig. Går du tilbake, åpnes den på nytt.
+    if playerItems.indices.contains(index - 1) { playerItems[index - 1] = nil }
+    return true
+  }
+
+  private func rebuildPlaylist(startingAt index: Int) {`);
+  bytt(`    let wasPlaying = isPlaying || ref.rate > 0 || ref.timeControlStatus == .waitingToPlayAtSpecifiedRate
+    rebuildPlaylist(startingAt: index)`, `    let wasPlaying = isPlaying || ref.rate > 0 || ref.timeControlStatus == .waitingToPlayAtSpecifiedRate
+    if !startPrepared(index) {
+      rebuildPlaylist(startingAt: index)
+    }`);
+  bytt(`    if ref.currentItem != nil && index > currentTrackIndex {
+      sources.insert(source, at: index)`, `    if ref.currentItem != nil && index > currentTrackIndex {
+      dropPrepared()
+      sources.insert(source, at: index)`);
+  bytt(`    } else if index < playerItems.count {
+      if let item = playerItems[index] {
+        ref.remove(item)
+      }`, `    } else if index < playerItems.count {
+      dropPrepared()`);
+  bytt(`  func setLoopMode(_ mode: LoopMode) {
+    loopMode = mode`, `  func setLoopMode(_ mode: LoopMode) {
+    loopMode = mode
+    if mode == .single { dropPrepared() }`);
+  bytt(`      self.updateStatus(with: ["currentTime": self.currentTime])
+    }
+  }`, `      if self.isPlaying, self.currentTime > 1 { self.prepareNext() }
+      self.updateStatus(with: ["currentTime": self.currentTime])
+    }
+  }`);
+  return source;
+}
+
+// Karaoke på telefonen: et filter i lydstrømmen til sangen som spilles. Virker ikke på HLS, så appen gir en vanlig fil da.
+function patchVokal(source) {
+  if (source.includes('func setVocal(')) return source;
+  const bytt = (before, after) => {
+    if (source.split(before).length !== 2) throw Error('Kontroller karaoke i expo-audio: ' + before);
+    source = source.replace(before, () => after);
+  };
+  bytt('import AVFoundation\n', 'import AVFoundation\nimport Accelerate\nimport MediaToolbox\n');
+  bytt('  private weak var quickStartItem: AVPlayerItem?', `  private weak var vocalItem: AVPlayerItem?
+  private var vocalFilter: VocalFilter?
+  private var pendingVocal: (item: AVPlayerItem, level: Float)?
+  private weak var quickStartItem: AVPlayerItem?`);
+  bytt('  private func isDirectYouTube(_ url: URL) -> Bool {', `  /// 1 er originalen. Gjelder bare sangen som spilles nå. false: sangen er ikke i stereo, eller lyden kan ikke filtreres.
+  func setVocal(_ level: Double) -> Bool {
+    guard let item = ref.currentItem else { return false }
+    let level = Float(min(1, max(0, level)))
+    if let vocalFilter, vocalItem === item {
+      vocalFilter.level = level
+      return true
+    }
+    pendingVocal = nil
+    guard level < 1 else { return true }
+    guard item.status == .readyToPlay else {
+      pendingVocal = (item, level)
+      return item.status != .failed
+    }
+    guard let track = item.tracks.compactMap({ $0.assetTrack }).first(where: { $0.mediaType == .audio }),
+          let format = track.formatDescriptions.first,
+          let stream = CMAudioFormatDescriptionGetStreamBasicDescription(format as! CMAudioFormatDescription),
+          stream.pointee.mChannelsPerFrame == 2,
+          let filter = VocalFilter(), let mix = filter.mix(for: track) else { return false }
+    filter.level = level
+    item.audioMix = mix
+    vocalFilter = filter
+    vocalItem = item
+    return true
+  }
+
+  private func isDirectYouTube(_ url: URL) -> Bool {`);
+  bytt('          self.updateStatus(with: ["isLoaded": true])', `          if let pending = self.pendingVocal {
+            self.pendingVocal = nil
+            if pending.item === self.ref.currentItem { _ = self.setVocal(Double(pending.level)) }
+          }
+          self.updateStatus(with: ["isLoaded": true])`);
+  return source.trimEnd() + '\n\n' + fs.readFileSync(path.join(__dirname, 'ios/Vokalfilter.swift'), 'utf8');
+}
+
 // Én overføring til Swift og bare ett AVPlayerItem, også ved start midt i en stor kø.
 function patch(source) {
   source = patchErrors(source);
@@ -163,6 +307,52 @@ function patch(source) {
         }
 ` + progress);
   }
+  // Bare direkte valgt MP3 har hurtigstart. Købytte og nye forsøk bruker vanlig bufring.
+  if (!source.includes('quickStartItem = url.fragment')) {
+    const marker = '      quickStartItem = item';
+    if (source.split(marker).length !== 2) throw Error('Kontroller bufring i expo-audio');
+    source = source.replace(marker, '      quickStartItem = url.fragment == "skjold-mp3" ? item : nil');
+  }
+  if (!source.includes('itemErrorCode')) {
+    const marker = '    updateStatus(with: ["currentIndex": index, "playing": false, "error": ["code": "item_failed"]])';
+    if (!source.includes(marker)) throw Error('Kontroller feilmelding i expo-audio');
+    source = source.replace(marker, `    let itemErrorCode = (ref.currentItem?.error as NSError?)?.code ?? 0
+    updateStatus(with: ["currentIndex": index, "playing": false, "error": ["code": "item_failed", "message": "AVPlayer " + String(itemErrorCode)]])`);
+  }
+  // En strøm kan bryte etter readyToPlay uten at status går til failed.
+  if (!source.includes('AVPlayerItemFailedToPlayToEndTime')) {
+    const marker = '  private func setupPublisher() {';
+    if (!source.includes(marker)) throw Error('Mangler setupPublisher i expo-audio');
+    source = source.replace(marker, `  private weak var reportedFailure: AVPlayerItem?
+
+  private func setupPublisher() {
+    NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] note in
+        guard let self, let item = note.object as? AVPlayerItem,
+              item === self.ref.currentItem,
+              let index = self.playerItems.firstIndex(where: { $0 === item }) else { return }
+        self.reportFailedItem(index)
+      }
+      .store(in: &cancellables)
+
+    NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] note in
+        guard let self, let item = note.object as? AVPlayerItem,
+              item === self.ref.currentItem, self.ref.timeControlStatus != .paused,
+              item.isPlaybackBufferEmpty else { return }
+        self.ref.automaticallyWaitsToMinimizeStalling = true
+        self.updateStatus(with: ["isBuffering": true, "playing": false])
+      }
+      .store(in: &cancellables)
+`).replace('  private func reportFailedItem(_ index: Int) {', `  private func reportFailedItem(_ index: Int) {
+    if let item = ref.currentItem {
+      guard reportedFailure !== item else { return }
+      reportedFailure = item
+    }`);
+  }
+  source = patchVokal(patchYtStart(source));
   if (source.includes('func replaceTracks(')) return source;
   const marker = '  func add(source: AudioSource) {';
   if (!source.includes(marker)) throw Error('Mangler add i expo-audio');
@@ -179,6 +369,17 @@ function patch(source) {
 }
 
 function patchModule(source) {
+  source = patchReplace(source);
+  if (source.includes('Function("setVocal")')) return source;
+  const marker = '      Function("replaceTracks") {';
+  return source.replace(marker, `      Function("setVocal") { (playlist: AudioPlaylist, level: Double) -> Bool in
+        playlist.setVocal(level)
+      }
+
+` + marker);
+}
+
+function patchReplace(source) {
   if (source.includes('Function("replaceTracks")')) return source;
   const marker = '      Function("add") { (playlist, source: AudioSource) in';
   if (!source.includes(marker)) throw Error('Mangler AudioPlaylist.add i expo-audio');

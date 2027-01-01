@@ -67,24 +67,26 @@ struct Provider: TimelineProvider {
       completion(placeholder(in: context))
       return
     }
-    Task { completion(await makeEntry(limit: limit(context))) }
+    Task { completion(await makeEntry(context)) }
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
     Task {
-      let entry = await makeEntry(limit: limit(context))
+      let entry = await makeEntry(context)
       // Appen ber om nye tegninger når noe endrer seg; ellers en gang i halvtimen.
       completion(Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(1800))))
     }
   }
 
-  private func makeEntry(limit: Int) async -> Entry {
+  private func makeEntry(_ context: Context) async -> Entry {
+    let limit = limit(context)
     let p = loadPayload()
     if episodeOnly {
       return Entry(episode: p?.episode, episodeImage: await fetchImage(p?.episode?.cover),
                    date: .now, now: nil, nowImage: nil, recent: [])
     }
-    let nowImage = recentOnly ? nil : await fetchImage(p?.nowPlaying?.cover)
+    let kunTekst = context.family == .accessoryCircular || context.family == .accessoryRectangular
+    let nowImage = recentOnly || kunTekst ? nil : await fetchImage(p?.nowPlaying?.cover)
     let items = Array((p?.recent ?? []).prefix(limit))
     var recent: [(WidgetItem, UIImage?)] = items.map { ($0, nil) }
     await withTaskGroup(of: (Int, UIImage?).self) { group in

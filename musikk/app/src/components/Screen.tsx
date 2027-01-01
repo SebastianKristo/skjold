@@ -212,7 +212,8 @@ export function Screen<Item = never>({
         <Stack.Screen options={{ headerShown: false, title: '', unstable_headerLeftItems: () => [], unstable_headerRightItems: () => [] }} />
         <SideSafe>
           <View style={{ flex: 1, backgroundColor: colors.bg }}>
-            {pinned ? <View style={{ paddingTop: sokTopp(insets.top, initialWindowMetrics?.insets.top ?? 24, PAD), paddingBottom: 6, backgroundColor: colors.bg, zIndex: 2 }}>{pinned}</View> : <View style={{ height: insets.top }} />}
+            {pinned && omslagslys ? <Omslagslys /> : null}
+            {pinned ? <View style={{ paddingTop: sokTopp(insets.top, initialWindowMetrics?.insets.top ?? 24, PAD), paddingBottom: 6, backgroundColor: omslagslys ? 'transparent' : colors.bg, zIndex: 2 }}>{pinned}</View> : <View style={{ height: insets.top }} />}
             <Rulleflate scrollEnabled={scrollEnabled} {...guard} scrollEventThrottle={50} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
               contentInsetAdjustmentBehavior="never"
@@ -220,7 +221,7 @@ export function Screen<Item = never>({
               keyboardDismissMode="on-drag"
               refreshControl={refresh}
             >
-              {omslagslys ? <Omslagslys /> : null}
+              {omslagslys && !pinned ? <Omslagslys /> : null}
               {children}
             </Rulleflate>
           </View>

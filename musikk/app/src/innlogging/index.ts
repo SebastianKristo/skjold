@@ -298,7 +298,7 @@ export const innlogging = {
         .catch(() => undefined);
       clearTimeout(ur);
     }
-    const iDemo = Boolean(api.demo);
+    const iDemo = Boolean(api.demo || api.lokal);
     await api.logout();
     kreverKode = false;
     if (!iDemo) loggetUt = true;
@@ -330,6 +330,10 @@ export const innlogging = {
     if (Platform.OS === 'android') return;
     await api.startDemo();
   },
+
+  /** «Bruk uten server»: ingen konto og ingen server. Lagret server og domene står som før. */
+  kanUtenServer: api.kanUtenServer,
+  utenServer: (): Promise<void> => api.startLokal(),
 
   /** Om plattformen kan pare med Skjold OS. Nettleseren kan ikke, fordi kallene avvises med Origin. */
   kanPare: Platform.OS !== 'web',

@@ -1,9 +1,11 @@
+import { useForslag } from '../forslagsliste';
+import { flyttForslag, sokeforslag } from '../sokeforslag';
 import { lagStil, useFarger } from '../tema';
 import { åpneSpiller } from '../nav';
 import { rullAktivFane } from '../faneTopp';
 import { SveipbarMini } from './SveipbarMini';
 import { FJAER, NATIVE, reduceMotion, useReduceMotion } from '../motion';
-import { androidFaneSti, androidLayout, androidBakSpiller } from '../brettLayout';
+import { androidAktivFane, androidFaneSti, androidLayout, androidBakSpiller } from '../brettLayout';
 import { useLibraryVersion } from '../libraryVersion';
 import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
@@ -15,7 +17,7 @@ import { Animated, Easing, Platform, ScrollView, StyleSheet, TextInput, View, us
 import { Pressable } from './Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PlayerBar } from './PlayerBar';
-import { rememberQuery, syncRecent, typedQuery } from '../recentSearches';
+import { rememberQuery, syncRecent, typedQuery, useRecentSearches } from '../recentSearches';
 import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
@@ -230,14 +232,20 @@ function AndroidShell({ children }: { children: ReactNode }) {
   );
 }
 
+function aktivAndroidFane(path: string) {
+  const aktiv = androidFaner.findIndex(n => n.match(path));
+  return androidAktivFane(path, aktiv);
+}
+
 function M3NavRail({ width, path }: { width: number; path: string }) {
   const s = useStil();
+  const aktiv = androidFaner[aktivAndroidFane(path)];
   const insets = useSafeAreaInsets();
   return (
     <View style={[s.m3Rail, { width: width + insets.left, paddingLeft: insets.left, paddingTop: 14, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 12 }}>
         {androidFaner.filter(n => n.href !== SEARCH.href).map(n => (
-          <M3RailTab key={n.href} n={n} active={n.match(path)} />
+          <M3RailTab key={n.href} n={n} active={n === aktiv} />
         ))}
         <View style={s.m3Divider} />
         <M3RailTab n={SEARCH} active={SEARCH.match(path)} />
@@ -271,8 +279,7 @@ function M3RailTab({ n, active }: { n: (typeof TABS)[number]; active: boolean })
 }
 
 function M3NavBar({ path }: { path: string }) {
-  const aktiv = androidFaner.findIndex(n => n.match(path));
-  return <FlytendeFaner faner={androidFaner} aktiv={aktiv < 0 && (path === '/new' || path.startsWith('/genre')) ? 0 : aktiv}
+  return <FlytendeFaner faner={androidFaner} aktiv={aktivAndroidFane(path)}
     velg={i => { const href = androidFaner[i].href; if (!rullAktivFane(path, href)) router.navigate(androidFaneSti(href) as never); }} />;
 }
 
@@ -319,17 +326,17 @@ function M3MiniPlayer() {
     <SveipbarMini key={t.id} style={[flytendeBredde, { marginBottom: 10 }]}>{avbryt => (
       <View {...tomrom} style={s.m3Mini}>
         <Pressable style={s.miniMain} onPress={avbryt ?? (() => åpneSpiller())} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
-          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />
+          <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="bold" size={15} numberOfLines={1}>{t.title}</T>
             <T size={13} color={colors.textDim} numberOfLines={1}>{t.artist}</T>
             <MiniFremdrift andel={progress} spiller={st.playing} />
           </View>
         </Pressable>
-        <Pressable style={[s.m3Kontroll, s.m3Play, st.playing && s.m3Pause]}
-          accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}
+        <Pressable style={[s.m3Kontroll, s.m3Play, st.visPause && s.m3Pause]}
+          accessibilityRole="button" accessibilityLabel={st.visPause ? 'Pause' : 'Spill av'}
           onPress={() => { tap(); void player.toggle(); }}>
-          <Icon name={st.playing ? 'pause' : 'play'} size={24} color={colors.lys ? colors.bgDeep : '#39110E'} />
+          <Icon name={st.visPause ? 'pause' : 'play'} size={24} color={colors.lys ? colors.bgDeep : '#39110E'} />
         </Pressable>
         <Pressable style={[s.m3Kontroll, s.m3Neste]} accessibilityRole="button" accessibilityLabel="Neste"
           onPress={() => { tap(); void player.next(); }}>
@@ -351,6 +358,14 @@ function TopSearchBar() {
   const [icon, setIcon] = useState(DEFAULT_LOGO);
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
+  const [skjult, skjul] = useState(false);
+  const [valgt, velg] = useState('');
+  const treff = useForslag();
+  const siste = useRecentSearches();
+  const forslag = Platform.OS === 'web' && focus
+    ? sokeforslag(q, treff?.q === q.trim() ? treff.navn : [], siste.queries) : [];
+  const vis = !skjult && forslag.length > 0;
+  const aktiv = vis ? forslag.indexOf(valgt) : -1;
   const sidebarOpen = useSidebarOpen();
   const { width } = useWindowDimensions();
   const kompakt = Platform.OS === 'web' && width < 1360;
@@ -370,6 +385,12 @@ function TopSearchBar() {
     typedQuery(text);
     setQ(text);
     router.navigate(`/search?q=${encodeURIComponent(text)}` as never);
+  };
+  const bruk = (navn: string) => {
+    search(navn);
+    rememberQuery(navn);
+    velg('');
+    skjul(true);
   };
   const { listening, dictate } = useDictation(search, undefined, () => toast('Denne nettleseren har ikke talegjenkjenning. Prøv Chrome eller Safari.'));
   return (
@@ -396,22 +417,55 @@ function TopSearchBar() {
           <Icon name="search" size={20} color={focus ? colors.text : colors.textDim} />
           <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'}
             value={q}
-            onChangeText={search}
+            onChangeText={text => { velg(''); skjul(false); search(text); }}
+            onKeyPress={e => {
+              if (Platform.OS !== 'web' || (e.nativeEvent as unknown as KeyboardEvent).isComposing) return;
+              const key = e.nativeEvent.key;
+              if (key === 'Escape' && vis) {
+                e.preventDefault();
+                velg('');
+                skjul(true);
+              } else if (key === 'Enter' && aktiv >= 0) {
+                e.preventDefault();
+                bruk(forslag[aktiv]);
+              } else if ((key === 'ArrowDown' || key === 'ArrowUp') && forslag.length) {
+                e.preventDefault();
+                skjul(false);
+                velg(forslag[flyttForslag(aktiv, forslag.length, key === 'ArrowDown')]);
+              }
+            }}
             onSubmitEditing={e => {
               if (!path.startsWith('/search')) åpneSøk();
               rememberQuery(e.nativeEvent.text);
             }}
-            {...(Platform.OS === 'web' ? { onClick: åpneSøk } : {})}
-            onFocus={() => { setFocus(true); if (Platform.OS !== 'web') åpneSøk(); }}
-            onBlur={() => setFocus(false)}
+            {...(Platform.OS === 'web' ? { onClick: () => { skjul(false); åpneSøk(); }, role: 'combobox' as const,
+              'aria-expanded': vis, 'aria-controls': vis ? 'sokeforslag' : undefined,
+              'aria-autocomplete': 'list' as const,
+              'aria-activedescendant': aktiv >= 0 ? 'forslag-' + aktiv : undefined } : {})}
+            onFocus={() => { skjul(false); setFocus(true); if (Platform.OS !== 'web') åpneSøk(); }}
+            onBlur={() => { setFocus(false); velg(''); }}
             placeholder={kompakt ? "Søk" : "Hva vil du høre på?"}
             placeholderTextColor={colors.textFaint}
             style={s.topInput}
             accessibilityLabel="Søk"
           />
           {q ? (
-            <Pressable onPress={() => search('')} hitSlop={8} accessibilityLabel="Tøm søk"><Icon name="close" size={18} color={colors.textDim} /></Pressable>
+            <Pressable onPress={() => { velg(''); search(''); }} hitSlop={8} accessibilityLabel="Tøm søk"><Icon name="close" size={18} color={colors.textDim} /></Pressable>
           ) : null}
+          {vis && (
+            <View nativeID="sokeforslag" {...({ role: 'listbox' } as object)} accessibilityLabel="Søkeforslag" style={s.forslag}>
+              {forslag.map((navn, i) => (
+                <Pressable key={navn} nativeID={'forslag-' + i} role="option" focusable={false}
+                  aria-selected={i === aktiv} tabIndex={-1}
+                  {...({ onMouseDown: (e: MouseEvent) => e.preventDefault() } as object)}
+                  onHoverIn={() => velg(navn)} onPress={() => bruk(navn)}
+                  style={[s.forslagsrad, i === aktiv && { backgroundColor: colors.surface2 }]}>
+                  <Icon name="search" size={16} color={colors.textDim} />
+                  <T size={14} numberOfLines={1} style={{ flex: 1 }}>{navn}</T>
+                </Pressable>
+              ))}
+            </View>
+          )}
           {/* Søk med stemmen: enhetens egen tale-til-tekst. */}
           <Pressable onPress={dictate} hitSlop={8} accessibilityRole="button" accessibilityLabel={listening ? 'Stopp' : 'Søk med stemmen'}>
             <Icon name="mic" size={20} color={listening ? colors.accent : colors.textDim} />
@@ -501,6 +555,9 @@ function Sidebar({ onHide }: { onHide: () => void }) {
         </View>
         {creating ? (
           <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+            <Pressable accessibilityRole="button" onPress={() => {setCreating(false);router.navigate('/listeimport' as never);}} style={{paddingVertical:12}}>
+              <T weight="semibold">Importer fra Spotify eller YouTube</T>
+            </Pressable>
             <TextInput keyboardAppearance={colors.lys ? 'light' : 'dark'} value={newName} onChangeText={setNewName} onSubmitEditing={create} autoFocus placeholder="Navn på spillelisten" placeholderTextColor={colors.textFaint} style={s.input} accessibilityLabel="Navn på ny spilleliste" />
           </View>
         ) : null}
@@ -558,10 +615,6 @@ function Sidebar({ onHide }: { onHide: () => void }) {
             );
           })}
         </ScrollView>
-        <Pressable onPress={() => router.navigate('/settings' as never)} style={[s.navItem, { marginHorizontal: 8 }]} accessibilityRole="link">
-          <Icon name="settings" size={18} color={colors.textDim} />
-          <T weight="semibold" size={13} color={colors.textDim}>Kilder og innstillinger</T>
-        </Pressable>
       </View>
     </View>
   );
@@ -617,13 +670,13 @@ export function MiniPlayer({ wide }: { wide?: boolean }) {
       <Glass radius={MINI_H / 2} interactive style={s.miniGlass}>
         <View {...tomrom} style={s.miniRad}>
         <Pressable style={s.miniMain} onPress={() => åpneSpiller()} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
-          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={21} />
+          <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={21} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="semibold" size={14} numberOfLines={1}>{t.title}</T>
             <T size={12} color={colors.lys ? colors.textDim : '#C4C4CC'} numberOfLines={1}>{t.artist}</T>
           </View>
         </Pressable>
-        <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
+        <IconButton icon={st.visPause ? 'pause' : 'play'} label={st.visPause ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
         <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />
         </View>
         <View pointerEvents="none" style={s.miniGlassTrack}>
@@ -636,13 +689,13 @@ export function MiniPlayer({ wide }: { wide?: boolean }) {
     <View style={s.miniWideWrap}>
       <BlurView {...tomrom} intensity={40} tint={colors.lys ? 'light' : 'dark'} style={[s.mini, { maxWidth: 640, alignSelf: 'center', width: '100%' }]}>
         <Pressable style={s.miniMain} onPress={() => åpneSpiller()} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
-          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={8} />
+          <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={8} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="semibold" size={14} numberOfLines={1}>{t.title}</T>
             <T size={12} color={colors.textDim} numberOfLines={1}>{t.artist}</T>
           </View>
         </Pressable>
-        <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
+        <IconButton icon={st.visPause ? 'pause' : 'play'} label={st.visPause ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
         <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />
         <View style={s.miniTrack}>
           <View style={[s.miniFill, { width: `${progress * 100}%` }]} />
@@ -653,7 +706,9 @@ export function MiniPlayer({ wide }: { wide?: boolean }) {
 }
 
 const useStil = lagStil(colors => StyleSheet.create({
-  top: { height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 },
+  forslag: { position: 'absolute', top: 53, left: 0, right: 0, backgroundColor: colors.surface, borderRadius: 18, padding: 6, zIndex: 5, borderWidth: 1, borderColor: colors.surface2 },
+  forslagsrad: { flexDirection: 'row', alignItems: 'center', height: 40, paddingHorizontal: 12, gap: 10, borderRadius: 12 },
+  top: { zIndex: 5, height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 },
   topBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, width: 220 },
   topCenter: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   topRound: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },

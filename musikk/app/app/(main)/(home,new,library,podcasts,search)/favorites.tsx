@@ -11,9 +11,9 @@ export default function Favorites() {
       error={q.error}
       onRetry={q.reload}
       seed="favoritter"
-      kicker="Fra alle kildene"
+      kicker={api.lokal ? 'På telefonen' : 'Fra alle kildene'}
       title="Favoritter"
-      subtitle="Dine favoritter fra Navidrome, Jellyfin og Plex"
+      subtitle={api.lokal ? 'Sangene du har merket med stjerne' : 'Dine favoritter fra Navidrome, Jellyfin og Plex'}
       mosaic
       tracks={q.data?.tracks}
     />

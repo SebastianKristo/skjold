@@ -9,6 +9,7 @@ export class SideLager {
   private aktive = new Map<string, Promise<unknown>>();
   private nyeste = new Map<string, number>();
   private fraDisk = new Map<string, unknown>();
+  private forhentet?: { key: string; id: string; til: number };
   private nr = 0;
   private disk?: Disk;
   constructor(disk?: Disk) { this.disk = disk; }
@@ -22,10 +23,19 @@ export class SideLager {
   }
 
   /** `kilde`: adressen svaret hentes fra. Et kall til en ny adresse venter ikke på et som henger på den gamle. */
-  hent<T>(key: string, last: () => Promise<T>, kilde = ''): Promise<T> {
+  hent<T>(key: string, last: () => Promise<T>, kilde = '', forhent = false): Promise<T> {
     const id = `${kilde}|${key}`;
+    // Bare første åpning deler det ferdige svaret. Manuell oppdatering henter på nytt.
+    if (this.forhentet?.id === id) {
+      const varm = this.forhentet.til > Date.now();
+      if (!forhent) this.forhentet = undefined;
+      const rad = this.svar.get(key);
+      if (varm && rad && !this.aktive.has(id)) return Promise.resolve(rad.data as T);
+    }
+    if (this.forhentet?.key === key && this.forhentet.id !== id) this.forhentet = undefined;
     const aktiv = this.aktive.get(id);
     if (aktiv) return aktiv as Promise<T>;
+    if (forhent) this.forhentet = { key, id, til: Date.now() + 5000 };
     const nr = ++this.nr;
     this.nyeste.set(key, nr);
     const nyest = () => this.nyeste.get(key) === nr;
@@ -39,7 +49,10 @@ export class SideLager {
     }).catch(e => {
       if (nyest()) this.svar.delete(key);
       throw e;
-    }).finally(() => this.aktive.delete(id));
+    }).finally(() => {
+      this.aktive.delete(id);
+      if (nyest()) this.nyeste.delete(key);
+    });
     this.aktive.set(id, jobb);
     return jobb;
   }

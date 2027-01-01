@@ -68,7 +68,7 @@ export function kanalMeny(k: RadioKanal, favoritter: RadioFavoritt[], etter: () 
     quickStyle: 'tiles',
     quick: [
       { text: 'Spill', icon: 'play', onPress: () => spillOgVis(k) },
-      { text: 'Spill i rom', icon: 'speaker', onPress: () => void velgRom(k) },
+      ...(api.lokal ? [] : [{ text: 'Spill i rom', icon: 'speaker' as const, onPress: () => void velgRom(k) }]),
     ],
     actions: [
       ...ekstra,
@@ -226,14 +226,14 @@ export function RadioView({ inputRef }: { inputRef: React.RefObject<React.Compon
           {egne.data.kanaler.map((k) => <KanalRad key={k.id} k={k} aktiv={na?.id === k.id} onPress={() => spillOgVis(k)} onMenu={() => meny(k)} />)}
         </>
       ) : null}
-      <Pressable onPress={() => go('/opptak')} style={({ pressed }) => [s.rad, { marginTop: 12 }, pressed && { backgroundColor: colors.surface }]} accessibilityRole="link">
+      {api.lokal ? null : <Pressable onPress={() => go('/opptak')} style={({ pressed }) => [s.rad, { marginTop: 12 }, pressed && { backgroundColor: colors.surface }]} accessibilityRole="link">
         <View style={[s.opptakIkon]}><Icon name="mic" size={22} color={colors.accent} /></View>
         <View style={{ flex: 1 }}>
           <T weight="semibold" size={15}>Opptak</T>
           <T size={13} color={colors.textDim}>Sanger tatt opp fra radio, etter kategori. Bare for privat bruk.</T>
         </View>
         <Icon name="chevronRight" size={16} color={colors.textFaint} />
-      </Pressable>
+      </Pressable>}
       <T size={12} color={colors.textFaint} style={{ paddingHorizontal: 16, paddingTop: 16 }}>Kanalkatalog: Radio Browser (åpen katalog).</T>
     </View>
   );

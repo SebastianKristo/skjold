@@ -171,7 +171,7 @@ export function EpisodeCard({ e, width, queue, compact = false }: { compact?: bo
     <Pressable onPress={play} onLongPress={menu} style={{ width, height, borderRadius: compact ? 16 : 22, overflow: 'hidden', backgroundColor: colors.surface2 }} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
       {art ? <Image source={{ uri: art }} style={StyleSheet.absoluteFill} blurRadius={Platform.OS === 'android' ? 25 : 60} contentFit="cover" cachePolicy="memory-disk" /> : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + '73' }]} />
-      {art ? <Image source={{ uri: art }} style={{ width, height: width }} contentFit="cover" cachePolicy="memory-disk" transition={200} /> : <View style={{ width, height: width }} />}
+      {art ? <Image source={{ uri: art }} style={{ width, height: width }} contentFit="cover" cachePolicy="memory-disk" transition={0} /> : <View style={{ width, height: width }} />}
       <LinearGradient colors={[colors.bgDeep + '00', colors.bgDeep + '8C', colors.bgDeep + 'D9']} locations={[0.35, 0.55, 1]} style={StyleSheet.absoluteFill} />
       <View style={s.cardBody}>
         <Cover coverId={e.image} seed={e.feedUrl} size={compact ? 46 : 56} rounded={8} />

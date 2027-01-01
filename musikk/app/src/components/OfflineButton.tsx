@@ -1,3 +1,4 @@
+import { api } from '../api';
 import { lagStil, useFarger } from '../tema';
 import { Alert, Platform, StyleSheet, Switch, View } from 'react-native';
 import { Pressable } from './Trykk';

@@ -129,3 +129,13 @@ export function albumRutenett(bredde: number) {
 export function sokTopp(inset: number, status: number, ipad: boolean) {
   return (ipad ? Math.max(inset, status + 64) : inset) + 6;
 }
+
+// Kapselen må ha plass til omslag, tittel og faste mellomrom i delt visning.
+export function padSpillerLayout(width: number) {
+  const bredde = Math.min(Math.max(width * 0.58, 600), 820, width - 40);
+  return { bredde, kompakt: bredde < 520, smal: bredde < 350 };
+}
+
+export function androidAktivFane(path: string, treff: number) {
+  return treff < 0 && (path === '/new' || path.startsWith('/genre')) ? 0 : treff;
+}

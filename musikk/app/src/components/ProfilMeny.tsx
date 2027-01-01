@@ -81,14 +81,14 @@ export function ProfilMeny({ user, lukk }: { user: User; lukk: () => void }) {
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 12, gap: 12, paddingBottom: 20 + (bred ? 0 : kant.bottom) }}>
             <View style={s.kort}>
               <Pressable accessibilityRole="button" accessibilityState={{ expanded: detaljer }} style={[s.rad, { paddingHorizontal: 12, paddingVertical: 12 }]} onPress={() => vis(!detaljer)}>
-                <Avatar user={user} size={58} ring />
+                <Avatar user={user} size={58} />
                 <View style={{ flex: 1, gap: 3 }}>
                   <T weight="bold" size={18} numberOfLines={detaljer ? undefined : 1}>{user.displayName || user.username}</T>
-                  <T size={14} numberOfLines={detaljer ? undefined : 1}>{user.email || '@' + user.username}</T>
+                  <T size={14} numberOfLines={detaljer ? undefined : 1}>{api.lokal ? 'Uten server' : user.email || '@' + user.username}</T>
                 </View>
                 <View style={s.pil}><Icon name={detaljer ? 'chevronUp' : 'chevronDown'} size={18} /></View>
               </Pressable>
-              {detaljer && <T color={colors.textDim} size={13} style={{ paddingHorizontal: 18, paddingBottom: 16 }} selectable>{api.serverUrl}</T>}
+              {detaljer && <T color={colors.textDim} size={13} style={{ paddingHorizontal: 18, paddingBottom: 16 }} selectable>{api.lokal ? 'Alt ligger på denne telefonen.' : api.serverUrl}</T>}
               {ios && administrer}
             </View>
             {!ios && administrer}

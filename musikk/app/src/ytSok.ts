@@ -4,15 +4,19 @@
 // Ren logikk uten React Native, så den kan testes i Node (test/ytSok.test.ts).
 import type { RemoteItem } from './types';
 
-const ADRESSE = 'https://youtubei.googleapis.com/youtubei/v1/search?prettyPrint=false';
 /** Bare sanger. */
 const FILTER = 'Eg-KAQwIARAAGAAgACgAMABqChAEEAMQCRAFEAo%3D';
+/** Bare spillelister. */
+const LISTEFILTER = 'Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo%3D';
 const FRIST_MS = 8000;
 
 type Runs = { text?: string; navigationEndpoint?: { browseEndpoint?: { browseEndpointContextSupportedConfigs?: { browseEndpointContextMusicConfig?: { pageType?: string } } } } }[];
 type Rad = {
   playlistItemData?: { videoId?: string };
   flexColumns?: { musicResponsiveListItemFlexColumnRenderer?: { text?: { runs?: Runs } } }[];
+  /** I spillelister står lengden her, ikke sammen med artisten. */
+  fixedColumns?: { musicResponsiveListItemFixedColumnRenderer?: { text?: { runs?: Runs; simpleText?: string } } }[];
+  navigationEndpoint?: { browseEndpoint?: { browseId?: string } };
   thumbnail?: { musicThumbnailRenderer?: { thumbnail?: { thumbnails?: { url?: string; width?: number }[] } } };
 };
 
@@ -27,6 +31,8 @@ function rader(o: unknown, ut: Rad[] = []): Rad[] {
 
 const lengde = (t: string) => (/^(\d+:)?\d{1,2}:\d{2}$/.test(t) ? t.split(':').reduce((s, d) => s * 60 + Number(d), 0) * 1000 : null);
 const side = (r: Runs[number]) => r.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType;
+
+const fast = (r: Rad) => { const t = r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text; return (t?.runs?.[0]?.text ?? t?.simpleText ?? '').trim(); };
 
 /** Uten sangfilteret kommer også videoer og podkaster. Da tas bare rader med en ordentlig artist med. */
 export function lesYtSok(svar: unknown, blandet = false): RemoteItem[] {
@@ -44,7 +50,7 @@ export function lesYtSok(svar: unknown, blandet = false): RemoteItem[] {
     ut.set(id, {
       kind: 'song', title,
       artist: artister.join(', ') || (info[0]?.text ?? '').trim(),
-      durationMs: lengde(info.at(-1)?.text?.trim() ?? ''),
+      durationMs: lengde(info.at(-1)?.text?.trim() ?? '') ?? lengde(fast(r)),
       thumbnail: bilde?.startsWith('https://') ? bilde : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
       url: `https://music.youtube.com/watch?v=${id}`,
     });
@@ -52,24 +58,53 @@ export function lesYtSok(svar: unknown, blandet = false): RemoteItem[] {
   return [...ut.values()];
 }
 
-export async function sokYouTube(q: string, hent: typeof fetch = fetch): Promise<RemoteItem[]> {
+async function spor(sti: 'search' | 'browse', felt: Record<string, unknown>, hent: typeof fetch, signal: AbortSignal): Promise<unknown> {
+  const r = await hent(`https://youtubei.googleapis.com/youtubei/v1/${sti}?prettyPrint=false`, {
+    method: 'POST', signal, credentials: 'omit',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com' },
+    body: JSON.stringify({ ...felt, context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20261201.01.00', hl: 'no', gl: 'NO' } } }),
+  });
+  if (!r.ok) throw new Error(`YouTube svarte ${r.status}`);
+  return r.json();
+}
+async function medFrist<T>(jobb: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stopp = new AbortController();
   const vakt = setTimeout(() => stopp.abort(), FRIST_MS);
-  const spor = async (params?: string) => {
-    const r = await hent(ADRESSE, {
-      method: 'POST', signal: stopp.signal, credentials: 'omit',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com' },
-      body: JSON.stringify({ query: q, params, context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20261201.01.00', hl: 'no', gl: 'NO' } } }),
-    });
-    if (!r.ok) throw new Error(`YouTube svarte ${r.status}`);
-    return lesYtSok(await r.json(), !params);
-  };
-  try {
-    const sanger = await spor(FILTER);
-    // YouTube svarer iblant «ingen treff» på sangsøket for ord som har mange. Søket uten filter virker da likevel.
-    return sanger.length ? sanger : await spor();
-  } finally { clearTimeout(vakt); }
+  try { return await jobb(stopp.signal); } finally { clearTimeout(vakt); }
 }
+
+export const sokYouTube = (q: string, hent: typeof fetch = fetch): Promise<RemoteItem[]> => medFrist(async (signal) => {
+  const sanger = lesYtSok(await spor('search', { query: q, params: FILTER }, hent, signal));
+  // YouTube svarer iblant «ingen treff» på sangsøket for ord som har mange. Søket uten filter virker da likevel.
+  return sanger.length ? sanger : lesYtSok(await spor('search', { query: q }, hent, signal), true);
+});
+
+export type YtListe = { id: string; title: string; author: string };
+/** Spillelistene i et søkesvar. */
+export function lesYtLister(svar: unknown): YtListe[] {
+  return rader(svar).flatMap((r) => {
+    const id = /^VL([\w-]{10,64})$/.exec(r.navigationEndpoint?.browseEndpoint?.browseId ?? '')?.[1];
+    const kolonne = (i: number) => (r.flexColumns?.[i]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []).map((x) => x.text ?? '').join('').trim();
+    return id && kolonne(0) ? [{ id, title: kolonne(0), author: kolonne(1) }] : [];
+  });
+}
+export const sokYtLister = (q: string, hent: typeof fetch = fetch) => medFrist(async (signal) => lesYtLister(await spor('search', { query: q, params: LISTEFILTER }, hent, signal)));
+
+/** Det første feltet med navnet, uansett hvor dypt det ligger. */
+function finn(o: unknown, navn: string): unknown {
+  if (!o || typeof o !== 'object') return undefined;
+  if (!Array.isArray(o) && navn in o) return (o as Record<string, unknown>)[navn];
+  for (const v of Object.values(o)) { const t = finn(v, navn); if (t !== undefined) return t; }
+  return undefined;
+}
+/** Sangene i en spilleliste (de første hundre). Forslagene under lista tas ikke med. */
+export const hentYtListe = (id: string, hent: typeof fetch = fetch): Promise<YtListe & { items: RemoteItem[]; thumbnail?: string }> => medFrist(async (signal) => {
+  const svar = await spor('browse', { browseId: `VL${id.replace(/^VL/, '')}` }, hent, signal);
+  const hode = finn(svar, 'musicResponsiveHeaderRenderer') ?? finn(svar, 'musicDetailHeaderRenderer');
+  const runs = (navn: string) => ((finn(hode, navn) as { runs?: Runs } | undefined)?.runs ?? []).map((x) => x.text ?? '').join('').trim();
+  const items = lesYtSok(finn(svar, 'musicPlaylistShelfRenderer'));
+  return { id, title: runs('title') || 'Spilleliste', author: runs('straplineTextOne') || 'YouTube Music', items, thumbnail: items[0]?.thumbnail ?? undefined };
+});
 
 /**
  * Spør serveren først. Er den nede, eller bruker den for lang tid, søker telefonen selv.

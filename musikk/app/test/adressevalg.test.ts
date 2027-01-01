@@ -37,19 +37,21 @@ test('adressevalg: velger den beste som svarer', async () => {
 });
 
 test('adressevalg: prøver alle samtidig (en treg adresse holder ikke igjen de andre)', async () => {
-  const start = Date.now();
-  const vent = (ms: number, v: boolean) => new Promise<boolean>((r) => setTimeout(() => r(v), ms));
-  const valgt = await velgAdresse([LOKAL, TS, EKSTERN], (u) => (u === EKSTERN ? vent(30, true) : vent(30, false)));
-  assert.equal(valgt, EKSTERN);
-  assert.ok(Date.now() - start < 80);
+  const svar = new Map<string, (v: boolean) => void>();
+  const valg = velgAdresse([LOKAL, TS, EKSTERN], u => new Promise<boolean>(resolve => svar.set(u, resolve)));
+  // Alle må være startet før vi lar den første svare.
+  assert.deepEqual([...svar.keys()], [LOKAL, TS, EKSTERN]);
+  svar.get(EKSTERN)!(true);
+  svar.get(TS)!(false);
+  svar.get(LOKAL)!(false);
+  assert.equal(await valg, EKSTERN);
 });
 
 test('adressevalg: venter ikke ut fristen til en død lokal adresse, men gir den litt tid', async () => {
-  const vent = (ms: number, v: boolean) => new Promise<boolean>((r) => setTimeout(() => r(v), ms));
-  const start = Date.now();
-  assert.equal(await velgAdresse([LOKAL, EKSTERN], (u) => (u === EKSTERN ? vent(10, true) : vent(400, false)), 50), EKSTERN);
-  assert.ok(Date.now() - start < 250);
-  assert.equal(await velgAdresse([LOKAL, EKSTERN], (u) => (u === EKSTERN ? vent(5, true) : vent(40, true)), 200), LOKAL);
+  const aldri = new Promise<boolean>(() => {});
+  assert.equal(await velgAdresse([LOKAL, EKSTERN], u => u === EKSTERN ? Promise.resolve(true) : aldri, 10), EKSTERN);
+  const lokal = new Promise<boolean>(resolve => setTimeout(() => resolve(true), 10));
+  assert.equal(await velgAdresse([LOKAL, EKSTERN], u => u === EKSTERN ? Promise.resolve(true) : lokal, 200), LOKAL);
   assert.equal(await velgAdresse([], async () => true), null);
 });
 

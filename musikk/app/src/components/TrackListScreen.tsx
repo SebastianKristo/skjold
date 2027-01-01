@@ -1,7 +1,7 @@
+import { TextInput } from 'react-native';
 import { lagStil, useFarger } from '../tema';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { SkjoldRing, ringInner } from './SkjoldRing';
 import { getItem, setItem } from '../storage';
 import { WATCH, addToWatch, isOnWatch, removeFromWatch } from '../watch';
 import { toast } from '../toast';
@@ -43,16 +43,9 @@ export function longDuration(ms?: number) {
   return h ? `${h} t ${min % 60} min` : `${min} min`;
 }
 
-/** Hvordan en spilleliste kan sorteres. «Egen rekkefølge» er slik lista er lagret. */
-export type SortKey = 'custom' | 'recent' | 'title' | 'artist' | 'album' | 'duration';
-const SORTS: { key: SortKey; text: string; short: string }[] = [
-  { key: 'custom', text: 'Egen rekkefølge', short: 'Egen rekkefølge' },
-  { key: 'recent', text: 'Sist lagt til', short: 'Sist lagt til' },
-  { key: 'title', text: 'Tittel (A–Å)', short: 'Tittel' },
-  { key: 'artist', text: 'Artist (A–Å)', short: 'Artist' },
-  { key: 'album', text: 'Album (A–Å)', short: 'Album' },
-  { key: 'duration', text: 'Lengde (lengst først)', short: 'Lengde' },
-];
+import { SORTS, sorteringsvalg, type SortKey } from '../spillelisteSortering';
+export type { SortKey } from '../spillelisteSortering';
+
 const coll = new Intl.Collator('nb', { sensitivity: 'base', numeric: true });
 function sortTracks(list: Track[], key: SortKey): Track[] {
   if (key === 'custom') return list;
@@ -116,18 +109,26 @@ export function TrackListScreen({
     void getItem(sortStore).then((v) => { if (live && v && SORTS.some((x) => x.key === v)) setSortKey(v as SortKey); });
     return () => { live = false; };
   }, [sortable, sortStore]);
-  const tracks = useMemo(() => (rawTracks && sortable ? sortTracks(rawTracks, sortKey) : rawTracks), [rawTracks, sortable, sortKey]);
+  const [filter, setFilter] = useState('');
+  useEffect(() => setFilter(''), [sortStore]);
+  const tracks = useMemo(() => {
+    if (!rawTracks || !sortable) return rawTracks;
+    const sorted = sortTracks(rawTracks, sortKey);
+    const q = filter.trim().toLowerCase();
+    return q ? sorted.filter(t => [t.title,t.artist,t.album].some(v => v?.toLowerCase().includes(q))) : sorted;
+  }, [rawTracks, sortable, sortKey, filter]);
   const chooseSort = () => showMenu({
     title: 'Sorter etter',
-    actions: SORTS.map((x) => ({
-      text: x.text, active: x.key === sortKey, icon: x.key === sortKey ? 'check' as const : undefined,
-      onPress: () => { select(); setSortKey(x.key); void setItem(sortStore, x.key === 'custom' ? null : x.key); },
+    glassvalg: Platform.OS === 'ios',
+    actions: sorteringsvalg(sortKey, Platform.OS === 'ios').map(({ key, ...valg }) => ({
+      ...valg,
+      onPress: () => { select(); setSortKey(key); void setItem(sortStore, key === 'custom' ? null : key); },
     })),
   });
   const mainW = useMainWidth();
   const insets = useSafeAreaInsets();
   const currentId = useCurrentId();
-  const isPlaying = usePlayerValue((s) => s.playing);
+  const isPlaying = usePlayerValue((s) => s.visPause);
   const shuffleOn = usePlayerValue((s) => s.shuffle);
   const total = tracks?.reduce((sum, t) => sum + (t.durationMs ?? 0), 0);
   // iPad og brede vinduer (Apple Music): omslaget til venstre, tittel og knapper til høyre.
@@ -299,7 +300,7 @@ export function TrackListScreen({
     );
   const summary = (
     <>
-      {tracks && !tracks.length ? <T color={colors.textDim} style={{ padding: 16 }}>Ingen sanger her.</T> : null}
+      {!filter && tracks && !tracks.length ? <T color={colors.textDim} style={{ padding: 16 }}>Ingen sanger her.</T> : null}
       {tracks?.length ? <T size={13} color={colors.textFaint} style={{ padding: 20 }}>{tracks.length} {tracks.length === 1 ? 'sang' : 'sanger'} · {formatDuration(total)}</T> : null}
     </>
   );
@@ -330,7 +331,7 @@ export function TrackListScreen({
                   ))}
                 </View>
               ) : (
-                <Cover coverId={coverId ?? covers[0]} seed={seed} size={coverSize} rounded={round ? coverSize / 2 : 8} />
+                <Cover priority="high" coverId={coverId ?? covers[0]} seed={seed} size={coverSize} rounded={round ? coverSize / 2 : 8} />
               )}
             </View>
             <View style={{ flex: 1, minWidth: 0, height: coverSize, justifyContent: 'space-between' }}>
@@ -363,7 +364,7 @@ export function TrackListScreen({
                 <Pressable onPress={selecting ? stopSelecting : startSelecting} style={[s.roundBtn, { width: 'auto' as unknown as number, minWidth: 48, paddingHorizontal: 18 }, selecting && { backgroundColor: `rgba(${colors.blekk},0.9)` }]} accessibilityRole="button">
                   <T weight="bold" size={15} color={selecting ? colors.bgDeep : colors.text}>{selecting ? 'Ferdig' : 'Velg'}</T>
                 </Pressable>
-                {offlineInfo ? <OfflineButton kind={offlineInfo.kind} info={offlineInfo.info} tracks={tracks} /> : null}
+                {offlineInfo ? <OfflineButton kind={offlineInfo.kind} info={offlineInfo.info} tracks={rawTracks} /> : null}
               </View>
             </View>
           </View>
@@ -379,7 +380,7 @@ export function TrackListScreen({
                   ))}
                 </View>
               ) : (
-                <Cover coverId={coverId ?? covers[0]} seed={seed} size={coverSize} rounded={round ? coverSize / 2 : 8} />
+                <Cover priority="high" coverId={coverId ?? covers[0]} seed={seed} size={coverSize} rounded={round ? coverSize / 2 : 8} />
               )}
             </View>
 
@@ -389,11 +390,11 @@ export function TrackListScreen({
             {owner ? (
               <Pressable onPress={ownerOnPress} disabled={!ownerOnPress} style={s.owner} accessibilityRole={ownerOnPress ? 'link' : undefined}>
                 {ownerCoverId ? (
-                  <Cover coverId={ownerCoverId} seed={owner} size={26} rounded={13} />
+                  <Cover priority="high" coverId={ownerCoverId} seed={owner} size={26} rounded={13} />
                 ) : sourceId && !iconFailed && owner.toLowerCase() === sourceId.toLowerCase() ? (
                   <Image source={{ uri: api.sourceIconUrl(sourceId) }} style={s.sourceIcon} onError={() => setIconFailed(true)} />
                 ) : (
-                  <SkjoldRing size={26}><View style={[s.avatar, { width: ringInner(26), height: ringInner(26), borderRadius: ringInner(26) / 2 }]}><T size={10} weight="bold" color={colors.bgDeep}>{owner.slice(0, 1).toUpperCase()}</T></View></SkjoldRing>
+                  <View style={s.avatar}><T size={10} weight="bold" color={colors.bgDeep}>{owner.slice(0, 1).toUpperCase()}</T></View>
                 )}
                 <T weight="bold" size={15}>{owner}</T>
               </Pressable>
@@ -409,7 +410,7 @@ export function TrackListScreen({
 
             {/* Handlinger (Spotify): del og meny til venstre, tilfeldig og stor avspillingsknapp til høyre */}
             <View style={s.actions}>
-              {offlineInfo ? <OfflineButton kind={offlineInfo.kind} info={offlineInfo.info} tracks={tracks} /> : null}
+              {offlineInfo ? <OfflineButton kind={offlineInfo.kind} info={offlineInfo.info} tracks={rawTracks} /> : null}
               <Pressable onPress={share} hitSlop={8} accessibilityRole="button" accessibilityLabel="Del"><Icon name="share" size={24} color={`rgba(${colors.blekk},0.8)`} /></Pressable>
               <Pressable onPress={more} hitSlop={8} accessibilityRole="button" accessibilityLabel="Flere valg"><Icon name="more" size={24} color={`rgba(${colors.blekk},0.8)`} /></Pressable>
               <View style={{ flex: 1 }} />
@@ -434,16 +435,31 @@ export function TrackListScreen({
         ) : null}
         {extra}
         <View style={{ marginTop: 8 }}>
-          {sortable && tracks && tracks.length > 1 && !selecting ? (
+          {sortable && rawTracks && rawTracks.length > 1 && !valgAktivt ? (
             <View style={s.sortRow}>
-              <Pressable onPress={chooseSort} hitSlop={6} style={({ pressed }) => [s.sortPill, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`Sorter etter, nå: ${SORTS.find((x) => x.key === sortKey)?.text}`}>
-                <Icon name="sort" size={15} color={sortKey === 'custom' ? colors.textDim : colors.accent} />
-                <T weight="semibold" size={13} color={sortKey === 'custom' ? colors.textDim : colors.text}>{SORTS.find((x) => x.key === sortKey)?.short}</T>
-                <Icon name="chevronDown" size={13} color={colors.textDim} />
-              </Pressable>
+              <TextInput placeholder="Søk i listen" accessibilityLabel="Søk i listen" autoCorrect={false}
+                value={filter} onChangeText={setFilter} clearButtonMode="while-editing" placeholderTextColor={colors.textDim}
+                style={{flex:1,minWidth:0,marginRight:8,paddingHorizontal:12,borderRadius:20,color:colors.text,backgroundColor:`rgba(${colors.blekk},0.08)`}} />
+              {Platform.OS === 'ios' ? (
+                <Glass interactive radius={19}>
+                  <Pressable onPress={chooseSort} hitSlop={4} style={s.sortGlass} accessibilityRole="button"
+                    accessibilityLabel={`Sorter etter, nå: ${SORTS.find(x => x.key === sortKey)?.text}`}>
+                    <Icon name="sort" size={17} color={sortKey === 'custom' ? colors.text : colors.accent} />
+                    <T weight="semibold" size={14}>{SORTS.find(x => x.key === sortKey)?.short}</T>
+                    <Icon name="chevronDown" size={13} color={colors.textDim} />
+                  </Pressable>
+                </Glass>
+              ) : (
+                <Pressable onPress={chooseSort} hitSlop={6} style={({ pressed }) => [s.sortPill, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={`Sorter etter, nå: ${SORTS.find((x) => x.key === sortKey)?.text}`}>
+                  <Icon name="sort" size={15} color={sortKey === 'custom' ? colors.textDim : colors.accent} />
+                  <T weight="semibold" size={13} color={sortKey === 'custom' ? colors.textDim : colors.text}>{SORTS.find((x) => x.key === sortKey)?.short}</T>
+                  <Icon name="chevronDown" size={13} color={colors.textDim} />
+                </Pressable>
+              )}
             </View>
           ) : null}
           {/* Brede skjermer: overskrifter over kolonnene (som Spotify). */}
+          {filter && !tracks?.length ? <T style={{padding:20}}>Ingen treff i listen</T> : null}
           {column && tracks?.length && !selecting ? (
             <View style={s.colHead}>
               <T size={12} weight="semibold" color={colors.textFaint} style={{ width: numbered ? 24 : 48, textAlign: numbered ? 'right' : 'left' }}>#</T>
@@ -505,6 +521,7 @@ const useStil = lagStil(colors => StyleSheet.create({
   checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   colHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8, marginBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: `rgba(${colors.blekk},0.12)` },
   sortRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4 },
+  sortGlass: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 38, paddingHorizontal: 14 },
   sortPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: `rgba(${colors.blekk},0.08)` },
   m3Valg: { ...flytendeBredde, flexDirection: 'row', alignItems: 'center', gap: 3, padding: 5, borderRadius: 30, backgroundColor: colors.faneValgt + 'D9' },
   m3Lukk: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.lys ? colors.faneValgt : '#4B302E' },

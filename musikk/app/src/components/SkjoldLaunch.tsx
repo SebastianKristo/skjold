@@ -13,6 +13,7 @@ export function SkjoldLaunch({ name, accent, layers }: Props) {
   const Mark = React.useMemo(
     () =>
       function MusicMark(props: MarkProps) {
+        if (layers.length === 1) return <>{layers[0].art}</>;
         return (
           <>
             {layers.map(({ art, x, y }, index) => (
