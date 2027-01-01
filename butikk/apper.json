@@ -190,6 +190,7 @@
       "utgivelse": "lab-android-latest",
       "fil": "Skjoldlab.apk",
       "endringer": {
+        "3683181": "Ingen synlige endringer i Skjoldlab. Gitt ut sammen med Kalender.",
         "3683122": "Skjold-domenet skrives én gang på telefonen og deles mellom Skjold-appene. Appen har ikke lenger en innebygd serveradresse."
       },
       "ikon": "skjoldlab.png",
@@ -207,6 +208,7 @@
       "utgivelse": "lab-android-latest",
       "fil": "SkjoldKalender.apk",
       "endringer": {
+        "3683181": "Riktig menysti i hjelpeteksten for QR-innlogging, varselet om ny enhet og skjermen for godkjenning: Innstillinger → Konto og sikkerhet.",
         "3683122": "Ny velkomst og innlogging med «Logg inn med Skjold». Google Kalender fra Skjold OS: lag, endre og slett avtaler der du har skriverett. Skjold-domenet skrives én gang på telefonen. Demoen og innlogging gjennom Skjoldlab-appen er fjernet. Er du logget inn fra før, forblir du det."
       },
       "ikon": "kalender.png"
