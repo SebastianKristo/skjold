@@ -131,13 +131,16 @@ export const OKT_PAUSE_MS = 30 * 60_000;
 const OKT_VINDU = 4;
 
 const bump = (m: Map<string, Map<string, number>>, a: string, b: string, w: number) => {
-  if (a === b) return;
+  if (a === b) return 0;
   let x = m.get(a);
   if (!x) m.set(a, (x = new Map()));
-  x.set(b, (x.get(b) ?? 0) + w);
+  // Begge retninger oppdateres alltid sammen.
+  const sum = (x.get(b) ?? 0) + w;
+  x.set(b, sum);
   let y = m.get(b);
   if (!y) m.set(b, (y = new Map()));
-  y.set(a, (y.get(a) ?? 0) + w);
+  y.set(a, sum);
+  return sum;
 };
 
 export function byggProfil(inn: ProfilInnspill): Profil {
@@ -147,22 +150,50 @@ export function byggProfil(inn: ProfilInnspill): Profil {
     tidTotal: new Array(BOTTER).fill(0), sammenSang: new Map(), sammenArtist: new Map(), favoritter: new Set(), valgte: 0, sisteOkt: [],
     maks: { sang: 0, artist: 0, sjanger: 0, tiar: 0, sammenSang: 0, sammenArtist: 0 },
   };
+  // Den samme sangen og artisten kan forekomme tusenvis av ganger i én logg.
+  // Gjenbruk nøklene bare mens denne profilen bygges.
+  const titler = new Map<string, Map<string, string>>();
+  const artister = new Map<string, string>();
+  const sjangre = new Map<string, string>();
+  // Vektene er positive. Oppdater maksimum underveis i stedet for å lese
+  // alle forbindelsene mellom sanger og artister om igjen etterpå.
+  const kobleSang = (a: string, b: string, w: number) => {
+    p.maks.sammenSang = Math.max(p.maks.sammenSang, bump(p.sammenSang, a, b, w));
+  };
+  const kobleArtist = (a: string, b: string, w: number) => {
+    p.maks.sammenArtist = Math.max(p.maks.sammenArtist, bump(p.sammenArtist, a, b, w));
+  };
   const sang = (info: SangInfo) => {
-    const key = sangNokkel(info.artist, info.title);
+    let liste = titler.get(info.artist);
+    if (!liste) titler.set(info.artist, liste = new Map());
+    let key = liste.get(info.title);
+    if (key === undefined) {
+      key = sangNokkel(info.artist, info.title);
+      liste.set(info.title, key);
+    }
     let s = p.sanger.get(key);
     if (!s) p.sanger.set(key, (s = { key, info, pos: 0, neg: 0, plays: 0, hele: 0, hopp: 0, sist: 0, nylig: 0, maned: 0 }));
     return s;
   };
   const artist = (navn: string) => {
-    const key = artistNokkel(navn);
+    let key = artister.get(navn);
+    if (key === undefined) {
+      key = artistNokkel(navn);
+      artister.set(navn, key);
+    }
     if (ukjentArtist(key)) return null;
     let a = p.artister.get(key);
     if (!a) p.artister.set(key, (a = { key, navn, pos: 0, spilt: 0, neg: 0, plays: 0, tid: new Array(BOTTER).fill(0) }));
     return a;
   };
   const sjanger = (g: string | undefined, w: number) => {
-    const k = sjangerNokkel(g);
-    if (!k || !g) return;
+    if (!g) return;
+    let k = sjangre.get(g);
+    if (k === undefined) {
+      k = sjangerNokkel(g);
+      sjangre.set(g, k);
+    }
+    if (!k) return;
     const e = p.sjangre.get(k) ?? { navn: g, pos: 0 };
     e.pos += w;
     p.sjangre.set(k, e);
@@ -199,13 +230,14 @@ export function byggProfil(inn: ProfilInnspill): Profil {
       if (alder < 30) s.maned++;
       s.pos += w;
       p.antall++;
+      const botte = tidsbotte(l.playedAt);
       if (a) {
         a.pos += w;
         a.spilt += w;
         a.plays++;
-        a.tid[tidsbotte(l.playedAt)]++;
+        a.tid[botte]++;
       }
-      p.tidTotal[tidsbotte(l.playedAt)]++;
+      p.tidTotal[botte]++;
       sjanger(l.sang.genre, w);
       tiar(l.sang.year, w);
     }
@@ -217,9 +249,9 @@ export function byggProfil(inn: ProfilInnspill): Profil {
         const o = okt[i];
         const avstand = okt.length - i;
         const w = Math.min(o.w, decay) / avstand;
-        bump(p.sammenSang, o.key, s.key, w);
+        kobleSang(o.key, s.key, w);
         const ak = a?.key;
-        if (ak && o.artist && o.artist !== ak) bump(p.sammenArtist, o.artist, ak, w);
+        if (ak && o.artist && o.artist !== ak) kobleArtist(o.artist, ak, w);
       }
       okt.push({ key: s.key, artist: a?.key ?? '', w: decay });
     }
@@ -252,8 +284,8 @@ export function byggProfil(inn: ProfilInnspill): Profil {
     for (let i = 0; i < keys.length; i++) {
       for (let j = i + 1; j < Math.min(keys.length, i + 1 + OKT_VINDU); j++) {
         const w = 0.3 / (j - i);
-        bump(p.sammenSang, keys[i].key, keys[j].key, w);
-        if (keys[i].artist && keys[j].artist && keys[i].artist !== keys[j].artist) bump(p.sammenArtist, keys[i].artist, keys[j].artist, w);
+        kobleSang(keys[i].key, keys[j].key, w);
+        if (keys[i].artist && keys[j].artist && keys[i].artist !== keys[j].artist) kobleArtist(keys[i].artist, keys[j].artist, w);
       }
     }
   }
@@ -262,8 +294,6 @@ export function byggProfil(inn: ProfilInnspill): Profil {
   for (const a of p.artister.values()) p.maks.artist = Math.max(p.maks.artist, a.pos);
   for (const g of p.sjangre.values()) p.maks.sjanger = Math.max(p.maks.sjanger, g.pos);
   for (const v of p.tiar.values()) p.maks.tiar = Math.max(p.maks.tiar, v);
-  for (const m of p.sammenSang.values()) for (const v of m.values()) p.maks.sammenSang = Math.max(p.maks.sammenSang, v);
-  for (const m of p.sammenArtist.values()) for (const v of m.values()) p.maks.sammenArtist = Math.max(p.maks.sammenArtist, v);
   return p;
 }
 

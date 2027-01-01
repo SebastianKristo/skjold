@@ -115,7 +115,27 @@ export class NavidromeSource implements MediaSource {
     return { ok: true, version: r.serverVersion ?? r.version, message: r.type ? `${r.type} ${r.serverVersion ?? ''}`.trim() : undefined };
   }
 
+  // Biblioteksøket og det utvidede søket kommer tett etter hverandre.
+  // Del bare innenfor denne kildeinstansen. Ikke behold feil eller del mutable treff.
+  private readonly sok = new Map<string, { til: number; jobb: Promise<SearchResult> }>();
   async search(query: string, limit: number): Promise<SearchResult> {
+    const key = JSON.stringify([query, limit]);
+    const hit = this.sok.get(key);
+    if (hit && hit.til > Date.now()) return structuredClone(await hit.jobb);
+    const post = { til: Infinity, jobb: this.search3(query, limit) };
+    if (this.sok.size >= 64) this.sok.delete(this.sok.keys().next().value!);
+    this.sok.set(key, post);
+    try {
+      const data = await post.jobb;
+      post.til = Date.now() + 3000;
+      return structuredClone(data);
+    } catch (e) {
+      if (this.sok.get(key) === post) this.sok.delete(key);
+      throw e;
+    }
+  }
+
+  private async search3(query: string, limit: number): Promise<SearchResult> {
     const r = await this.call('search3', { query, songCount: limit, albumCount: limit, artistCount: Math.min(limit, 10) });
     const s = r.searchResult3 ?? {};
     return {
@@ -212,6 +232,7 @@ export class NavidromeSource implements MediaSource {
 
   async setStar(id: string, on: boolean) {
     await this.call(on ? 'star' : 'unstar', { id });
+    this.sok.clear();
   }
 
   async stream(id: string): Promise<UpstreamRequest> {
@@ -229,6 +250,7 @@ export class NavidromeSource implements MediaSource {
 
   async startScan() {
     await this.call('startScan');
+    this.sok.clear();
   }
 
   /** Skanner Navidrome nå, og når ble forrige skanning ferdig? */

@@ -9,8 +9,10 @@ export const mainArtist = (a: string) => a.split(/\s+(?:feat\.?|ft\.?|featuring|
 /** Artisten uten gjester, normalisert. */
 export const artistNokkel = (artist: string | undefined | null) => normalize(mainArtist(artist ?? ''));
 
+export const sangMedArtistnokkel = (key: string, title: string | undefined | null) => `${key}|${normalize(title ?? '')}`;
+
 /** Samme sang i alle kilder: hovedartist + tittel uten «(Remastered)» o.l. */
-export const sangNokkel = (artist: string | undefined | null, title: string | undefined | null) => `${artistNokkel(artist)}|${normalize(title ?? '')}`;
+export const sangNokkel = (artist: string | undefined | null, title: string | undefined | null) => sangMedArtistnokkel(artistNokkel(artist), title);
 
 /** Sjanger uten store bokstaver og tegn: «Hip-Hop» og «hip hop» er det samme. */
 export const sjangerNokkel = (genre: string | undefined | null) => normalize(genre ?? '');

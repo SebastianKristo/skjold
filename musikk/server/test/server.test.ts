@@ -110,6 +110,10 @@ beforeAll(async () => {
     lyrionFinn: { udp: async () => [], gateway: () => null },
     // Ingen ekte YouTube Music i testene: miksen skal ikke avhenge av hva YouTube svarer i dag.
     artistRelated: async () => null,
+    getChart: async id => ({
+      id, name: id, query: '', color: '#FF6B5A', fetchedAt: 1,
+      items: [{ rank: 1, kind: 'song' as const, title: 'Testspor ' + id, artist: 'Testartist', url: 'https://example.org/' + id }],
+    }),
     podcastFetch: (async (input: string | URL | Request) => {
       const url = String(input);
       if (url.startsWith('https://itunes.apple.com/search')) {
@@ -1051,6 +1055,10 @@ describe('Nytt', () => {
     const d = r.json();
     expect(Array.isArray(d.added)).toBe(true);
     expect(Array.isArray(d.fromArtists)).toBe(true);
+    expect(d.charts).toMatchObject([
+      { id: 'norge', items: [{ title: 'Testspor norge' }] },
+      { id: 'trender-norge', items: [{ title: 'Testspor trender-norge' }] },
+    ]);
     expect(Array.isArray(d.forYou)).toBe(true);
   });
 });

@@ -355,3 +355,30 @@ describe('ytelse', () => {
     expect(t2 - t1).toBeLessThan(200);
   });
 });
+
+it('gjentatte titler beholder rett artist, nyeste sang og tidligere sjanger', () => {
+  const a = { id: 'a', artist: 'Nord', title: 'Hav', genre: 'Folk', year: 2020 };
+  const b = { id: 'b', artist: 'Sør', title: 'Hav', genre: 'Jazz' };
+  const ny = { id: 'c', artist: 'Nord', title: 'Hav' };
+  const p = byggProfil({ na: NA, lyttinger: [hel(a, NA - 3), hel(a, NA - 2), hel(b, NA - 1), hel(ny, NA)] });
+  const nord = p.sanger.get(sangNokkel('Nord', 'Hav'));
+  expect(nord?.plays).toBe(3);
+  expect(nord?.info).toMatchObject({ id: 'c', year: 2020, genre: 'Folk' });
+  expect(p.sanger.get(sangNokkel('Sør', 'Hav'))?.plays).toBe(1);
+  expect(p.tidTotal.reduce((sum, n) => sum + n, 0)).toBe(4);
+});
+
+it('samspill har samme vekt begge veier og riktig maksimum etter flere økter', () => {
+  const [a, b] = bibliotek().filter((_, i) => i === 0 || i === 12);
+  const p = byggProfil({ lyttinger: [], spillelister: [[a, b, a], [b, a]], na: NA });
+  for (const [kart, maks] of [[p.sammenSang, p.maks.sammenSang], [p.sammenArtist, p.maks.sammenArtist]] as const) {
+    expect(maks).toBeCloseTo(0.9);
+    for (const [fra, naboer] of kart) {
+      expect(naboer.has(fra)).toBe(false);
+      for (const [til, vekt] of naboer) {
+        expect(vekt).toBe(maks);
+        expect(kart.get(til)?.get(fra)).toBe(vekt);
+      }
+    }
+  }
+});

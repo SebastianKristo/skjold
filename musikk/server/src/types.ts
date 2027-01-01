@@ -143,7 +143,8 @@ export interface MediaSource {
 
 export interface Lyrics {
   synced: boolean;
-  lines: { startMs?: number; text: string }[];
+  lines: { startMs?: number; text: string; backing?: string; words?: { startMs: number; endMs: number; text: string; parts?: { startMs: number; endMs: number; length: number }[] }[] }[];
+  unison?: { videoId: string; keyId: string; displayName: string };
 }
 
 export function prefixed(sourceId: string, id: string | undefined | null): string | undefined {

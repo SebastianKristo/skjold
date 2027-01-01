@@ -1,12 +1,13 @@
 /**
  * Sangtekster fra LRCLIB (lrclib.net): gratis, åpen database med synkroniserte tekster, uten API-nøkkel.
  *
- * Rekkefølge for en sang: teksten i kilden (innebygd/.lrc i Navidrome/Jellyfin) → lagret fra før → LRCLIB.
- * Alt som hentes lagres i databasen, så hver sang bare slås opp én gang. «Ingen tekst» lagres også,
+ * Spilleren prioriterer ordtider fra Unison, så lokale ord- og linjetider. Skanneren bruker: teksten i kilden (innebygd/.lrc i Navidrome/Jellyfin) → lagret fra før → LRCLIB.
+ * LRCLIB-svar lagres i databasen, så hver sang bare slås opp én gang. «Ingen tekst» lagres også,
  * og prøves igjen etter 30 dager (LRCLIB får nye tekster hele tiden).
  *
  * LyricsScanner går gjennom hele biblioteket i bakgrunnen og henter tekster til alt som mangler.
  */
+import { lagUnison } from './unison.js';
 import type { Db } from './db.js';
 import type { Library } from './library.js';
 import type { Lyrics, Track } from './types.js';
@@ -14,7 +15,7 @@ import type { Lyrics, Track } from './types.js';
 const UA = 'Skjold Musikk (https://github.com/SebastianKristo/skjold)';
 const RETRY_NONE_MS = 30 * 86400_000;
 
-export type LyricsProvider = 'kilde' | 'lrclib';
+export type LyricsProvider = 'egen' | 'kilde' | 'lrclib' | 'unison';
 export interface StoredLyrics extends Lyrics {
   provider: LyricsProvider;
 }
@@ -65,7 +66,7 @@ interface LrclibHit {
 function toLyrics(h: LrclibHit): Lyrics | null {
   if (h.syncedLyrics?.trim()) {
     const lines = parseLrc(h.syncedLyrics);
-    if (lines.length) return { synced: true, lines };
+    if (lines.length) return medOrdtider({ synced: true, lines });
   }
   if (h.plainLyrics?.trim()) return { synced: false, lines: h.plainLyrics.split(/\r?\n/).map((text) => ({ text })) };
   return null;
@@ -103,30 +104,89 @@ export async function fetchLrclib(q: LyricsQuery, fetchImpl: typeof fetch = fetc
   return scored.length ? toLyrics(scored[0].h) : null;
 }
 
+// Utvidet LRC kan ha ordtider inne i linjene fra Navidrome og Jellyfin.
+// Bruk bare faktiske grenser. Ufullstendige tidskoder gir lesbar linjetekst.
+function medOrdtider(tekst: Lyrics): Lyrics {
+  if (!tekst.lines.some(l => l.text.includes('<'))) return tekst;
+  const lines = tekst.lines.map((l, i) => {
+    if (l.words?.length) return l;
+    const merke = /<(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?>/g;
+    const treff = [...l.text.matchAll(merke)];
+    if (!treff.length) return l;
+    const ren = { ...l, text: l.text.replace(merke, '') };
+    const tider = treff.map(m => Number(m[1]) * 60000 + Number(m[2]) * 1000 + Number((m[3] ?? '').padEnd(3, '0')));
+    const deler = treff.map((m, j) => l.text.slice(m.index! + m[0].length, treff[j + 1]?.index));
+    const før = l.text.slice(0, treff[0].index);
+    if (før.trim()) {
+      if (l.startMs == null) return ren;
+      tider.unshift(l.startMs);
+      deler.unshift(før);
+    }
+    const words: NonNullable<typeof l.words> = [];
+    for (const [j, text] of deler.entries()) {
+      if (!text.trim()) continue;
+      const startMs = tider[j];
+      const endMs = tider[j + 1] ?? tekst.lines[i + 1]?.startMs;
+      if (endMs == null || endMs <= startMs || startMs < (words.at(-1)?.endMs ?? 0)) return ren;
+      words.push({ startMs, endMs, text });
+    }
+    return words.length ? { ...ren, startMs: words[0].startMs, words } : ren;
+  });
+  return { ...tekst, synced: tekst.synced || lines.some(l => l.words?.length), lines };
+}
+
+export function egenTekst(raw:string): StoredLyrics | null {
+  if (!raw.trim() || raw.length > 128000) return null;
+  const lines = parseLrc(raw);
+  if (lines.length) return {...medOrdtider({synced:true,lines}),provider:'egen'};
+  return {provider:'egen',synced:false,lines:raw.trim().split(/\r?\n/).map(text=>({text}))};
+}
+
 export class LyricsService {
   constructor(
     private db: Db,
     private library: Library,
-    private fetchLyrics: (q: LyricsQuery) => Promise<Lyrics | null> = (q) => fetchLrclib(q),
+    private fetchLyrics: (q: LyricsQuery) => Promise<Lyrics | null> = fetchLrclib,
+    private unison = lagUnison(),
   ) {}
 
   /** Tekst for én sang. Brukes av spilleren. */
-  async forTrack(trackId: string, q: LyricsQuery): Promise<StoredLyrics | null> {
+  async forTrack(trackId: string, q: LyricsQuery, visUnison = false, provider = "auto"): Promise<StoredLyrics | null> {
     const [sourceId, ...rest] = trackId.split(':');
     const src = this.library.enabled().find((s) => s.config.id === sourceId);
-    let fromSource: Lyrics | null = null;
-    if (src?.lyrics) fromSource = await src.lyrics(rest.join(':'), q.artist, q.title).catch(() => null);
-    if (fromSource?.synced) return { ...fromSource, provider: 'kilde' };
+    if (provider === 'unison') return visUnison ? this.unison(trackId,q) : null;
+    if (provider === 'lrclib') {
+      const key = 'lrclib:' + lyricsKey(q.artist,q.title) + ':' + (q.durationMs ?? '');
+      return this.db.getLyrics(key)?.lyrics ?? this.lookup(key,q);
+    }
+    // Start begge samtidig. Et treff med ord fra Unison kan brukes straks.
+    const lokal = src?.lyrics?.(rest.join(':'), q.artist, q.title).catch(() => null);
+    if (provider === 'kilde') {
+      const data = await lokal;
+      return data ? { ...medOrdtider(data), provider:'kilde' } : null;
+    }
+    const treff = visUnison ? await this.unison(trackId, q).catch(() => null) : null;
+    if (treff?.lines.some(l => l.words?.length)) return treff;
 
+    const rå = await lokal;
+    const fromSource = rå && medOrdtider(rå);
+    if (fromSource?.synced && fromSource.lines.some(l => l.startMs != null && l.text.trim())) {
+      return { ...fromSource, provider: 'kilde' };
+    }
     const key = lyricsKey(q.artist, q.title);
     const cached = this.db.getLyrics(key);
-    if (cached?.lyrics && (cached.lyrics.synced || !fromSource)) return cached.lyrics;
-    // Kilden har bare usynkronisert tekst: prøv å få en synkronisert, men bruk kilden om LRCLIB ikke har noe.
-    const fresh = cached && !cached.lyrics && Date.now() - cached.fetchedAt < RETRY_NONE_MS
-      ? null
-      : await this.lookup(key, q).catch(() => undefined);
-    if (fresh) return fresh;
-    return fromSource ? { ...fromSource, provider: 'kilde' } : null;
+    // Artist og tittel kan være felles for flere innspillinger. Ikke gjenbruk
+    // ordtider fra en annen utgave via denne nøkkelen.
+    if (cached?.lyrics?.synced && cached.lyrics.provider === 'kilde') {
+      return { ...cached.lyrics, lines: cached.lyrics.lines.map(({ startMs, text }) =>
+        ({ startMs, text: text.replace(/<\d{1,3}:[0-5]\d(?:[.:]\d{1,3})?>/g, '') })) };
+    }
+    const lagret = cached?.lyrics?.provider === 'lrclib' ? cached.lyrics : null;
+    const mangler = cached && !cached.lyrics && Date.now() - cached.fetchedAt < RETRY_NONE_MS;
+    const reserve = lagret ?? (mangler ? null : await this.lookup(key, q).catch(() => null));
+    if (reserve?.synced) return reserve;
+    if (treff?.synced) return treff;
+    return reserve ?? (fromSource ? { ...fromSource, provider: 'kilde' } : cached?.lyrics ?? null);
   }
 
   /** Slå opp i LRCLIB og lagre svaret (også «ingenting»). undefined = nettverksfeil. */
