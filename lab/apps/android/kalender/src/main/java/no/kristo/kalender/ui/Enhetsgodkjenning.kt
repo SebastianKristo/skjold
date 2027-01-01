@@ -53,9 +53,9 @@ fun Approve51(vm: KalVm) {
     val s = vm.k41
     Spark(34.dp, true)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.card).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Tx("Godkjenn innloggingen fra en enhet som allerede er logget inn – Kalender (Innstillinger → Sikkerhet) eller Skjoldlab-appen (Innstillinger → Konto og sikkerhet), eller Skjoldlab på web.",
+        Tx("Godkjenn innloggingen fra en enhet som allerede er logget inn – Kalender (Innstillinger → Sikkerhet) eller Skjold OS på nett.",
             man(KType.subheadline, FontWeight.Medium, k.ink, 19.sp), maxLines = 6)
-        Tx("Er du hjemme? Logg inn på hjemmenettet, så trengs ingen godkjenning. Du kan også avbryte og bruke «Logg inn med Skjoldlab-appen» eller QR-kode.",
+        Tx("Er du hjemme? Logg inn på hjemmenettet, så trengs ingen godkjenning. Du kan også avbryte og bruke QR-kode.",
             man(KType.footnote, FontWeight.Medium, k.mut, 18.sp), maxLines = 6)
     }
     s.approval51?.let { ap ->
@@ -79,7 +79,7 @@ fun Sec51Section(vm: KalVm) {
         if (s.pending.isEmpty()) {
             Column(Modifier.fillMaxWidth().line51(k.line2).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Tx("Ingen enheter venter", man(KType.callout, FontWeight.Bold, k.ink))
-                Tx("Nye enheter som logger inn fra internett må godkjennes her, i Skjoldlab-appen eller på web.", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 3)
+                Tx("Nye enheter som logger inn fra internett må godkjennes her eller i Skjold OS på nett.", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 3)
             }
         } else {
             s.pending.forEach { p -> Sec51Row(vm, p) }
@@ -91,7 +91,7 @@ fun Sec51Section(vm: KalVm) {
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Tx("Nytt i denne versjonen", man(KType.callout, FontWeight.Bold, k.ink))
-                Tx("Endringene i siste oppdatering av Skjoldlab", man(KType.footnote, FontWeight.Medium, k.mut))
+                Tx("Endringene i siste oppdatering av Skjold OS", man(KType.footnote, FontWeight.Medium, k.mut))
             }
             Chevron(k.mut)
         }

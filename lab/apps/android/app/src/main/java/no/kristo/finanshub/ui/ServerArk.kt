@@ -29,7 +29,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import no.kristo.felles.android.Installasjon
+import no.kristo.felles.nett.DeltDomene
 import no.kristo.finanshub.*
 
 /*
@@ -58,6 +62,7 @@ private fun ServerSheet89(onClose: () -> Unit, onSaved: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val store = remember { runCatching { AccountStore(ctx) }.getOrNull() }
     var ext by remember { mutableStateOf(store?.lastServer()?.takeIf { it.isNotBlank() } ?: DEFAULT_EXTERNAL47) }
+    var dom by remember { mutableStateOf(Installasjon.domeneI(ext) ?: "") }
     var loc by remember { mutableStateOf(store?.lastLocal().orEmpty()) }
     var test by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -66,9 +71,7 @@ private fun ServerSheet89(onClose: () -> Unit, onSaved: (String) -> Unit) {
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = { BottomSheetDefaults.DragHandle(width = 36.dp, height = 5.dp, color = p.line) }) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 18.dp, end = 18.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PSerif("Server", 26.sp)
-            androidx.compose.material3.TextButton(onClick = { no.kristo.felles.android.Installasjon.velg(ctx) { ext = it; test = null } }) {
-                Text("Velg Skjold-domene", color = p.ink)
-            }
+            PField("Skjold-domene", dom, { v -> dom = v; DeltDomene.delbart(v)?.let { ext = Installasjon.adresse(it); test = null } }, placeholder = "eksempel.no", keyboard = uri)
             PField("Ekstern adresse", ext, { ext = it; test = null }, placeholder = DEFAULT_EXTERNAL47, keyboard = uri)
             PField("Lokal adresse", loc, { loc = it; test = null }, placeholder = LOCAL_HINT47, keyboard = uri.copy(imeAction = ImeAction.Done))
             Text("Lokal brukes når du er hjemme på Wi-Fi, ellers ekstern. Samme verdier som Innstillinger → Enheter og widgets → Server og synk.", color = p.mut, fontSize = 12.5.sp)
@@ -96,11 +99,14 @@ private fun ServerSheet89(onClose: () -> Unit, onSaved: (String) -> Unit) {
                     val e = Regel89.clean(ext)
                     val l = if (loc.isBlank()) "" else Regel89.clean(loc)
                     when {
+                        dom.isNotBlank() && DeltDomene.delbart(dom) == null -> test = false to "Skriv et domene som eksempel.no"
                         e == null -> test = false to "Ekstern adresse må starte med http:// eller https://"
                         l == null -> test = false to "Lokal adresse må starte med http:// eller https://"
                         else -> {
                             store?.rememberServer(e); store?.rememberLocal(l)
-                            Haptics.success(); onSaved(e)
+                            Haptics.success()
+                            // Domenet i adressen legges også i det delte lageret, så de andre Skjold-appene kjenner det.
+                            scope.launch { withContext(Dispatchers.IO) { runCatching { domenebok(ctx).skriv(e) } }; onSaved(e) }
                         }
                     }
                 }
@@ -121,7 +127,7 @@ private suspend fun health89(url: String): Pair<Boolean, String> {
     } catch (_: Exception) { false to "Fikk ikke kontakt med $host" }
 }
 
-/** «Server: os.smarthjemeksperten.no» under innloggingsknappen. */
+/** «Server: os.example.org» under innloggingsknappen. */
 @Composable
 internal fun LoginServerLine89(server: String) {
     val p = PaperPal.current

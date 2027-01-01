@@ -22,6 +22,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":felles"))
     api(libs.security.crypto)
     implementation(libs.skjold.credentials)
     implementation(libs.skjold.playAuth)

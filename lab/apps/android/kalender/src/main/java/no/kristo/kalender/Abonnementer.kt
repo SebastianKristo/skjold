@@ -207,12 +207,9 @@ object Ab42 {
 
     /* ---------- Lenker ---------- */
 
-    /** finanshub://abonnement/{subId} i Homelab-appen; ellers Subscription OS på web (<server>/finans/#/sub). */
+    /** Abonnementet i Økonomi på serveren (<server>/finans/#/sub), i nettleseren. */
     fun openFinans(ctx: Context, e: KEv, server: String?) {
-        val id = e.ab?.subId.orEmpty()
-        val app = Intent(Intent.ACTION_VIEW, Uri.parse("finanshub://abonnement" + if (id.isEmpty()) "" else "/" + Uri.encode(id))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val ok = runCatching { ctx.startActivity(app); true }.getOrDefault(false)
-        if (ok || server.isNullOrBlank()) return
+        if (server.isNullOrBlank()) return
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server.trimEnd('/') + "/finans/#/sub")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 

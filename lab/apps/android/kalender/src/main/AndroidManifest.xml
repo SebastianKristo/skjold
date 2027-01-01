@@ -17,18 +17,7 @@
     <!-- Prompt 43: oppdatering fra appen (PackageInstaller-økt; systemet spør før installasjonen). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- «Logg inn med Homelab-appen»: Homelab gir server-adresse og et eget token via en ContentProvider som bare apper
-         signert med samme nøkkel (release-nøkkelen, se docs/android-signering.md) får lov til å spørre. Tillatelsen defineres i begge appene,
-         så rekkefølgen de installeres i ikke betyr noe. -->
-    <permission
-        android:name="no.kristo.finanshub.permission.KALENDER_LOGIN"
-        android:label="Innlogging fra Skjoldlab"
-        android:protectionLevel="signature" />
-    <uses-permission android:name="no.kristo.finanshub.permission.KALENDER_LOGIN" />
-
     <queries>
-        <!-- Homelab-appen (innlogging og «◀ Homelab»). -->
-        <package android:name="no.kristo.finanshub" />
         <!-- «Vis vei» i varselet. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -67,12 +56,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="kalender" />
             </intent-filter>
-            <!-- https://kalender.kristo.no/d/2026-10-21 (App Links; verifiseres bare hvis domenet har assetlinks.json). -->
+            <!-- https://<lenkevert>/d/2026-10-21 (App Links; verifiseres bare hvis domenet har assetlinks.json). Verten settes ved
+                 bygging med -PkalenderLenkevert=…; kilden navngir ingen. Uten den brukes en vert som aldri finnes. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="kalender.kristo.no" />
+                <data android:scheme="https" android:host="${lenkevert}" />
             </intent-filter>
             <!-- Del → Kalender: en SMS eller e-post blir en hendelse (Glimt tolker teksten). -->
             <intent-filter>

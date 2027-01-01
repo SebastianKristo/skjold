@@ -115,7 +115,7 @@ object Kal43Upd {
     var pageOpen by mutableStateOf(false)
     /** «Installer ukjente apper» må slås på først (én linje forklaring vises). */
     var needPerm by mutableStateOf(false)
-    /** Prompt 46: domenet som sjekkes («home.kristo.no») og «Vis detaljer» (URL, feilkode). */
+    /** Prompt 46: domenet som sjekkes og «Vis detaljer» (URL, feilkode). */
     var host46 by mutableStateOf("")
     var detail46 by mutableStateOf("")
     var apk: File? = null

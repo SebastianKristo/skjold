@@ -42,6 +42,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -650,10 +652,29 @@ internal fun PaperTrackSettings(vm: AppViewModel) {
 @Composable
 internal fun PaperLogin(vm: AppViewModel) {
     val p = PaperPal.current
-    // Prompt 41: ingen SERVER-felt. Appen kjenner adressen (https://home.kristo.no, eller sist brukte); lokal adresse oppdages
+    // Prompt 41: ingen SERVER-felt. Appen kjenner adressen (https://home.example.org, eller sist brukte); lokal adresse oppdages
     // etter innlogging (/api/discovery) og endres i Innstillinger → Konto → Server. Feltet vises bare via «Endre serveradresse».
     var server by remember { mutableStateOf(vm.server.ifBlank { DEFAULT_SERVER41 }) }
     var showServer by remember { mutableStateOf(false) }
+    // Domenefeltet vises bare når verken appen eller det delte lageret kjenner Skjold-domenet (Skjolddomene.kt).
+    var visDomene by remember { mutableStateOf(false) }
+    var domene by remember { mutableStateOf("") }
+    LifecycleStartEffect(vm) {
+        vm.lesDomene {
+            if (!vm.loggedIn && !showServer && domene.isBlank()) {
+                server = vm.server.ifBlank { DEFAULT_SERVER41 }
+                visDomene = server.isBlank()
+            }
+        }
+        onStopOrDispose { }
+    }
+    fun medServer(neste: () -> Unit) {
+        when {
+            visDomene && server.isBlank() -> vm.message = "Skriv Skjold-domenet ditt, for eksempel eksempel.no"
+            visDomene || showServer -> vm.skrivServer(server) { neste() }
+            else -> neste()
+        }
+    }
     val noContact = vm.p41.loginNoContact
     var user by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
@@ -687,14 +708,15 @@ internal fun PaperLogin(vm: AppViewModel) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(if (delt) 0.dp else 26.dp, if (delt) 0.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         if (pend == null) {
-                            if (noContact && !showServer) LoginNoContact41(onRetry = { vm.p41.loginNoContact = false; if (pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) },
+                            if (noContact && !showServer) LoginNoContact41(onRetry = { vm.p41.loginNoContact = false; if (pw.isNotBlank() && !vm.busy) medServer { vm.login(server, user, pw) } },
                                 onEdit = { vm.p41.loginNoContact = false; showServer = true })
                             if (showServer) PField("Serveradresse", server, { server = it }, placeholder = DEFAULT_SERVER41, keyboard = ServerKeyboard)
+                            if (visDomene && !showServer) PField("Skjold-domene", domene, { domene = it; server = serverFraDomene(it).orEmpty() }, placeholder = "eksempel.no", keyboard = ServerKeyboard)
                             // «Logg inn med Skjold» øverst når serveren støtter det (SkjoldInnlogging.kt); ellers vises ingenting.
-                            LaunchedEffect(server) { vm.sjekkSkjoldLogin(server) }
+                            LaunchedEffect(server) { if (visDomene) delay(700); vm.sjekkSkjoldLogin(server) }
                             if (SkjoldLogin.mulig) {
-                                SkjoldKontoKnapp(onClick = { vm.startSkjoldLogin(server) }, loading = SkjoldLogin.busy)
-                                FjordValg { vm.startSkjoldLogin(server, it) }
+                                SkjoldKontoKnapp(onClick = { medServer { vm.startSkjoldLogin(server) } }, loading = SkjoldLogin.busy)
+                                FjordValg { metode -> medServer { vm.startSkjoldLogin(server, metode) } }
                                 SkjoldLogin.feil?.let { f ->
                                     Text("ⓘ $f", color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                 }
@@ -702,11 +724,11 @@ internal fun PaperLogin(vm: AppViewModel) {
                             }
                             PField("Brukernavn", user, { user = it }, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next))
                             PField("Passord", pw, { pw = it }, password = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                                onDone = { if (server.isNotBlank() && pw.isNotBlank()) vm.login(server, user, pw) })
-                            PButton(if (vm.busy) "Logger inn …" else "Logg inn", Modifier.fillMaxWidth(), kind = "login", height = 54.dp) { if (server.isNotBlank() && pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) }
-                            LoginServerLine89(server) // prompt 89: «Server: os.smarthjemeksperten.no»
+                                onDone = { if (pw.isNotBlank()) medServer { if (server.isNotBlank()) vm.login(server, user, pw) } })
+                            PButton(if (vm.busy) "Logger inn …" else "Logg inn", Modifier.fillMaxWidth(), kind = "login", height = 54.dp) { if (pw.isNotBlank() && !vm.busy) medServer { if (server.isNotBlank()) vm.login(server, user, pw) } }
+                            LoginServerLine89(server) // prompt 89: «Server: os.example.org»
                             // Prompt 46 (claude-code-qr-innlogging-finans-kalender.md): logg inn ved å skanne QR-en med en innlogget mobil.
-                            QrLoginButton46 { vm.openQrLogin46(server) }
+                            QrLoginButton46 { medServer { vm.openQrLogin46(server) } }
                             Join51Button() // prompt 51 (ANDFEAT51): ny i familien med invitasjon (ui/Invitasjon.kt)
                             Text("Face ID / fingeravtrykk kan slås på etter innlogging, under Innstillinger → Konto og sikkerhet.", color = p.mut, fontSize = 12.sp)
                             if (vm.addingAccount) Text("‹ Avbryt", color = p.lab, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { vm.addingAccount = false })
@@ -741,7 +763,7 @@ internal fun PaperLogin(vm: AppViewModel) {
             }
         }
         // Prompt 89: tannhjul øverst til høyre → arket «Server» (ekstern/lokal adresse, Test tilkobling, Tilbakestill, Lagre/Avbryt).
-        if (pend == null) LoginGear89(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(6.dp)) { server = it; vm.p41.loginNoContact = false }
+        if (pend == null) LoginGear89(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(6.dp)) { server = it; visDomene = false; vm.p41.loginNoContact = false }
         if (vm.p46.qrShowOpen) QrLoginScreen46(vm) // prompt 46
         if (vm.sec51.wait != null) ApprovalWait51(vm) // prompt 51: ny enhet venter på godkjenning
         Join51Screen(vm) // prompt 51 (ANDFEAT51): onboarding-veiviseren

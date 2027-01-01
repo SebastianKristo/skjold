@@ -121,6 +121,8 @@ object Kal44 {
     suspend fun recover(ctx: Context, failed: KalSession): Pair<Rec, KalSession?> = gate.withLock {
         val cur = KalAuth.session(ctx)
         if (cur != null && cur.token != failed.token) return@withLock Rec.RENEWED to cur
+        // Tilgangen fra paringen gjelder bare hos serveren den kom fra, og kan ikke fornyes. Den sendes aldri til andre adresser.
+        if (failed.via == "skjold-os") return@withLock Rec.REVOKED to null
         if (System.currentTimeMillis() - revokedAt < 20_000) return@withLock Rec.REVOKED to null
         var net = false
         // 1. Feil adresse? Samme token mot de andre adressene.
@@ -134,11 +136,6 @@ object Kal44 {
                 if (e.status == 404 || e.status == 405) { val s = failed.copy(server = b); KalAuth.save(ctx, s); return@withLock Rec.RENEWED to s }
                 if (e.status == 0) net = true
             }
-        }
-        // 2. Homelab-appen på samme telefon lager et nytt token (uten app-bytte).
-        if (KalAuth.homelabInstalled(ctx)) {
-            val (s2, _) = runCatching { Kal41.continueAs(ctx) }.getOrDefault(null to null)
-            if (s2 != null) { KalAuth.save(ctx, s2); return@withLock Rec.RENEWED to s2 }
         }
         // 3. Refresh-token (POST /api/auth/refresh), når serveren har gitt et.
         val rt = Kal41.refreshToken(ctx)

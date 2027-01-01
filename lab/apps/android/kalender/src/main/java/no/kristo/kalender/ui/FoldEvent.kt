@@ -76,7 +76,7 @@ internal fun FoldEvent(vm: KalVm, modifier: Modifier) {
                     if (e.loc != null || e.lat != null) DetailMap37(vm, e)
                     e.src?.let { Rule(); Tx("Lagt til av Glimt • «$it»", man(KType.callout, FontWeight.Medium, k.ink), maxLines = Int.MAX_VALUE) }
                     e.note?.takeIf { it.isNotBlank() && it != e.src }?.let { Rule(); Tx(it, man(KType.callout, FontWeight.Medium, k.ink), maxLines = Int.MAX_VALUE) }
-                    if (!e.editable) Tx("Skrivebeskyttet kalender", man(KType.footnote, FontWeight.Medium, k.mut))
+                    if (!e.editable) Tx(if (vm.canDelete(e)) "Teksten er for lang til å redigeres her. Avtalen kan slettes." else "Skrivebeskyttet kalender", man(KType.footnote, FontWeight.Medium, k.mut))
                     EventExtras(vm, e, showReminders = more)
                     BirthdayNotice(vm, e)
                     if (vm.swx) vm.data.wx[e.d]?.let { wx ->
@@ -106,7 +106,7 @@ internal fun FoldEvent(vm: KalVm, modifier: Modifier) {
                     val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                     ctx.startActivity(Intent.createChooser(intent, "Del hendelse"))
                 }
-                if (e.editable || e.pending) Action("Slett", bin) { confirm = true }
+                if (vm.canDelete(e)) Action("Slett", bin) { confirm = true }
             }
         }
     }

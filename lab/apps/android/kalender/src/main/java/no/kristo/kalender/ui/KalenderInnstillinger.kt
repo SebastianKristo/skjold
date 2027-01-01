@@ -76,6 +76,7 @@ import no.kristo.kalender.Red
 import no.kristo.kalender.reduceMotion
 import no.kristo.kalender.hexOut
 import no.kristo.kalender.hm
+import no.kristo.kalender.SkjoldGoogle
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
@@ -141,6 +142,8 @@ class K39State(private val vm: KalVm) {
     fun openGMap() {
         Hap.tick()
         addOn = false
+        // Med Skjold-innlogging ligger koblingen hos Skjold OS: vis kortet i «Kontoer og synk».
+        if (vm.session?.via == "skjold-os") { edit = null; draft = null; listOn = false; vm.openAccounts(); return }
         gmapOn = true
         gmap = null
         err = null
@@ -176,7 +179,7 @@ class K39State(private val vm: KalVm) {
             ctx.getSharedPreferences("kalender_prefs", android.content.Context.MODE_PRIVATE).edit().putBoolean("fag39", d.fag).apply()
             vm.viewModelScope.launch { Kal39Repo.save(s, c.serverId ?: c.id, JSONObject().put("subjectColors", d.fag)) }
         }
-        if (body.length() == 0 || !vm.data.serverCals || i.localHolidays) { Hap.done(); closeEdit(); return }
+        if (body.length() == 0 || SkjoldGoogle.er(c) || !vm.data.serverCals || i.localHolidays) { Hap.done(); closeEdit(); return }
         busy = true
         vm.viewModelScope.launch {
             val e = Kal39Repo.save(s, c.serverId ?: c.id, body)
@@ -226,7 +229,7 @@ class K39State(private val vm: KalVm) {
             val sk = vm.cals.firstOrNull { Kal39.role(it) == "s" }
             val e: String? = if (schoolEmpty && sk != null) Kal39Repo.save(s, sk.serverId ?: sk.id, JSONObject().put("url", u))
             else try { no.kristo.kalender.Kal35Repo.addIcal(s, u, p.name.ifEmpty { Kal39.host(u) }, Kal39.COLORS["s"] ?: 0xFF2F7A4F); null }
-            catch (x: no.kristo.kalender.KalApiException) { if (x.status == 404) "Serveren støtter ikke iCal-abonnement ennå. Oppdater Skjoldlab." else x.message }
+            catch (x: no.kristo.kalender.KalApiException) { if (x.status == 404) "Serveren støtter ikke iCal-abonnement ennå. Oppdater Skjold OS." else x.message }
             busy = false
             if (e == null) { vm.showToast("Abonnerer på «${p.name.ifEmpty { Kal39.host(u) }}»"); url = ""; preview = null; addOn = false; vm.refresh() } else err = e
         }
@@ -451,12 +454,20 @@ fun Badge39(badge: String) {
     }
 }
 
+// Eldre servere sender fortsatt de gamle standardetikettene.
+private fun kildetekst(c: KCal) = when (val tekst = c.p39?.sourceLabel.orEmpty()) {
+    "Skjoldlab" -> "Skjold OS"
+    "Bursdager i Skjoldlab" -> "Bursdager i Kalender"
+    "Lokalt i Skjoldlab" -> "Lokalt i Kalender"
+    else -> tekst
+}
+
 @Composable
 private fun CalRow39(vm: KalVm, c: KCal, first: Boolean) {
     val k = LocalK.current
     val on = c.id !in vm.hid
     val bad = c.p39?.status?.lowercase()?.let { "feil" in it || it == "error" } == true
-    var sub = c.p39?.sourceLabel.orEmpty()
+    var sub = kildetekst(c)
     if (bad) sub = "Feil · sjekk URL"
     else if (Kal39.role(c) == "s" && !c.p39?.url.isNullOrEmpty() && "·" !in sub) sub = Kal39.host(c.p39?.url.orEmpty()) + " · " + Kal39.intervalName(c.p39?.interval.orEmpty()).lowercase()
     Row(
@@ -509,7 +520,7 @@ fun CalEdit39Page(vm: KalVm, c: KCal) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(k.card).padding(horizontal = 14.dp, vertical = 4.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tx("Navn", man(KType.callout, FontWeight.Medium, k.ink), Modifier.width(80.dp))
-                    BasicTextField(d.name, { st.draft = d.copy(name = it) }, Modifier.weight(1f), singleLine = true, cursorBrush = SolidColor(Red),
+                    BasicTextField(d.name, { st.draft = d.copy(name = it) }, Modifier.weight(1f), readOnly = SkjoldGoogle.er(c), singleLine = true, cursorBrush = SolidColor(Red),
                         textStyle = man(KType.callout, FontWeight.Bold, k.ink).copy(textAlign = TextAlign.End))
                 }
                 Column(Modifier.fillMaxWidth().drawBehind { drawLine(k.line2, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -522,7 +533,7 @@ fun CalEdit39Page(vm: KalVm, c: KCal) {
                 when (badge) {
                     "GOOGLE" -> {
                         SrcRow39("Type", "Google Kalender", true)
-                        SrcRow39("Konto", c.p39?.sourceLabel?.ifEmpty { "Google" } ?: "Google")
+                        SrcRow39("Konto", kildetekst(c).ifEmpty { "Google" })
                         SrcRow39("Google-kalender", st.gNames.ifEmpty { if (role == "b") "Bursdager" else c.n })
                         SrcRow39("Endre kobling", "Velg ›", link = true) { st.openGMap() }
                     }
@@ -548,7 +559,7 @@ fun CalEdit39Page(vm: KalVm, c: KCal) {
                     }
                     else -> {
                         SrcRow39("Type", if (badge == "HA") "Home Assistant" else "Egen kalender", true)
-                        SrcRow39("Lagres", c.p39?.sourceLabel?.ifEmpty { "I Skjoldlab" } ?: "I Skjoldlab")
+                        SrcRow39("Lagres", kildetekst(c).ifEmpty { "I Skjold OS" })
                     }
                 }
             }

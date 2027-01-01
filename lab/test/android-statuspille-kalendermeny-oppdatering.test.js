@@ -38,27 +38,12 @@ test('Kalender: ingen «‹ Homelab»-linje i headeren, i noen visning', () => {
   assert.match(root, /TopBar\(vm\)\s*MigForslag\(vm\)/);
 });
 
-test('Kalender: raden «Skjoldlab» øverst i menyen, bare når Kalender er åpnet fra Skjoldlab-appen', () => {
-  const root = code(KAL, 'ui/KalRoot.kt');
-  assert.match(root, /Drawer\(vm, onBackToHomelab\)/);
+test('Kalender: menyen har ingen rad tilbake til Skjoldlab-appen', () => {
+  assert.match(code(KAL, 'ui/KalRoot.kt'), /Drawer\(vm\)/);
   const menu = code(KAL, 'ui/Sidemeny.kt');
-  const d = block(menu, 'fun Drawer(');
-  assert.match(d, /^fun Drawer\(vm: KalVm, onBackToHomelab: \(\) -> Unit\)/);
-  // Øverst: rett under statuslinjen, før tittelen «Kalender» og lista.
-  const iRow = d.indexOf('if (vm.back) HomelabRow(');
-  assert.ok(iRow > 0, 'raden vises bare med vm.back (åpnet fra Homelab)');
-  assert.ok(iRow > d.indexOf('WindowInsets.statusBars') && iRow < d.indexOf('Tx("Kalender"'), 'raden står øverst');
-  // Trykk lukker menyen og går tilbake til Homelab.
-  assert.match(d, /HomelabRow\(\) \{ vm\.cs = false; onBackToHomelab\(\) \}/);
-  const row = block(menu, 'private fun HomelabRow(');
-  // Samme radstil som Innstillinger nederst: 34 dp ikonbrikke, callout fet tittel, footnote undertekst, tynn linje under.
-  assert.match(row, /Svg\(Ic\.HOME, 17\.dp, k\.ink, 2\.1f\)/);
-  assert.match(row, /Modifier\.size\(34\.dp\)\.clip\(RoundedCornerShape\(10\.dp\)\)\.background\(k\.chip\)/);
-  assert.match(row, /Tx\("Skjoldlab", man\(KType\.callout, FontWeight\.Bold, k\.ink\)\)/);
-  assert.match(row, /Tx\("Tilbake til appen", man\(KType\.footnote, FontWeight\.Medium, k\.mut\)\)/);
-  assert.match(row, /tap\("Tilbake til Skjoldlab", onClick = onClick\)/);
-  assert.match(row, /drawLine\(k\.line2, Offset\(0f, size\.height\), Offset\(size\.width, size\.height\)/);
-  assert.match(code(KAL, 'ui/KalCommon.kt'), /const val HOME = "/);
+  assert.match(block(menu, 'fun Drawer('), /^fun Drawer\(vm: KalVm\)/);
+  assert.doesNotMatch(menu, /HomelabRow|onBackToHomelab|vm\.back\b/);
+  assert.doesNotMatch(code(KAL, 'MainActivity.kt'), /fromHomelab|backToHomelab/);
 });
 
 test('Kalender: tilbake-gesten lukker menyen først, ellers tar systemet tilbake til Homelab som før', () => {

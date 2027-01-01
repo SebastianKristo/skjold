@@ -21,6 +21,11 @@ import kotlinx.coroutines.launch
 object Kal46Prefs {
     private fun p(ctx: android.content.Context) = ctx.applicationContext.getSharedPreferences("kalender_prefs", android.content.Context.MODE_PRIVATE)
     fun defCal(ctx: android.content.Context): String = p(ctx).getString("p46_dc", "") ?: ""
+    /** Valgt Google-kalender fra Skjold OS. Bare på telefonen: Kalender-serveren kjenner ikke disse kalenderne. */
+    fun googleCal(ctx: android.content.Context): String = p(ctx).getString("p46_dc_google", "") ?: ""
+    fun setGoogleCal(ctx: android.content.Context, v: String) = p(ctx).edit().putString("p46_dc_google", v).apply()
+    /** Standardkalenderen slik den gjelder nå: Google-valget når kalenderen finnes, ellers valget i profilen. */
+    fun valgt(ctx: android.content.Context, cals: List<KCal>): String = pick(cals, googleCal(ctx).takeIf { g -> cals.any { it.id == g && usable(it) } } ?: defCal(ctx))
     fun setDefCal(ctx: android.content.Context, v: String) = p(ctx).edit().putString("p46_dc", v).apply()
 
     fun usable(c: KCal) = c.writable && !c.hidMenu
@@ -28,7 +33,7 @@ object Kal46Prefs {
     /** Id-en (appens) til kalenderen nye hendelser havner i. */
     fun pick(cals: List<KCal>, preferred: String): String {
         if (preferred.isNotBlank()) cals.firstOrNull { usable(it) && (it.id == preferred || it.serverId == preferred || it.key == preferred) }?.let { return it.id }
-        cals.firstOrNull { usable(it) && it.src == "google" }?.let { return it.id }
+        cals.firstOrNull { usable(it) && (it.src == "google" || SkjoldGoogle.er(it)) }?.let { return it.id }
         cals.firstOrNull { usable(it) && (it.id == "p" || it.key == "p") }?.let { return it.id }
         return cals.firstOrNull { usable(it) }?.id ?: "p"
     }
@@ -148,7 +153,8 @@ object Kal46Rask {
         p.e?.let { local.put("end", hm(it)) }
         val ctx = vm.getApplication<android.app.Application>()
         return org.json.JSONObject().put("today", today().toString()).put("tz", "Europe/Oslo")
-            .put("defaultCalendarId", Kal46Prefs.serverId(vm.cals, Kal46Prefs.pick(vm.cals, Kal46Prefs.defCal(ctx)))).put("local", local)
+            .put("local", local)
+            .apply { Kal46Prefs.valgt(ctx, vm.cals).takeIf { !SkjoldGoogle.erKal(it) }?.let { put("defaultCalendarId", Kal46Prefs.serverId(vm.cals, it)) } }
     }
 
     private val TIME = Regex("\\b(kl\\.?\\s*\\d|\\d{1,2}[:.]\\d{2}|\\d{3,4}\\b)", RegexOption.IGNORE_CASE)
@@ -182,7 +188,7 @@ object Kal46Rask {
         val (t0, l0) = tidy(p.t)
         val ctx = vm.getApplication<android.app.Application>()
         var out = p.copy(t = t0.ifBlank { p.t })
-        if (out.cal == "p" || out.cal.isBlank()) out = out.copy(cal = Kal46Prefs.pick(vm.cals, Kal46Prefs.defCal(ctx)))
+        if (out.cal == "p" || out.cal.isBlank()) out = out.copy(cal = Kal46Prefs.valgt(ctx, vm.cals))
         var loc = l0; var address = ""; var used = false
         // Innlimt melding: kort tittel, adressen som sted, og klokkeslett bare når meldingen sier det.
         val msg = melding(text)
@@ -203,7 +209,7 @@ object Kal46Rask {
             } else if (!TIME.containsMatchIn(text) && h.start != null) out = out.copy(s = h.start, e = h.end ?: minOf(1439, h.start + vm.dd))
             else if (out.s != null && h.start == out.s && (h.end ?: 0) > (out.s ?: 0)) out = out.copy(e = h.end)
             if (h.date.isNotBlank() && !DATEW.containsMatchIn(text) && out.d == today()) runCatching { java.time.LocalDate.parse(h.date) }.getOrNull()?.let { out = out.copy(d = it) }
-            if (h.cal.isNotBlank()) vm.cals.firstOrNull { it.id == h.cal || it.serverId == h.cal }?.let { out = out.copy(cal = it.id) }
+            if (h.cal.isNotBlank() && !SkjoldGoogle.erKal(out.cal)) vm.cals.firstOrNull { it.id == h.cal || it.serverId == h.cal }?.let { out = out.copy(cal = it.id) }
         }
         return out to Triple(loc, address, used)
     }
@@ -250,7 +256,8 @@ object Kal46Rask {
         val note = meldingInfo(text)?.note.orEmpty()
         hit = null; hitFor = ""; thinking = false; allDayFor = ""
         val s = vm.session
-        if (noAgent || s == null) { local(m, loc, note); return }
+        // Serverens Glimt kan ikke skrive i Google-kalenderne hos Skjold OS. Da lagrer appen selv, med Glimts tittel og sted.
+        if (noAgent || s == null || SkjoldGoogle.erKal(m.cal)) { local(m, loc, note); return }
         vm.showToast("Glimt legger inn «${m.t}» …")
         vm.viewModelScope.launch {
             val body = org.json.JSONObject().put("text", text).put("module", "calendar").put("requestId", "kr" + java.util.UUID.randomUUID().toString().replace("-", ""))

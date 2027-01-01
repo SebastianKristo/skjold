@@ -241,7 +241,7 @@ object Kal35Repo {
         }
         KHaList35(o.optBoolean("connected", l.isNotEmpty()), l)
     } catch (e: KalApiException) {
-        KHaList35(false, emptyList(), if (e.status == 404) "Serveren støtter ikke Home Assistant-kalendere ennå. Oppdater Skjoldlab." else e.message)
+        KHaList35(false, emptyList(), if (e.status == 404) "Serveren støtter ikke Home Assistant-kalendere ennå. Oppdater Skjold OS." else e.message)
     }
 
     /** POST /api/kalender/calendars/ha {entities:[…]} → {calendars}. Farger fordeles fra startfargen (som i fasiten). */
@@ -366,6 +366,8 @@ object Kal39 {
     fun role(c: KCal): String {
         c.p39?.role?.takeIf { it.isNotEmpty() }?.let { return it }
         val src = c.p39?.source?.takeIf { it.isNotEmpty() } ?: c.src.orEmpty()
+        // Google-kalendere fra Skjold OS står for seg selv og slås aldri sammen med de fire.
+        if (src == SkjoldGoogle.KILDE) return ""
         val n = c.n.lowercase()
         if (src == "own" || src == "ha" || (c.own && src != "google")) return ""
         if (src == "google") return when { "bursdag" in n || "birthday" in n -> "b"; "helligdag" in n || "holiday" in n -> "h"; else -> "p" }
@@ -522,7 +524,7 @@ object Kal39 {
     fun intervalName(v: String): String = INTERVALS.firstOrNull { it.first == v }?.second ?: if (v.isEmpty()) "Hver time" else v
     fun kicker(c: KCal): String = when (c.p39?.badge) { "GOOGLE" -> "GOOGLE KALENDER"; "URL" -> "ABONNEMENT"; "INNEBYGD" -> "INNEBYGD"; "HA" -> "HOME ASSISTANT"; else -> "EGEN KALENDER" }
     fun notifyText(c: KCal): String = when (role(c)) { "b" -> "Kl. 09:00 samme dag"; "h" -> "Av som standard"; else -> "15 min før" }
-    fun canRemove(c: KCal): Boolean = when (role(c)) { "p" -> false; "h" -> c.p39?.localHolidays != true; else -> true }
+    fun canRemove(c: KCal): Boolean = !SkjoldGoogle.er(c) && when (role(c)) { "p" -> false; "h" -> c.p39?.localHolidays != true; else -> true }
     fun shortTime(iso: String): String = runCatching {
         val t = OffsetDateTime.parse(iso).atZoneSameInstant(OSLO)
         val hm = hm(t.hour * 60 + t.minute)
@@ -627,14 +629,14 @@ object Kal39Repo {
             KGMapCal39(gid, n, hexIn(c.optStrOrNull("color")) ?: 0xFF6B665C, acc, r)
         }
         KGMap39(o.optBoolean("connected", false), o.optStrOrNull("email").orEmpty(), l, legacy = true)
-    } catch (e: KalApiException) { KGMap39(error = if (e.status == 404) "Serveren støtter ikke Google-kalendere ennå. Oppdater Skjoldlab." else e.message, legacy = true) }
+    } catch (e: KalApiException) { KGMap39(error = if (e.status == 404) "Serveren støtter ikke Google-kalendere ennå. Oppdater Skjold OS." else e.message, legacy = true) }
 
     /** PUT {map:{googleId: 'p'|'b'|null}} → full synk i bakgrunnen. → feilmelding (null = ok). */
     suspend fun saveMap(s: KalSession, m: KGMap39): String? {
-        if (m.legacy) return "Skjoldlab-serveren må oppdateres for å lagre koblingen."
+        if (m.legacy) return "Skjold OS må oppdateres for å lagre koblingen."
         val map = JSONObject()
         m.calendars.forEach { map.put(it.googleId, if (it.role == "x") JSONObject.NULL else it.role) }
         return try { s.api.request("PUT", "/api/kalender/google/mapping", JSONObject().put("map", map)); null }
-        catch (e: KalApiException) { if (e.status == 404) "Skjoldlab-serveren må oppdateres for å lagre koblingen." else e.message }
+        catch (e: KalApiException) { if (e.status == 404) "Skjold OS må oppdateres for å lagre koblingen." else e.message }
     }
 }

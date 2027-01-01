@@ -16,6 +16,7 @@ import java.time.LocalDate
  *   POST/PATCH/DELETE /api/kalender/calendars[/:id]  egne kalendere / synlighet
  *   GET  /api/kalender/weather?from=&to=  vær per dag (SERVER33; 404 → Open-Meteo direkte for Oslo)
  *   POST /api/kalender/events · PATCH/DELETE /api/kalender/events/:id
+ *   Google Kalender kommer fra Skjold OS (SkjoldGoogle.kt) og ligger i samme lager.
  */
 
 data class KData(
@@ -59,7 +60,7 @@ object KalStore {
     }
 
     /** Utlogging eller ny konto: tøm alt. */
-    fun clear(ctx: Context) { data.value = KData(); runCatching { file(ctx).delete() }; KalOutbox.clear(ctx) }
+    fun clear(ctx: Context) { data.value = KData(); runCatching { file(ctx).delete() }; KalOutbox.clear(ctx); Kal46Prefs.setGoogleCal(ctx, "") }
 
     private fun calTo(c: KCal) = JSONObject().put("id", c.id).put("n", c.n).put("c", hexOut(c.c)).put("tx", hexOut(c.tx)).put("lt", hexOut(c.lt))
         .put("writable", c.writable).put("vis", c.serverVisible).put("count", c.count ?: JSONObject.NULL).put("own", c.own).put("sid", c.serverId ?: JSONObject.NULL)
@@ -146,7 +147,7 @@ object KalRepo {
             return when (r) {
                 Kal44.Rec.RENEWED -> if (retry && ns != null) sync(ctx, ns, from, to, retry = false) else null
                 Kal44.Rec.REVOKED -> "Innloggingen er utløpt. Logg inn på nytt."
-                Kal44.Rec.OFFLINE -> "Fikk ikke kontakt med Skjoldlab. Viser lagret kalender."
+                Kal44.Rec.OFFLINE -> "Fikk ikke kontakt med Skjold OS. Viser lagret kalender."
             }
         }
         val t0 = System.currentTimeMillis()
@@ -154,7 +155,7 @@ object KalRepo {
         val prev = KalStore.current(ctx).let { if (it.acct != null && it.acct != s.acct) KData() else it }
         // Kalenderne (SERVER33). 404 = eldre server: fasitens seks.
         var serverCals = prev.serverCals
-        var cals = prev.cals
+        var cals = prev.cals.filterNot(SkjoldGoogle::er)
         try {
             val raw = api.get("/api/kalender/calendars", timeout = 8_000)
             // Prompt 39: fire kalendere (+ egne), uten duplikater; eldre servere slås sammen lokalt.
@@ -180,9 +181,12 @@ object KalRepo {
         val pend = prev.events.filter { it.pending }
         val all = (evs + pend.filter { p -> evs.none { it.id == p.id } })
         // Prompt 44: tegn med en gang (hendelsene), så utboksen og været – før ventet visningen på vær (opptil 8 s + Open-Meteo).
-        KalStore.save(ctx, KData(all, cals, prev.wx, System.currentTimeMillis(), serverCals, s.acct))
+        val g = KalStore.current(ctx).takeIf { it.acct == null || it.acct == s.acct }
+        val gEv = g?.events.orEmpty().filter { SkjoldGoogle.er(it) && !it.pending }
+        KalStore.save(ctx, KData(all + gEv, cals + g?.cals.orEmpty().filter(SkjoldGoogle::er), prev.wx, System.currentTimeMillis(), serverCals, s.acct))
         lastSyncMs44 = System.currentTimeMillis() - t0
         runCatching { flush(ctx, s) }
+        SkjoldGoogle.synk(ctx, s, from, to)
         val wx = runCatching { weather(api, from) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: prev.wx
         val cur = KalStore.current(ctx)
         KalStore.save(ctx, cur.copy(wx = wx))
@@ -209,6 +213,7 @@ object KalRepo {
         val tmp = e.copy(pending = true)
         KalStore.save(ctx, d.copy(events = d.events + tmp))
         return try {
+            if (SkjoldGoogle.er(e)) return SkjoldGoogle.ny(ctx, s, e).also { replace(ctx, tmp.id, it) }
             val o = JSONObject(s.api.post("/api/kalender/events", eventBody(d, e)))
             val saved = (o.optJSONObject("event") ?: o).let { parseServerEvent(it, d.cals.associateBy { c -> c.id }) }
                 ?.let { it.copy(cal = if (it.cal == "p" && e.cal != "p" && !d.serverCals) e.cal else it.cal, src = it.src ?: e.src, rem = e.rem ?: it.rem,
@@ -229,7 +234,7 @@ object KalRepo {
     suspend fun delete(ctx: Context, s: KalSession, e: KEv) {
         remove(ctx, e.id)
         if (e.pending) { KalOutbox.remove(ctx) { it.optString("op") == "add" && it.optJSONObject("ev")?.optString("id") == e.id }; return }
-        try { s.api.delete("/api/kalender/events/" + enc(e.id)) } catch (x: KalApiException) {
+        try { if (SkjoldGoogle.er(e)) SkjoldGoogle.slett(ctx, s, e.id) else s.api.delete("/api/kalender/events/" + enc(e.id)) } catch (x: KalApiException) {
             if (x.status == 404) return
             if (x.status in 400..499) { val d = KalStore.current(ctx); KalStore.save(ctx, d.copy(events = d.events + e)); throw x }
             KalOutbox.add(ctx, JSONObject().put("op", "del").put("id", e.id))
@@ -241,7 +246,7 @@ object KalRepo {
         KalPrefs.setRemOverride(ctx, e.id, r)
         val d = KalStore.current(ctx)
         KalStore.save(ctx, d.copy(events = d.events.map { if (it.id == e.id) it.copy(rem = r) else it }))
-        if (e.pending || !e.editable) return
+        if (e.pending || !e.editable || SkjoldGoogle.er(e)) return
         runCatching { s.api.patch("/api/kalender/events/" + enc(e.id), JSONObject().put("reminder", remToLegacy(r)).put("remindMin", r ?: JSONObject.NULL)) }
     }
 
@@ -277,11 +282,12 @@ object KalRepo {
                 when (op.optString("op")) {
                     "add" -> {
                         val ev = KEv.fromJson(op.getJSONObject("ev")) ?: continue
+                        if (SkjoldGoogle.er(ev)) { replace(ctx, ev.id, SkjoldGoogle.ny(ctx, s, ev.copy(pending = false), paNytt = true)); KalOutbox.remove(ctx) { it.toString() == op.toString() }; continue }
                         val d = KalStore.current(ctx)
                         val o = JSONObject(s.api.post("/api/kalender/events", eventBody(d, ev.copy(pending = false))))
                         (o.optJSONObject("event") ?: o).let { parseServerEvent(it, d.cals.associateBy { c -> c.id }) }?.let { replace(ctx, ev.id, it) }
                     }
-                    "del" -> runCatching { s.api.delete("/api/kalender/events/" + enc(op.getString("id"))) }
+                    "del" -> if (SkjoldGoogle.erKal(op.getString("id"))) SkjoldGoogle.slett(ctx, s, op.getString("id")) else runCatching { s.api.delete("/api/kalender/events/" + enc(op.getString("id"))) }
                 }
                 KalOutbox.remove(ctx) { it.toString() == op.toString() }
             } catch (x: KalApiException) {

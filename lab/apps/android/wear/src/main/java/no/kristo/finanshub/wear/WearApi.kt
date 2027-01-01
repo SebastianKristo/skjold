@@ -44,21 +44,12 @@ data class WAvspilling(val id: String, val title: String, val sub: String, val p
 data class WQrOkt(val sessionId: String, val payload: String, val key: String, val expires: Long)
 
 const val STANDARD_SERVER = ServerAdresse.STANDARD
-/** Prompt 89: den gamle, feilstavede standarden – lagret nøyaktig slik skrives den om til STANDARD_SERVER (:felles, ServerAdresse). */
-internal fun migrerGammelStandard(s: String?): String? = ServerAdresse.migrer(s)
 
 object WearStore {
     /** Kryptert; den gamle ukrypterte reservefila flyttes inn og slettes (SikkerLagring, :felles-android). */
     private fun prefs(ctx: Context): SharedPreferences = SikkerLagring.prefs(ctx, "wear51", gammelKlartekst = "wear51_plain")
 
-    /** Prompt 89: gammel standardadresse → ny (egendefinerte røres ikke). */
-    private fun lagretServer(ctx: Context): String? {
-        val p = prefs(ctx)
-        val raw = p.getString("server", null) ?: return null
-        val m = migrerGammelStandard(raw) ?: raw
-        if (m != raw) p.edit().putString("server", m).apply()
-        return m
-    }
+    private fun lagretServer(ctx: Context): String? = prefs(ctx).getString("server", null)
 
     fun account(ctx: Context): WKonto? {
         val p = prefs(ctx)

@@ -2,6 +2,7 @@ package no.kristo.kalender
 
 import no.kristo.skjold.login.PasskeyActivity
 import no.kristo.felles.android.SikkerLagring
+import no.kristo.felles.nett.ServerAdresse
 import no.kristo.felles.nett.openSikker
 
 import android.app.Application
@@ -42,23 +43,21 @@ import androidx.compose.ui.graphics.toArgb
 /*
  * Prompt 41: Kalender (Android)
  *  1. Innlogging uten serveradresse (claude-code-kalender-logg-inn-homelab.md + claude-code-innlogging-uten-server.md):
- *     • «Fortsett som …»: Homelabs signatur-beskyttede ContentProvider (no.kristo.finanshub.kalender) – metoden «continue41»
- *       sier hvem som er innlogget og adressene, «exchange41» gjør POST /api/auth/device-exchange i Homelab og gir eget token.
- *       Eldre Homelab: «companion» (prompt 33).
- *     • «Logg inn med Homelab-appen» (PKCE): state + code_verifier lagres kryptert FØR app-byttet, så åpnes
- *       https://<server>/app-auth?client=kalender&redirect=kalender://auth&state=…&cc=… (App Link, bare ikke-nettleser),
- *       ellers homelab://app-auth?… . Svaret kommer som kalender://auth?code=…&state=…(&server=…) → POST /api/auth/token.
- *     • Brukernavn og passord: adressen finnes selv (Homelab, forrige økt, /api/me/server, https://os.smarthjemeksperten.no – prompt 47).
+ *     • «Logg inn med Skjold» (PKCE): state + code_verifier lagres kryptert før nettleseren åpnes. Svaret kommer som
+ *       kalender://auth?code=…&state=…(&server=…) → POST /api/auth/token.
+ *     • Brukernavn og passord: adressen finnes selv (forrige økt, /api/me/server) eller skrives av brukeren.
  *  2. Bursdagskort i hendelsesarket (claude-code-kalender-bursdag-hendelse.md).
  *  3. Søk med Glimt (Ollama) og testvarsel (claude-code-kalender-glimt-sok-testvarsel.md).
  */
 
 object Kal41 {
     /**
-     * Prompt 47 (claude-code-standard-serveradresser.md): standard ekstern adresse. Ingen fast lokal adresse (C-S4/D-B5): den
-     * kommer fra serveren («defaults» i GET /api/me/server), fra Homelab-appen eller fra brukeren. Lagrede adresser beholdes.
+     * Ingen gjettet adresse til Kalenders egen server (OS-027): den kommer fra serveren («defaults» i GET /api/me/server) eller
+     * fra brukeren. Lagrede adresser beholdes. Skjold OS finnes fra domenet i SkjoldInnlogging.kt.
      */
-    val DEFAULT_BASE: String get() = no.kristo.felles.android.Installasjon.server
+    const val DEFAULT_BASE = ServerAdresse.STANDARD
+    /** Eksempelteksten i feltet for serveradressen. */
+    const val SERVER_HINT = "kalender.eksempel.no"
     /** Eksempelteksten i feltet for lokal adresse. */
     const val LOCAL_HINT = "http://192.168.x.x:3000"
     const val CLIENT = "kalender"
@@ -117,10 +116,7 @@ object Kal41 {
     fun query(p: Pending): String = "client=$CLIENT&redirect=" + Uri.encode(REDIRECT) + "&state=" + Uri.encode(p.state) +
         "&cc=" + Uri.encode(challenge(p.verifier)) + "&cc_method=S256"
 
-    fun appLink(p: Pending): Uri = Uri.parse("https://home.kristo.no/app-auth?" + query(p))
-    fun schemeLink(p: Pending): Uri = Uri.parse("homelab://app-auth?" + query(p))
-    fun webLink(p: Pending, base: String): Uri = Uri.parse(base.trimEnd('/') + "/app-auth?" + query(p))
-    /** «Logg inn med Skjold»: serverens OIDC-start. Svaret kommer til kalender://auth som for Skjoldlab-appen. */
+    /** «Logg inn med Skjold»: serverens OIDC-start. Svaret kommer til kalender://auth. */
     fun skjoldLink(p: Pending, base: String): Uri = Uri.parse(base.trimEnd('/') + "/api/auth/skjold/start?" + query(p))
 
     /** Sier serveren at «Logg inn med Skjold» er mulig (skjoldInnlogging i /api/discovery)? false ved feil. */
@@ -174,7 +170,7 @@ object Kal41 {
     /* ---------- Kall ---------- */
 
     private fun sessionOf(o: JSONObject, base: String, via: String): KalSession {
-        val token = o.optString("token").takeIf { it.isNotBlank() } ?: throw KalApiException("Uventet svar fra Skjoldlab.", 502)
+        val token = o.optString("token").takeIf { it.isNotBlank() } ?: throw KalApiException("Uventet svar fra Skjold OS.", 502)
         val u = o.optJSONObject("user")
         val uname = u?.optString("username")?.takeIf { it.isNotBlank() } ?: o.optString("user").takeIf { u == null && it.isNotBlank() } ?: ""
         val name = u?.optString("name")?.takeIf { it.isNotBlank() } ?: uname
@@ -185,20 +181,20 @@ object Kal41 {
     suspend fun exchange(ctx: Context, code: String, state: String, server: String?): KalSession {
         val all = pendingList(ctx)
         if (all.isEmpty()) throw KalApiException("Innloggingen er utløpt. Prøv igjen.", -1)
-        val p = all.lastOrNull { it.state == state } ?: throw KalApiException("Svaret fra Skjoldlab passet ikke (state). Prøv igjen.", -1)
+        val p = all.lastOrNull { it.state == state } ?: throw KalApiException("Svaret fra Skjold OS passet ikke (state). Prøv igjen.", -1)
         // Prompt 44: koden fra Homelab er selv gyldig i 60 s (serveren sjekker). Appens grense på 90 s fra trykket ga feil når man
         // brukte lenger tid i Homelab (Face ID / innlogging der først). Nå: 15 min.
         if (System.currentTimeMillis() - p.at > 900_000) { clearPending(ctx); throw KalApiException("Innloggingen er utløpt. Prøv igjen.", -1) }
         val bases = (listOfNotNull(server?.takeIf { it.startsWith("http") }, p.base.takeIf { it.isNotBlank() }) + candidates(ctx)).map { it.trimEnd('/') }.distinct().take(4)
         // Prompt 44: eget enhetsnavn – uten «device» ga serveren «iPhone», og innlogging her logget ut Kalender på iPhone/iPad.
         val body = JSONObject().put("code", code).put("code_verifier", p.verifier).put("client", CLIENT).put("redirect", REDIRECT).put("device", Kal44.device(ctx))
-        var last: KalApiException = KalApiException("Får ikke kontakt med Skjoldlab.", 0)
+        var last: KalApiException = KalApiException("Får ikke kontakt med Skjold OS.", 0)
         for (b in bases) {
             try {
                 val o = JSONObject(KalApi(b, null).post("/api/auth/token", body, read = 20_000))
                 clearPending(ctx)
                 o.optString("refresh").takeIf { it.isNotBlank() }?.let { prefs(ctx).edit().putString("refresh", it).apply() }
-                return sessionOf(o, b, "homelab")
+                return sessionOf(o, b, "skjold")
             } catch (e: KalApiException) {
                 last = e
                 if (e.status != 0) break
@@ -208,36 +204,13 @@ object Kal41 {
         throw last
     }
 
-    /** «Fortsett som»: hvem er innlogget i Homelab (uten å lage token). null = ikke innlogget / gammel Homelab. */
-    suspend fun who(ctx: Context): Bundle? = withContext(Dispatchers.IO) {
-        if (!KalAuth.homelabInstalled(ctx) || !KalAuth.homelabSameKey86(ctx)) return@withContext null // prompt 86: samme signeringsnøkkel
-        val b = runCatching { ctx.contentResolver.call(Uri.parse("content://${KalAuth.HOMELAB_AUTH}"), "continue41", null, Bundle()) }.getOrNull()
-        if (b == null || b.getString("error") != null) null else b
-    }
 
-    /** «Fortsett som»: Homelab bytter enhets-tokenet mot et eget Kalender-token (exchange41); reserve: companion. */
-    suspend fun continueAs(ctx: Context): Pair<KalSession?, String?> = withContext(Dispatchers.IO) {
-        if (KalAuth.homelabInstalled(ctx) && !KalAuth.homelabSameKey86(ctx)) return@withContext null to "Skjoldlab-appen er signert med en annen nøkkel. Logg inn med brukernavn og passord."
-        val b = try {
-            ctx.contentResolver.call(Uri.parse("content://${KalAuth.HOMELAB_AUTH}"), "exchange41", "Kalender (Android · ${KalApi.device})", Bundle().apply { putString("app", CLIENT) })
-        } catch (e: SecurityException) {
-            return@withContext null to "Skjoldlab-appen er signert med en annen nøkkel. Logg inn med brukernavn og passord."
-        } catch (e: Exception) { null }
-        if (b == null) return@withContext KalAuth.fromHomelab(ctx)
-        b.getString("error")?.let { return@withContext null to it }
-        val server = b.getString("server")?.takeIf { it.isNotBlank() } ?: return@withContext null to "Logg inn i Skjoldlab-appen først."
-        val token = b.getString("token")?.takeIf { it.isNotBlank() } ?: return@withContext null to "Skjoldlab-appen ga ikke noe token."
-        b.getString("refresh")?.takeIf { it.isNotBlank() }?.let { prefs(ctx).edit().putString("refresh", it).apply() }
-        b.getString("local")?.takeIf { it.isNotBlank() }?.let { l -> plain(ctx).edit().putString("k41_local", l).putString("k41_external", server).apply() }
-        val u = b.getString("username").orEmpty()
-        KalSession(server, token, u, b.getString("name")?.takeIf { it.isNotBlank() } ?: u, "homelab") to null
-    }
 
     fun message(e: KalApiException): String = when {
-        e.status == 0 -> "Får ikke kontakt med Skjoldlab."
+        e.status == 0 -> "Får ikke kontakt med Skjold OS."
         e.status == -1 -> e.message ?: "Prøv igjen."
-        e.status == 401 || e.status == 403 -> "Innloggingen ble avvist i Skjoldlab."
-        e.status == 404 -> "Skjoldlab-serveren kjenner ikke denne innloggingen ennå (404). Oppdater serveren, eller bruk brukernavn og passord."
+        e.status == 401 || e.status == 403 -> "Innloggingen ble avvist i Skjold OS."
+        e.status == 404 -> "Skjold OS kjenner ikke denne innloggingen ennå (404). Oppdater serveren, eller bruk brukernavn og passord."
         else -> (e.message ?: "Feil") + " (HTTP ${e.status})"
     }
 
@@ -276,14 +249,14 @@ object Kal41 {
         return n
     }
 
-    /** «Lokal: 192.168.1.20:3000 · ekstern: os.smarthjemeksperten.no · nå: Lokal · hentes fra Homelab» */
+    /** «Lokal: 192.168.1.20:3000 · ekstern: kalender.eksempel.no · nå: Lokal · hentes fra Homelab» */
     fun summary(ctx: Context): String {
         val parts = ArrayList<String>()
         local(ctx).firstOrNull()?.let { parts += "Lokal: " + it.substringAfter("://") }
         external(ctx).takeIf { it.isNotBlank() }?.let { parts += (if (parts.isEmpty()) "Ekstern: " else "ekstern: ") + it.substringAfter("://") }
         if (parts.isEmpty()) KalAuth.session(ctx)?.server?.let { parts += it.substringAfter("://") }
         now(ctx).takeIf { it.isNotBlank() && auto(ctx) }?.let { parts += "nå: $it" }
-        parts += "hentes fra Skjoldlab"
+        parts += "hentes fra Skjold OS"
         return parts.joinToString(" · ")
     }
 
@@ -428,13 +401,11 @@ class K41State(private val vm: KalVm) {
     var offerServer by mutableStateOf(false)
     var serverOpen by mutableStateOf(false)
     var serverText by mutableStateOf(Kal41.manual(vm.getApplication()))
-    var webOffer by mutableStateOf(false)
-    var whoName by mutableStateOf<String?>(null)
     /** Prompt 51: ny enhet venter på godkjenning (fase «approve51»). pollKey vises aldri. */
     var approval51 by mutableStateOf<Kal51Approval?>(null)
     /** «Logg inn med Skjold»: knappen vises bare når serveren sier at det er mulig. */
     var skjold by mutableStateOf(false)
-    /** Venter på «Logg inn med Skjold» (ikke Skjoldlab-appen): ventevisningen viser da Skjold-stegene. */
+    /** Venter på «Logg inn med Skjold»: ventevisningen viser Skjold-stegene. */
     var skjoldFlyt by mutableStateOf(false)
     private var waitJob: Job? = null
     private var waitId = 0
@@ -457,20 +428,7 @@ class K41State(private val vm: KalVm) {
 
     /* ---------- Innlogging ---------- */
 
-    fun loadWho() {
-        vm.viewModelScope41 {
-            val b = Kal41.who(ctx)
-            whoName = b?.let { (it.getString("name")?.takeIf { n -> n.isNotBlank() } ?: it.getString("username")?.takeIf { n -> n.isNotBlank() }) ?: "Skjoldlab-kontoen" }
-        }
-    }
 
-    fun quick() {
-        Hap.tick(); phase = "wait"; step = 3; err = ""
-        vm.viewModelScope41 {
-            val (s, e) = Kal41.continueAs(ctx)
-            if (s != null) done(s) else fail(e ?: "Fikk ikke svar fra Skjoldlab-appen.", false)
-        }
-    }
 
     /** Spør serveren om «Logg inn med Skjold» er mulig, så knappen kan vises. */
     fun sjekkSkjold() {
@@ -483,16 +441,17 @@ class K41State(private val vm: KalVm) {
     /**
      * «Logg inn med Skjold»: serverens /api/auth/skjold/start i Custom Tab (systemets nettleser). Skjold-kontoen må være koblet
      * til en bruker i Skjoldlab, og fra internett kreves tofaktor i nettleseren. Serveren sender til kalender://auth?code=…&state=…
-     * som «Logg inn med Skjoldlab-appen», og handleRedirect bytter koden (PKCE).
+     * og handleRedirect bytter koden (PKCE).
      */
     fun viaSkjold(metode: String = "") {
-        Hap.tick(); err = ""; webOffer = false; step = 0; phase = "wait"; skjoldFlyt = true
+        Hap.tick(); err = ""; step = 0; phase = "wait"; skjoldFlyt = true
         val id = ++waitId
         waitJob?.cancel()
         waitJob = vm.viewModelScope41 {
             val c = Kal41.candidates(ctx, listOfNotNull(KalAuth.lastServer(ctx).takeIf { it.isNotBlank() }))
             val base = Kal41.firstReachable(c.take(3)) ?: c.firstOrNull() ?: Kal41.DEFAULT_BASE
             if (id != waitId) return@viewModelScope41
+            if (base.isEmpty()) { fail("Får ikke kontakt med Skjold OS.", true); return@viewModelScope41 }
             val p = Kal41.begin(ctx, base)
             if (openTab(Kal41.skjoldLink(p, base).buildUpon().appendQueryParameter("metode", metode).build())) step = 1 else { fail("Fant ingen nettleser. Logg inn med brukernavn og passord.", false); return@viewModelScope41 }
             delay(300_000)
@@ -511,45 +470,8 @@ class K41State(private val vm: KalVm) {
         }
     }
 
-    fun viaApp() {
-        skjoldFlyt = false
-        Hap.tick(); err = ""; webOffer = false; step = 0; phase = "wait"
-        val id = ++waitId
-        waitJob?.cancel()
-        waitJob = vm.viewModelScope41 {
-            val c = Kal41.candidates(ctx, listOfNotNull(KalAuth.lastServer(ctx).takeIf { it.isNotBlank() }))
-            val base = Kal41.firstReachable(c.take(3)) ?: c.firstOrNull() ?: Kal41.DEFAULT_BASE
-            if (id != waitId) return@viewModelScope41
-            val p = Kal41.begin(ctx, base)
-            if (open(p)) step = 1 else { webOffer = true; fail("Fant ikke Skjoldlab-appen. Logg inn med brukernavn og passord, eller installer Skjoldlab.", false); return@viewModelScope41 }
-            delay(Kal41.TIMEOUT_MS)
-            if (phase == "wait" && id == waitId && step < 2) fail("Skjoldlab svarte ikke. Sjekk at Skjoldlab er innlogget, og prøv igjen.", false)
-        }
-    }
 
-    /** App Link først (bare apper, ikke nettleseren), så homelab://. */
-    private fun open(p: Kal41.Pending): Boolean {
-        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or (if (Build.VERSION.SDK_INT >= 30) 0x00000400 /* FLAG_ACTIVITY_REQUIRE_NON_BROWSER */ else 0)
-        if (Build.VERSION.SDK_INT >= 30) {
-            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Kal41.appLink(p)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(flags)); return true } catch (_: ActivityNotFoundException) { } catch (_: Exception) { }
-        }
-        return try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Kal41.schemeLink(p)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
-    }
 
-    fun approveInBrowser() {
-        skjoldFlyt = false
-        Hap.tick(); phase = "wait"; step = 1; err = ""
-        val id = ++waitId
-        waitJob?.cancel()
-        waitJob = vm.viewModelScope41 {
-            val c = Kal41.candidates(ctx)
-            val base = Kal41.firstReachable(c.take(3)) ?: Kal41.DEFAULT_BASE
-            val p = Kal41.begin(ctx, base)
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Kal41.webLink(p, base)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            delay(180_000)
-            if (phase == "wait" && id == waitId && step < 2) fail("Fikk ikke svar fra godkjenningen. Prøv igjen.", false)
-        }
-    }
 
     /** kalender://auth?code=…&state=… eller ?error=denied */
     fun handleRedirect(uri: Uri) {
@@ -559,7 +481,7 @@ class K41State(private val vm: KalVm) {
             Kal41.clearPending(ctx)
             // «Logg inn med Skjold» sender en forklaring i error_description (f.eks. at kontoen ikke er koblet).
             uri.getQueryParameter("error_description")?.takeIf { it.isNotBlank() }?.let { fail(it, false); return }
-            fail(if (e.contains("denied") || e.contains("avvist") || e.contains("cancel")) "Innloggingen ble avvist i Skjoldlab." else "Skjoldlab: $e", false)
+            fail(if (e.contains("denied") || e.contains("avvist") || e.contains("cancel")) "Innloggingen ble avvist i Skjold OS." else "Skjold OS: $e", false)
             return
         }
         val code = uri.getQueryParameter("code") ?: return
@@ -593,7 +515,7 @@ class K41State(private val vm: KalVm) {
         vm.viewModelScope41 {
             try {
                 val base = Kal41.firstReachable(Kal41.candidates(ctx))
-                if (base == null) { vm.lErr = "Får ikke kontakt med Skjoldlab."; offerServer = true; return@viewModelScope41 }
+                if (base == null) { vm.lErr = "Får ikke kontakt med Skjold OS."; offerServer = true; return@viewModelScope41 }
                 val s = KalApi.login(base, vm.lUser, vm.lPass, vm.lCode.takeIf { vm.lTotp })
                 KalAuth.rememberServer(ctx, base)
                 done(s)
@@ -641,7 +563,7 @@ class K41State(private val vm: KalVm) {
         // Prompt 51: flagg, ventende enheter og «Nytt i denne versjonen» for den nye innloggingen.
         vm.k51.didLogin()
         Hap.tick()
-        vm.showToast("✓ Logget inn som " + s.name.ifBlank { s.username.ifBlank { "Skjoldlab-kontoen" } })
+        vm.showToast("✓ Logget inn som " + s.name.ifBlank { s.username.ifBlank { "Skjold-kontoen" } })
         vm.viewModelScope41 { Kal41.syncServers(ctx)?.let { vm.session = it } }
     }
 
@@ -657,7 +579,7 @@ class K41State(private val vm: KalVm) {
         returnJob44?.cancel()
         returnJob44 = vm.viewModelScope41 {
             delay(20_000)
-            if (phase == "wait" && id == waitId && step < 2) fail("Fikk ikke svar fra Skjoldlab. Prøv igjen, eller logg inn med passord.", false)
+            if (phase == "wait" && id == waitId && step < 2) fail("Fikk ikke svar fra Skjold OS. Prøv igjen, eller logg inn med passord.", false)
         }
     }
 
@@ -715,14 +637,6 @@ class K41State(private val vm: KalVm) {
             } catch (e: KalApiException) {
                 vm.showToast(if (e.status == 404) "Gjøremål med Glimt finnes ikke på serveren ennå" else "Fikk ikke lagt til: ${e.message}")
             }
-        }
-    }
-
-    fun openBirthdays(name: String, p: Kal41.BdPerson?) {
-        Hap.tick()
-        val u = "finanshub://bursdager?name=" + Uri.encode(name) + (p?.id?.takeIf { it > 0 }?.let { "&id=$it" } ?: "")
-        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {
-            vm.showToast("Åpne Skjoldlab → Bursdager for å se ${name.substringBefore(' ')}")
         }
     }
 

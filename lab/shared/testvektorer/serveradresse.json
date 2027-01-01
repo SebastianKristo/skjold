@@ -10,12 +10,11 @@
   "regler": {
     "rydding": "Mellomrom foran og bak fjernes, og / til slutt fjernes. Sti fjernes (appen legger selv til /finans/api). Porten beholdes.",
     "skjema": "Uten skjema: http:// for lokale verter, ellers https://. Et skjema brukeren har skrevet, beholdes.",
-    "lokal": "Lokalt nett = localhost, loopback (127/8, ::1), privat IPv4 (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), CGNAT 100.64/10 (Tailscale), IPv6 ULA (fc00::/7), navn uten punktum, og navn som slutter på .local, .lan, .home.arpa eller .internal. Avgjøres uten DNS-oppslag.",
-    "gammel-standard": "Den gamle, feilstavede standardadressen (nøyaktig den, med eller uten / til slutt, uansett store og små bokstaver) blir https://os.smarthjemeksperten.no. Andre adresser røres ikke. Den gamle stavemåten står med \\u0065 i fila, så et søk etter den bare treffer migreringen."
+    "lokal": "Lokalt nett = localhost, loopback (127/8, ::1), privat IPv4 (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), CGNAT 100.64/10 (Tailscale), IPv6 ULA (fc00::/7), navn uten punktum, og navn som slutter på .local, .lan, .home.arpa eller .internal. Avgjøres uten DNS-oppslag."
   },
   "vektorer": [
-    { "id": "s01", "inn": "os.smarthjemeksperten.no", "normalisert": "https://os.smarthjemeksperten.no", "lokal": false, "tillatt": true },
-    { "id": "s02", "inn": "https://os.smarthjemeksperten.no/", "normalisert": "https://os.smarthjemeksperten.no", "lokal": false, "tillatt": true },
+    { "id": "s01", "inn": "os.example.org", "normalisert": "https://os.example.org", "lokal": false, "tillatt": true },
+    { "id": "s02", "inn": "https://os.example.org/", "normalisert": "https://os.example.org", "lokal": false, "tillatt": true },
     { "id": "s03", "inn": "  https://homelab.example.no  ", "normalisert": "https://homelab.example.no", "lokal": false, "tillatt": true },
     { "id": "s04", "inn": "https://homelab.example.no/finans/", "normalisert": "https://homelab.example.no", "lokal": false, "tillatt": true },
     { "id": "s05", "inn": "homelab.example.no:8443", "normalisert": "https://homelab.example.no:8443", "lokal": false, "tillatt": true },
@@ -39,9 +38,6 @@
     { "id": "s23", "inn": "homelab.internal", "normalisert": "http://homelab.internal", "lokal": true, "tillatt": true },
     { "id": "s24", "inn": "localhost:3000", "normalisert": "http://localhost:3000", "lokal": true, "tillatt": true },
     { "id": "s25", "inn": "nas", "normalisert": "http://nas", "lokal": true, "tillatt": true },
-    { "id": "s26", "inn": "", "normalisert": null, "lokal": false, "tillatt": false },
-    { "id": "s27", "inn": "https://os.smarthjem\u0065xperten.no", "normalisert": "https://os.smarthjemeksperten.no", "lokal": false, "tillatt": true, "gammelStandard": true },
-    { "id": "s28", "inn": "https://os.smarthjem\u0065xperten.no/", "normalisert": "https://os.smarthjemeksperten.no", "lokal": false, "tillatt": true, "gammelStandard": true },
-    { "id": "s29", "inn": "HTTPS://OS.SMARTHJEMEXPERTEN.NO", "normalisert": "https://os.smarthjemeksperten.no", "lokal": false, "tillatt": true, "gammelStandard": true }
+    { "id": "s26", "inn": "", "normalisert": null, "lokal": false, "tillatt": false }
   ]
 }

@@ -22,23 +22,24 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 /*
- * Prompt 33: nettverk og innlogging i Kalender-appen. Samme server og samme konto som Homelab-appen.
- *  - Innlogging: serveradresse + brukernavn + passord (+ 2FA-kode) → app-token via POST /finans/api/login (som Homelab-appen,
- *    Api.login i :app), reserve /finans/api/auth/token på eldre servere.
- *  - «Logg inn med Homelab-appen»: ContentProvider i Homelab (no.kristo.finanshub.kalender, signature-tillatelse) gir
- *    server-adresse og et eget token for Kalender (POST /api/tokens/companion {app:'kalender', device}). Finnes ikke Homelab, eller svarer den ikke: innloggingsskjermen.
+ * Prompt 33: nettverk og innlogging i Kalender-appen. 
+ *  - Innlogging: serveradresse + brukernavn + passord (+ 2FA-kode) → app-token via POST /finans/api/login, reserve /finans/api/auth/token på eldre servere.
  *  - Bare plattformens HttpURLConnection og org.json (ingen nye avhengigheter).
  */
 
 /** Prompt 51: approval51 er satt når serveren svarer 403 DEVICE_APPROVAL_REQUIRED (ny enhet må godkjennes, SikkerhetOgDrift.kt). */
-class KalApiException(message: String, val status: Int = 0, val needsTotp: Boolean = false, val approval51: Kal51Approval? = null) : Exception(message)
+class KalApiException(message: String, val status: Int = 0, val needsTotp: Boolean = false, val approval51: Kal51Approval? = null, val utsteder: Boolean = false) : Exception(message)
 
-class KalApi(private val base: String, private val token: String?) {
+/** pin: kjennemerket til utstederen appen er låst til på lokal adresse (SkjoldTillit.kt). Null gir vanlig sertifikatkontroll. */
+class KalApi(private val base: String, private val token: String?, private val pin: String? = null) {
 
     suspend fun request(method: String, path: String, json: JSONObject? = null, timeout: Int = 10_000, read: Int = 30_000): String = withContext(Dispatchers.IO) {
+        if (base.isBlank()) throw KalApiException("Fant ikke serveren. Sjekk adressen.")
         val conn = URL(base.trimEnd('/') + path).openSikker()
+        if (conn is javax.net.ssl.HttpsURLConnection && skalLaases(conn.url.host, pin)) conn.sslSocketFactory = laastTilkobling(pin!!)
         try {
             net {
+                if (path == SkjoldPlassholder.TILLIT || path.startsWith(SkjoldPlassholder.PAR_PREFIKS) || token?.startsWith("skm_") == true) conn.instanceFollowRedirects = false
                 conn.requestMethod = method
                 conn.connectTimeout = timeout
                 conn.readTimeout = read
@@ -53,6 +54,8 @@ class KalApi(private val base: String, private val token: String?) {
                     conn.outputStream.use { it.write(json.toString().toByteArray()) }
                 }
                 val code = conn.responseCode
+                // Følges ikke omdirigeringen, er den heller ikke et svar.
+                if (code in 300..399 && !conn.instanceFollowRedirects) throw KalApiException("Serveren sender videre til en annen adresse.", code)
                 val body = (if (code < 400) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
                 if (code >= 400) {
                     val o = runCatching { JSONObject(body) }.getOrNull()
@@ -72,6 +75,8 @@ class KalApi(private val base: String, private val token: String?) {
     } catch (e: SocketTimeoutException) {
         throw KalApiException("Serveren svarte ikke i tide.")
     } catch (e: SSLException) {
+        if (generateSequence<Throwable>(e) { it.cause }.take(8).any { it is UtstederStemmerIkke })
+            throw KalApiException("Serverens kjennemerke stemmer ikke lenger. Ingenting er sendt. Koble til på nytt med kode.", utsteder = true)
         throw KalApiException("HTTPS-feil (${e.message}). Bruk http:// på lokalt nett.")
     } catch (e: IOException) {
         throw KalApiException(e.message ?: "Nettverksfeil")
@@ -108,11 +113,23 @@ class KalApi(private val base: String, private val token: String?) {
     }
 }
 
-/** Innlogget konto. via: «homelab» (fra Homelab-appen) eller «login» (egen innlogging). */
-data class KalSession(val server: String, val token: String, val username: String, val name: String, val via: String) {
-    val api: KalApi get() = KalApi(server, token)
+/**
+ * Innlogget konto. via: «homelab» (fra Homelab-appen), «login» (egen innlogging) eller «skjold-os» (paring).
+ * os: Skjold OS-adressen økten ble paret med. Null for andre økter og for paringer fra før adressen ble lagret.
+ */
+data class KalSession(val server: String, val token: String, val username: String, val name: String, val via: String, val pin: String? = null, val os: String? = null) {
+    val api: KalApi get() = KalApi(server, token, pin)
     /** Nøkkel for cachen: data fra en annen konto vises aldri. */
-    val acct: String get() = "$username@" + server.substringAfter("://")
+    val acct: String get() = "$username@" + (os ?: server).substringAfter("://")
+}
+
+/**
+ * Er de lagrede dataene ([acct]) fra samme Skjold-konto som [s]? Etter en ny paring kan adressen ha fått annen port eller
+ * komme fra serveren, og da skal ikke kalenderen og avtaler som venter på nett, slettes.
+ */
+internal fun sammeSkjoldKonto(acct: String, s: KalSession): Boolean {
+    if (s.via != "skjold-os" || s.os == null || acct.substringBeforeLast('@') != s.username) return false
+    return ServerAdresse.vert(acct.substringAfterLast('@')) in listOf(ServerAdresse.vert(s.os), ServerAdresse.vert(s.server))
 }
 
 /** Kontoen lagres kryptert (Android Keystore), som i Homelab-appen. Svikter Keystore, nullstilles lagringen (aldri ukryptert, B4). */
@@ -128,12 +145,12 @@ object KalAuth {
         val p = prefs(ctx)
         val server = p.getString("server", null) ?: return null
         val token = p.getString("token", null) ?: return null
-        return KalSession(server, token, p.getString("username", "") ?: "", p.getString("name", "") ?: "", p.getString("via", "login") ?: "login").also { cached = it }
+        return KalSession(server, token, p.getString("username", "") ?: "", p.getString("name", "") ?: "", p.getString("via", "login") ?: "login", p.getString("pin", null), p.getString("os", null)).also { cached = it }
     }
 
     fun save(ctx: Context, s: KalSession) {
         prefs(ctx).edit().putString("server", s.server).putString("token", s.token).putString("username", s.username)
-            .putString("name", s.name).putString("via", s.via).apply()
+            .putString("name", s.name).putString("via", s.via).putString("pin", s.pin).putString("os", s.os).apply()
         cached = s
     }
 
@@ -142,37 +159,4 @@ object KalAuth {
     fun lastServer(ctx: Context): String = ctx.getSharedPreferences("kalender_prefs", Context.MODE_PRIVATE).getString("last_server", "") ?: ""
     fun rememberServer(ctx: Context, s: String) { ctx.getSharedPreferences("kalender_prefs", Context.MODE_PRIVATE).edit().putString("last_server", s).apply() }
 
-    const val HOMELAB_PKG = "no.kristo.finanshub"
-    const val HOMELAB_AUTH = "no.kristo.finanshub.kalender"
-
-    fun homelabInstalled(ctx: Context): Boolean = runCatching { ctx.packageManager.getPackageInfo(HOMELAB_PKG, 0); true }.getOrDefault(false)
-
-    /**
-     * Prompt 86 (AND86): true når Homelab-appen på telefonen er signert med samme sertifikat som Kalender. Pakkenavnet alene
-     * er ikke nok – en annen app kan hete no.kristo.finanshub. Sjekkes før Kalender tar imot server og token derfra.
-     */
-    fun homelabSameKey86(ctx: Context): Boolean =
-        runCatching { ctx.packageManager.checkSignatures(ctx.packageName, HOMELAB_PKG) == android.content.pm.PackageManager.SIGNATURE_MATCH }.getOrDefault(false)
-
-    /**
-     * Spør Homelab-appen (ContentProvider.call «companion») om server-adresse og et nytt token for Kalender.
-     * Kjøres utenfor hovedtråden: Homelab lager tokenet på serveren før den svarer. null + feilmelding når det ikke gikk.
-     */
-    suspend fun fromHomelab(ctx: Context): Pair<KalSession?, String?> = withContext(Dispatchers.IO) {
-        if (!homelabInstalled(ctx)) return@withContext null to "Skjoldlab-appen er ikke installert på telefonen."
-        if (!homelabSameKey86(ctx)) return@withContext null to "Skjoldlab-appen er signert med en annen nøkkel. Logg inn med brukernavn og passord."
-        val b: Bundle? = try {
-            ctx.contentResolver.call(Uri.parse("content://$HOMELAB_AUTH"), "companion", "Kalender (Android · ${KalApi.device})", Bundle().apply { putString("app", "kalender") })
-        } catch (e: SecurityException) {
-            return@withContext null to "Skjoldlab-appen er signert med en annen nøkkel. Logg inn med brukernavn og passord."
-        } catch (e: Exception) {
-            return@withContext null to "Fikk ikke svar fra Skjoldlab-appen. Oppdater den, eller logg inn med brukernavn og passord."
-        }
-        if (b == null) return@withContext null to "Skjoldlab-appen er for gammel. Oppdater den, eller logg inn med brukernavn og passord."
-        b.getString("error")?.let { return@withContext null to it }
-        val server = b.getString("server")?.takeIf { it.isNotBlank() } ?: return@withContext null to "Logg inn i Skjoldlab-appen først."
-        val token = b.getString("token")?.takeIf { it.isNotBlank() } ?: return@withContext null to "Skjoldlab-appen ga ikke noe token."
-        val u = b.getString("username").orEmpty()
-        KalSession(server, token, u, b.getString("name")?.takeIf { it.isNotBlank() } ?: u, "homelab") to null
-    }
 }

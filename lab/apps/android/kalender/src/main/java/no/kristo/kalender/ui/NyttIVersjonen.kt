@@ -61,15 +61,17 @@ fun News51Host(vm: KalVm) {
 @Composable
 private fun News51Card(n: Kal51News, close: () -> Unit) {
     val k = LocalK.current
+    val gammeltNavn = Regex("skjold[ -]?lab", RegexOption.IGNORE_CASE)
+    val punkter = n.items.filterNot { gammeltNavn.containsMatchIn(it) }
     Column(
         Modifier.widthIn(max = 440.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(k.bg)
             .border(1.dp, k.line, RoundedCornerShape(24.dp)).tap(null) { }.padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Tx("NYTT I DENNE VERSJONEN", mono(KType.caption, Red, .12f))
-        Tx(n.title.ifBlank { "Versjon " + n.version }, news(KType.title3, k.ink, 30.sp), maxLines = 3)
+        Tx(n.title.takeUnless { it.isBlank() || gammeltNavn.containsMatchIn(it) } ?: "Versjon " + n.version, news(KType.title3, k.ink, 30.sp), maxLines = 3)
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            n.items.forEach { t ->
+            punkter.ifEmpty { listOf("Ingen egne nyheter for Kalender i denne versjonen.") }.forEach { t ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Tx("•", man(KType.callout, FontWeight.Bold, Red))
                     Tx(t, man(KType.callout, FontWeight.Medium, k.ink, 20.sp), maxLines = 8)

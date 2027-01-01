@@ -2,6 +2,13 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.80] – 01.01.2027 · Skjold Kalender for Android
+- Ny velkomst og innlogging med «Logg inn med Skjold». Innlogging rett mot Kalender-serveren ligger under «Bruk lokal server».
+- Google Kalender fra Skjold OS. Avtaler kan lages, endres og slettes i kalendere du har skriverett til.
+- Skjold-domenet skrives én gang på telefonen og deles mellom Skjold-appene. Gjelder også Skjoldlab.
+- Lokale adresser låses til serverens egen sertifikatutsteder når du kobler til med Skjold.
+- Demoen og innlogging gjennom Skjoldlab-appen er fjernet fra Kalender. Du som er logget inn fra før, forblir innlogget.
+
 ## [5.10.79] – 23.12.2026 · Skjold Kalender på web
 - Kalenderen har fått en egen inngang fra Skjoldlab på `/kalender/lab/`. Krysset ved siden av verktøyene tar deg tilbake til oversikten. På `/kalender/` vises profilen som før.
 - Fjernet snarveiene Familie, Bursdager, Familieplan og Booking fra verktøylinjen. Direkte lenker fungerer fortsatt.

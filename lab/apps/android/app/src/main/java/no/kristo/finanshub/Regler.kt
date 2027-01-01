@@ -4,21 +4,12 @@ import no.kristo.felles.nett.ServerAdresse
 
 /*
  * Prompt 89 (AND89): rene regler uten Android-avhengigheter (kompilert og kjørt med kotlinc, speilet i test/android-standarddomene-og-live.test.js).
- *  - Serveradresse: riktig domene os.smarthjemeksperten.no, migrering av den gamle feilstavede standarden, validering i tannhjul-arket.
+ *  - Serveradresse: validering i tannhjul-arket.
  *  - Live Updates (claude-code-live-activities.md + Live Activities.dc.html): farger, symboler, segmenter for pakke, brikketekst,
  *    pollingintervall, utløp og dyplenker for de fem typene fra GET /api/live/aktiviteter.
  */
 object Regel89 {
     const val EXTERNAL = ServerAdresse.STANDARD
-    /** Den gamle, feilstavede standarden (:felles, ServerAdresse). */
-    const val OLD_EXTERNAL = ServerAdresse.GAMMEL_STANDARD
-
-    /** Er [s] nøyaktig den gamle standarden (med eller uten avsluttende / og mellomrom)? Egendefinerte adresser røres ikke. */
-    fun isOld(s: String?): Boolean = ServerAdresse.erGammelStandard(s)
-
-    /** Gammel standard → ny standard, ellers uendret. */
-    fun migrate(s: String?): String? = ServerAdresse.migrer(s)
-
     /** Tannhjul-arket: må starte med http:// eller https://, mellomrom og avsluttende / fjernes. null = ugyldig. */
     fun clean(raw: String): String? {
         val s = raw.filterNot { it.isWhitespace() }.trimEnd('/')
@@ -33,7 +24,7 @@ object Regel89 {
         return scheme + rest
     }
 
-    /** «Server: os.smarthjemeksperten.no» under innloggingsknappen. */
+    /** «Server: os.example.org» under innloggingsknappen. */
     fun hostLabel(url: String?): String {
         val u = url?.trim().orEmpty().ifBlank { EXTERNAL }
         return u.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { EXTERNAL.substringAfter("://") }
