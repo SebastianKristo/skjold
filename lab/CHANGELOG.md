@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.81] – 01.01.2027 · Skjold Kalender
+- Hjelpeteksten for QR-innlogging, varselet om ny enhet og skjermen for godkjenning viser nå riktig sted: Innstillinger → Konto og sikkerhet.
+
 ## [5.10.80] – 01.01.2027 · Skjold Kalender for Android
 - Ny velkomst og innlogging med «Logg inn med Skjold». Innlogging rett mot Kalender-serveren ligger under «Bruk lokal server».
 - Google Kalender fra Skjold OS. Avtaler kan lages, endres og slettes i kalendere du har skriverett til.
