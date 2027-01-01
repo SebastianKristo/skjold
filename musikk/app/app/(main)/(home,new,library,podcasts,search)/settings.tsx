@@ -936,6 +936,46 @@ const KIND_HELP: Record<SourceKind, string> = {
 };
 
 export default function Settings() {
+  return api.lokal ? <UtenServer /> : <ServerInnstillinger />;
+}
+
+/** Innstillingene når Musikk brukes uten server. */
+function UtenServer() {
+  const s = useStil();
+  const colors = useFarger();
+  const { pane } = useLocalSearchParams<{ pane?: string }>();
+  const [icon, setIcon] = useState(DEFAULT_LOGO);
+  useEffect(() => { void currentIcon().then(setIcon); }, []);
+  if (pane === 'feilsok') return <Screen title="Feilsøking" back><Feilsoking /></Screen>;
+  const koble = () => showMenu({
+    title: 'Koble til en server?', subtitle: 'Musikken stopper. Favoritter og spillelister på telefonen blir liggende til neste gang du bruker Musikk uten server.',
+    actions: [{ text: 'Gå til innlogging', icon: 'server', onPress: () => void innlogging.loggUt() }],
+  });
+  return (
+    <Screen title="Innstillinger" back>
+      <View style={{ gap: 14 }}>
+        <View style={[s.kort, { padding: 18, gap: 8 }]}>
+          <T weight="bold" size={19}>Uten server</T>
+          <T size={14} color={colors.textDim} style={{ lineHeight: 20 }}>Søk, topplister og lyd hentes rett fra YouTube. Podkaster kommer fra Apple, NRK og utgiverne, nettradio fra Radio Browser og sangtekster fra Unison og LRCLIB. De ser adressen til nettet ditt og det du søker etter eller spiller.</T>
+          <T size={14} color={colors.textDim} style={{ lineHeight: 20 }}>Favoritter, spillelister, podkaster du følger, nedlastinger og historikk ligger bare på denne telefonen.</T>
+          <T size={14} color={colors.textDim} style={{ lineHeight: 20 }}>Med en Skjold Musikk-server får du også egen musikk, opptak fra radio, import av spillelister og spilling i rom.</T>
+        </View>
+        <View style={s.kort}>
+          <Radlinje r={{ id: 'koble', label: 'Koble til server', icon: 'server', onPress: koble }} />
+        </View>
+        <View style={s.kort}>
+          <Radlinje r={{ id: 'ikon', label: 'App-ikon', icon: 'settings', verdi: LOGOS.find((l) => l.id === icon)?.name, onPress: () => go('/icon') }} />
+          <Radlinje r={{ id: 'nytt', label: 'Hva er nytt', icon: 'star', onPress: visNyheter }} />
+          <Radlinje r={{ id: 'feilsok', label: 'Feilsøking', icon: 'history', hint: 'Logg over hva appen gjør', onPress: () => go('/settings?pane=feilsok') }} />
+          {ANDROID_UPDATES ? <AndroidUpdateRow /> : null}
+        </View>
+        <T size={12} color={colors.textFaint} style={{ textAlign: 'center', paddingBottom: 24, fontFamily: fonts.mono }}>{APP_NAME} {Constants.expoConfig?.version}</T>
+      </View>
+    </Screen>
+  );
+}
+
+function ServerInnstillinger() {
   const s = useStil();
   const colors = useFarger();
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
@@ -983,7 +1023,7 @@ export default function Settings() {
   add(!desk && Platform.OS === 'android' && { id: 'varsler', label: 'Innloggingsvarsler', icon: 'lock', tint: colors.surface3, content: (
     <Card style={{ marginHorizontal: 16 }}><PushRad forst /></Card>
   ) });
-  add(!desk && { id: 'feilsok', label: 'Feilsøking', icon: 'history', tint: colors.surface3, content: <><OsProve /><YtDirekteProve /><Feilsoking /></> });
+  add(!desk && { id: 'feilsok', label: 'Feilsøking', icon: 'history', tint: colors.surface3, content: <><OsProve /><YtDirekteValg /><Feilsoking /></> });
   add(!desk && admin && { id: 'github', label: 'Android-oppdateringer', icon: 'download', tint: colors.surface3, content: <GitHubTokenCard /> });
   add({ id: 'server', label: 'Server', icon: 'server', tint: '#5A5A66', content: (<>
     <ServerCard admin={admin} version={settings.data?.version} />
@@ -1166,17 +1206,17 @@ function OsProve() {
 }
 
 /** YouTube-lyden rett til telefonen i stedet for via serveren. */
-function YtDirekteProve() {
+function YtDirekteValg() {
   const colors = useFarger();
   const paa = useYtDirekte();
   if (!KAN_YT_DIREKTE || !YUBAL_ENABLED) return null;
   return (
     <Card style={{ marginHorizontal: 16, marginBottom: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <View style={{ flex: 1, gap: 4 }}>
-        <T weight="semibold">YouTube rett til telefonen (prøve)</T>
+        <T weight="semibold">YouTube rett til telefonen</T>
         <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>Telefonen henter lyden fra YouTube selv. Går det ikke, brukes serveren. YouTube ser da adressen til nettet ditt. Loggen under viser hvor lang tid hver sang brukte.</T>
       </View>
-      <Switch value={paa} onValueChange={settYtDirekte} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="YouTube rett til telefonen, prøve" />
+      <Switch value={paa} onValueChange={settYtDirekte} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="YouTube rett til telefonen" />
     </Card>
   );
 }
@@ -1189,7 +1229,7 @@ function Feilsoking() {
   const p = player.state;
   const hode = [
     `${APP_NAME} ${Constants.expoConfig?.version ?? '?'} · ${Platform.OS} ${String(Platform.Version)}`,
-    `Adresse: ${api.demo ? 'demo' : SLAG_NAVN[api.adresseSlag()]} · ${p.playing ? 'spiller' : 'står'}${p.buffering ? ', bufrer' : ''}${p.reconnecting ? ', kobler til igjen' : ''}${p.output ? ', på annen enhet' : ''}`,
+    `Adresse: ${api.demo ? 'demo' : api.lokal ? 'uten server' : SLAG_NAVN[api.adresseSlag()]} · ${p.playing ? 'spiller' : 'står'}${p.buffering ? ', bufrer' : ''}${p.reconnecting ? ', kobler til igjen' : ''}${p.output ? ', på annen enhet' : ''}`,
   ];
   const del = async () => {
     const tekst = somTekst(linjer, hode);

@@ -86,8 +86,9 @@ export function VolumLinje({ rom, verdi, onEndre, onAvbryt, onSlipp, deaktivert,
         onAccessibilityAction={(e) => !deaktivert && onSlipp(Math.max(0, Math.min(100, v + (e.nativeEvent.actionName === 'increment' ? 5 : -5))))}
       >
         <View pointerEvents="none" style={[s.spor, !rom && { height: 8, borderRadius: 4 }]}>
-          <View style={[s.fyll, { width: `${v}%` }]} />
+          <View style={[s.fyll, { width: `${v}%`, backgroundColor: rom ? colors.text : colors.gold }]} />
         </View>
+        <View pointerEvents="none" style={{ position: 'absolute', left: `${v}%`, marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.text }} />
       </View>
       {demping ? <View style={s.sirkel}>
         <T size={14} color={colors.gold} numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: fonts.mono }}>{v}%</T>
@@ -124,5 +125,5 @@ const useStil = lagStil(colors => StyleSheet.create({
   sirkel: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface3 },
   romlinje: { flex: 1, height: 44, justifyContent: 'center' },
   spor: { height: 6, borderRadius: 3, backgroundColor: colors.text + '38', overflow: 'hidden' },
-  fyll: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.textDim },
+  fyll: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.teal },
 }));

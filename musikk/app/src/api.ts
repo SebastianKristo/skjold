@@ -1,5 +1,12 @@
 import { HalvtSvar, lesJson } from './helSvar';
 import { bibliotek } from './demo/bibliotek';
+import { lesData, telefonBibliotek, TRENGER_SERVER } from './telefonBibliotek';
+import { NRK_LYD, telefonKilder } from './telefonKilder';
+import { lesTelefon, skrivNaa, skrivTelefon } from './telefonLager';
+import { hentYtRadio } from './ytRadio';
+import { velgTekst } from './ordtekst';
+import { YUBAL_ENABLED } from './features';
+import { manglerServer } from './utenServer';
 import { Asset as DemoAsset } from 'expo-asset';
 import { hentCloud } from './Installasjon';
 import { AppState, Platform, NativeModules } from 'react-native';
@@ -72,6 +79,10 @@ export type ClusterInfo = { enabled: false } | {
 export const EKSEMPEL_EKSTERN = 'https://musikk.eksempel.no';
 const HEALTH_NAME = 'Skjold Klang Server';
 const KEY_TOKEN = 'klang.token';
+/** «Bruk uten server» er valgt. */
+const KEY_LOKAL = 'klang.lokal';
+/** Åpne kilder som telefonen kan hente selv når serveren ikke svarer. */
+const AAPENT = /^\/api\/(podcasts\/(top|search|feed)|radio\/(sok|norske|topp)|charts|yt\/playlist\/)/;
 const KEY_APPROVAL = 'klang.skjold.godkjenning';
 export type Foresporsel = { rid: string; navn: string; sted: string; t: number; valg: number[]; trykk?: boolean };
 type Godkjenning = { url: string; nokkel: string; bruker: number };
@@ -182,7 +193,7 @@ class Api {
   }
 
   get loggedIn() {
-    return !!this.demo || Boolean(this.serverUrl && this.token);
+    return !!this.demo || !!this.lokal || Boolean(this.serverUrl && this.token);
   }
 
   /** Web-versjonen som serveren selv leverer, bruker samme adresse som siden. */
@@ -231,6 +242,7 @@ class Api {
     }
     this.godkjenning = undefined;
     await this.lesGodkjenning();
+    if (!this.token && this.kanUtenServer && (await getItem(KEY_LOKAL).catch(() => null)) === '1') this.aapneLokal();
     this.ready = true;
     this.emit();
     // Hent brukeren på nytt i bakgrunnen: navn og profilbilde kan ha endret seg i Skjold siden sist.
@@ -275,7 +287,7 @@ class Api {
 
   // Bare Musikk-økten trenger tilgang etter første opplåsing for planlagte nedlastinger.
   async bakgrunnstilgang(aktiv: boolean) {
-    if (this.demo) return;
+    if (this.demo || this.lokal) return;
     if (Platform.OS !== 'ios' || !this.loggedIn) return;
     const store = await import('expo-secure-store');
     const keychainAccessible = aktiv ? store.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY : store.WHEN_UNLOCKED;
@@ -348,7 +360,7 @@ class Api {
    * Svarer ingen, beholdes den appen bruker; den byttes aldri ut med en adresse som ikke svarer.
    */
   async pickAddress() {
-    if (this.demo) return;
+    if (this.demo || this.lokal) return;
     if (Platform.OS === 'web') return;
     const sett = () => [this.serverUrl, this.localUrl, this.externalUrl].join('|');
     const for_ = sett();
@@ -728,7 +740,36 @@ class Api {
     this.emit();
   }
 
+  /** «Bruk uten server»: biblioteket ligger på telefonen, og lyden hentes rett fra YouTube. Satt så lenge valget gjelder. */
+  lokal?: ReturnType<typeof telefonBibliotek>;
+  /** Nettsiden får ikke spørre YouTube selv, og butikkutgaven har ikke YouTube. */
+  readonly kanUtenServer = YUBAL_ENABLED && Platform.OS !== 'web';
+  private aapneLokal() {
+    this.original = { serverUrl: this.serverUrl, localUrl: this.localUrl, externalUrl: this.externalUrl, user: this.user };
+    this.serverUrl = this.localUrl = this.externalUrl = '';
+    this.lokal = telefonBibliotek(lesData(lesTelefon()), { lagre: skrivTelefon, feil: (m) => new ApiError(501, m), kilder: this.kilder });
+    this.user = this.lokal.user;
+    this.utenServer = true;
+  }
+  async startLokal() {
+    if (!this.ready || this.loggedIn || !this.kanUtenServer) return;
+    this.aapneLokal();
+    this.emit();
+    await setItem(KEY_LOKAL, '1');
+  }
+
   async logout() {
+    if (this.lokal && this.original) {
+      // Det du har lagret, blir liggende til neste gang. Adressen til serveren er som før.
+      skrivNaa();
+      Object.assign(this, this.original);
+      this.original = undefined;
+      this.lokal = undefined;
+      this.utenServer = false;
+      this.emit();
+      await setItem(KEY_LOKAL, null);
+      return;
+    }
     if (this.demo && this.original) {
       Object.assign(this,this.original);
       this.original=undefined;
@@ -785,6 +826,7 @@ class Api {
 
   private async req<T>(path: string, init: { method?: string; body?: unknown } = {}, again = false, avkuttet = false): Promise<T> {
     if (this.demo) return this.demo.kall(path,init.method || 'GET',init.body) as T;
+    if (this.lokal) return this.lokal.kall(path, init.method ?? 'GET', init.body) as T;
     const token = this.token;
     const method = init.method ?? 'GET';
     let res: Response;
@@ -803,6 +845,11 @@ class Api {
       if (e instanceof HalvtSvar) {
         if (!avkuttet) return this.req<T>(path, init, again, true);
         throw new ApiError(0, 'Svaret fra serveren kom ikke helt fram. Prøv igjen.');
+      }
+      // Serveren er nede: det som ligger åpent på nettet, henter telefonen selv.
+      if (method === 'GET' && this.kanUtenServer && (!(e instanceof ApiError) || manglerServer(e.status)) && AAPENT.test(path)) {
+        this.reserve ??= telefonBibliotek(lesData(null), { lagre: () => undefined, feil: (m) => new ApiError(502, m), kilder: this.kilder });
+        return await this.reserve.kall(path, 'GET') as T;
       }
       if (e instanceof ApiError) throw e;
       throw new ApiError(0, 'Fikk ikke kontakt med serveren');
@@ -870,6 +917,8 @@ class Api {
   // ---------- adresser til lyd og bilder (token i adressen, siden <audio>/<img> ikke kan sende headere) ----------
   streamUrl(trackId: string, maxBitRate?: number) {
     if (this.demo) return this.lyd[Number(trackId.split('-')[1])] || '';
+    // Uten server finnes bare den direkte adressen. Denne feiler med en gang, og spilleren slår opp sangen på nytt.
+    if (this.lokal) return `https://musikk.invalid/${encodeURIComponent(trackId)}`;
     const q = new URLSearchParams({ t: this.token });
     if (maxBitRate) q.set('maxBitRate', String(maxBitRate));
     return `${this.serverUrl}/api/stream/${encodeURIComponent(trackId)}?${q}`;
@@ -900,6 +949,7 @@ class Api {
     // Podkastbilder og YouTube Music-bilder er vanlige nettadresser.
     if (/^https?:\/\//.test(coverId)) return this.imageUrl(coverId, size);
     // Lydbøker og e-bøker: «bok:<id>».
+    if (this.lokal) return undefined;
     if (coverId.startsWith('bok:')) return this.bookCoverUrl(coverId.slice(4));
     return `${this.serverUrl}/api/cover/${encodeURIComponent(coverId)}?size=${size}&t=${encodeURIComponent(this.token)}`;
   }
@@ -907,6 +957,9 @@ class Api {
   // ---------- endepunkter ----------
   /** Appvelgeren («Skjold-tjenestene»): lenkene til de andre Skjold-tjenestene på kontoen. */
   apps = () => this.req<import('./components/Appvelger').AppvelgerSvar>('/api/apps');
+  sjekkKaraoke = (id: string) => this.req<{ stereo: boolean }>(`/api/karaoke/${encodeURIComponent(id)}`);
+  profilUrl = (id: string, profile: string) => this.absolute(`/api/karaoke/${encodeURIComponent(id)}?profile=${encodeURIComponent(profile)}`);
+  karaokeUrl = (id: string, nivå: number) => this.absolute(`/api/karaoke/${encodeURIComponent(id)}?vokal=${nivå}`);
   home = () => this.req<HomeResponse>('/api/home');
   charts = () => this.req<{ charts: ChartSummary[] }>('/api/charts');
   ytPlaylist = (id: string) => this.req<import('./types').RemotePlaylistFull>(`/api/yt/playlist/${encodeURIComponent(id)}`);
@@ -930,6 +983,7 @@ class Api {
   // ---------- brukere ----------
   me = async () => {
     if (this.demo) return this.demo.user;
+    if (this.lokal) return this.lokal.user;
     const token = this.token;
     const u = await this.req<User>('/api/me');
     if (this.token !== token) return u; // en annen er logget inn i mellomtiden
@@ -1018,7 +1072,10 @@ class Api {
   private idsOf = (t: Track) => [t.id, ...(t.alternatives ?? [])];
   playlistsContaining = (t: Track) =>
     this.req<{ containing: string[]; editable: string[] }>(`/api/playlists/containing?ids=${encodeURIComponent(this.idsOf(t).join(','))}`);
-  createPlaylist = (name: string, t?: Track) => this.req<{ playlist: Playlist }>('/api/playlists', { method: 'POST', body: { name, trackIds: t ? this.idsOf(t) : [], artist: t?.artist } });
+  createPlaylist = (name: string, t?: Track) => {
+    this.lokal?.kjenn(t);
+    return this.req<{ playlist: Playlist }>('/api/playlists', { method: 'POST', body: { name, trackIds: t ? this.idsOf(t) : [], artist: t?.artist } });
+  };
   /** Bibliotek → Bla gjennom: antall, og hele lista med artister/album (A–Å). */
   browse = () => this.req<{ artists: number | null; albums: number | null; playlists: number | null; genres: number | null }>('/api/browse');
   browseArtists = () => this.req<{ artists: Artist[] }>('/api/browse/artists');
@@ -1029,23 +1086,67 @@ class Api {
   /** Sang fra YouTube Music i en spilleliste: med en gang hvis du har den, ellers når den er lastet ned. */
   addPending = (playlistId: string, item: { url: string; title: string; artist: string }) =>
     this.req<{ added?: boolean; pending?: boolean }>(`/api/playlists/${encodeURIComponent(playlistId)}/pending`, { method: 'POST', body: item });
-  changePlaylist = (playlistId: string, t: Track, on: boolean) =>
-    this.req(`/api/playlists/${encodeURIComponent(playlistId)}/tracks`, { method: 'POST', body: on ? { add: this.idsOf(t), artist: t.artist } : { remove: this.idsOf(t) } });
+  changePlaylist = (playlistId: string, t: Track, on: boolean) => {
+    this.lokal?.kjenn(t);
+    return this.req(`/api/playlists/${encodeURIComponent(playlistId)}/tracks`, { method: 'POST', body: on ? { add: this.idsOf(t), artist: t.artist } : { remove: this.idsOf(t) } });
+  };
 
   /** Radio og autospill. Sanger fra YouTube Music har en relativ lydadresse; den gjøres hel her (server + nøkkel). */
-  mix = (t: Track) =>
+  mix = async (t: Track): Promise<{ tracks: Track[] }> => {
+    const yt = this.kanUtenServer && !this.demo && /^youtube:([\w-]{11})$/.exec(t.id)?.[1];
+    if (this.lokal) {
+      if (!yt) throw new ApiError(501, TRENGER_SERVER);
+      return { tracks: await hentYtRadio(yt) };
+    }
+    try { return await this.serverMix(t); } catch (e) {
+      // Serveren er nede: YouTube-sanger får radioen rett fra YouTube Music.
+      if (!yt || !(e instanceof ApiError) || !manglerServer(e.status)) throw e;
+      return { tracks: await hentYtRadio(yt) };
+    }
+  };
+  private serverMix = (t: Track) =>
     this.req<{ tracks: Track[] }>(`/api/mix/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, genre: t.genre ?? '', title: t.title, year: t.year ? String(t.year) : '', utforsk: String(radioNiva()) })}`)
       .then((r) => ({ ...r, tracks: r.tracks.map((x) => (x.url?.startsWith('/') ? { ...x, url: this.absolute(x.url) } : x)) }));
-  lyrics = (t: Track) =>
-    this.req<{ lyrics: Lyrics | null }>(
-      `/api/lyrics/${encodeURIComponent(t.id)}?unison=1&${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,
+  listeimport = (link?: string) => this.req<{busy:boolean; links?:{name:string;link:string}[]; count:number; total?:number; error?:string; result?:{name:string;source:string;added:number;missing:string[]}}>('/api/listeimport', link ? {method:'POST',body:{link}} : {});
+  private tekstlager = new Map<string,{at:number;data:Promise<{lyrics:Lyrics|null}>}>();
+  lyrics = (t: Track, provider = 'auto') => {
+    const key = JSON.stringify([this.serverUrl,this.user?.id,!!this.demo,t.id,t.title,t.artist,t.album,t.durationMs,provider]);
+    const hit = this.tekstlager.get(key);
+    if (hit && Date.now()-hit.at < 60000) return hit.data;
+    const fraServer = () => this.req<{ lyrics: Lyrics | null }>(
+      `/api/lyrics/${encodeURIComponent(t.id)}?unison=1&${new URLSearchParams({ provider, artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,
     );
+    // Nettsiden spør bare serveren. Telefonen henter ordtidene selv når serveren ikke har dem.
+    const selv = Platform.OS !== 'web' && !this.demo && !t.podcast && !t.book && !t.radio;
+    const data = selv
+      ? velgTekst(t, provider, this.lokal ? null : () => fraServer().then((r) => r.lyrics)).then((lyrics) => ({ lyrics }))
+      : fraServer();
+    if (this.tekstlager.size >= 6) this.tekstlager.delete(this.tekstlager.keys().next().value!);
+    this.tekstlager.set(key,{at:Date.now(),data});
+    const remove = () => { if (this.tekstlager.get(key)?.data === data) this.tekstlager.delete(key); };
+    void data.then(r => { if (!r.lyrics) remove(); },remove);
+    return data;
+  };
   /** Våre egne serveradresser (den som brukes nå, lokal og ekstern). */
   private servere() {
     return [this.serverUrl, this.localUrl, this.externalUrl].filter(Boolean);
   }
   /** Adressen med serveren og nøkkelen som gjelder nå (lagrede adresser kan ha en gammel nøkkel eller adresse). */
+  private reserve?: ReturnType<typeof telefonBibliotek>;
+  private kilder = telefonKilder((url, o) => fetch(url, o));
+  private nrkLyd = new Map<string, { uri: string; til: number }>();
+  /** Uten server har NRK-episoder en adresse som må slås opp før de spilles. */
+  maaFinneLyd(url?: string) {
+    return !!url?.startsWith(NRK_LYD) && !((this.nrkLyd.get(url)?.til ?? 0) > Date.now());
+  }
+  async finnLyd(url?: string) {
+    if (!url || !this.maaFinneLyd(url)) return;
+    this.nrkLyd.set(url, { uri: await this.kilder.nrkLyd(url), til: Date.now() + 30 * 60_000 });
+  }
+
   fresh(url: string) {
+    const nrk = this.nrkLyd.get(url);
+    if (nrk) return nrk.uri;
     return friskAdresse(url, this.servere(), this.serverUrl, this.token);
   }
   /** Adressen uten innloggingsnøkkel (før den lagres på disken). */
@@ -1085,6 +1186,7 @@ class Api {
   requestServerUpdate = (action: 'check' | 'update') => this.req<{ ok: boolean }>('/api/system/update', { method: 'POST', body: { action } });
   /** Svarer serveren? (Brukes mens den starter på nytt etter en oppdatering.) */
   async health(): Promise<{ version?: string } | null> {
+    if (this.lokal) return null;
     try {
       return await hentMedFrist(`${this.serverUrl}/api/health`, {}, 5000, async (r) => (r.ok ? ((await r.json()) as { version?: string }) : null));
     } catch {

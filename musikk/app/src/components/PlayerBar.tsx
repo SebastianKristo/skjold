@@ -187,8 +187,8 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         {t.podcast || t.book
           ? <Tool icon="back15" label="15 sekunder tilbake" onPress={() => (t.book ? player.seekBook(Math.max(0, player.bookPosition() - 15)) : player.seek(Math.max(0, st.positionSec - 15)))} />
           : <Pressable onPress={() => { tap(); void player.previous(); }} style={s.skip} accessibilityRole="button" accessibilityLabel="Forrige"><Icon name="prev" size={24} /></Pressable>}
-        <Pressable onPress={() => { tap(); void player.toggle(); }} style={s.play} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
-          <Icon name={st.playing ? 'pause' : 'play'} size={34} color={colors.text} />
+        <Pressable onPress={() => { tap(); void player.toggle(); }} style={s.play} accessibilityRole="button" accessibilityLabel={st.visPause ? 'Pause' : 'Spill av'}>
+          <Icon name={st.visPause ? 'pause' : 'play'} size={34} color={colors.text} />
         </Pressable>
         {t.podcast || t.book
           ? <Tool icon="fwd30" label="30 sekunder frem" onPress={() => (t.book ? player.seekBook(Math.min(t.book.durationSec, player.bookPosition() + 30)) : player.seek(Math.min(st.durationSec || Infinity, st.positionSec + 30)))} />
@@ -198,7 +198,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
 
       <View style={[s.center, kompakt && { gap: 6 }]}>
         <Pressable onPress={veksle} accessibilityRole="button" accessibilityLabel={expanded ? 'Lukk spilleren' : 'Åpne spilleren'}>
-          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={54} rounded={6} />
+          <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={54} rounded={6} />
         </Pressable>
         <View style={{ flexShrink: 1, minWidth: 0, maxWidth: 420 }}>
           {/* Tittelen åpner og lukker spilleren. Albumet og artisten er egne lenker i linja under. */}

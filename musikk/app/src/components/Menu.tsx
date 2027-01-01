@@ -39,6 +39,8 @@ export interface MenuState {
   quick?: MenuAction[];
   quickStyle?: 'tiles';
   gruppert?: boolean;
+  /** Ett valgt alternativ, med hake til høyre i iOS-menyen. */
+  glassvalg?: boolean;
   /** Knapp ved tittelen (f.eks. hjerte for favoritt). */
   headerAction?: { icon: IconName; label: string; active?: boolean; onPress: () => void };
   actions: MenuAction[];
@@ -142,6 +144,7 @@ export function MenuHost() {
   // og resten som rader med skillelinjer, som spretter fram i stedet for å gli opp.
   // Sangmenyer (med store fliser) vises som et ark nederst, som i YouTube Music. Andre menyer: lite glasskort ved trykket.
   if (Platform.OS === 'ios' && !shown?.quick?.length && !shown?.gruppert) {
+    const glassvalg = shown?.glassvalg;
     const tops: MenuAction[] = [
       ...(shown?.headerAction ? [{ text: shown.headerAction.active ? 'Favoritt' : 'Favoritt', icon: shown.headerAction.icon, active: shown.headerAction.active, onPress: shown.headerAction.onPress }] : []),
       ...(shown?.quick ?? []),
@@ -173,9 +176,8 @@ export function MenuHost() {
               pos ? { position: 'absolute', left: pos.left, top: pos.top, transformOrigin: pos.origin } : a ? { position: 'absolute', left: 0, top: 0 } : null,
             ]}
           >
-            <Glass radius={30} tint={colors.surface + 'ED'} style={[menyStil.card, { width: W, maxHeight: height - insets.top - insets.bottom - 60 }]}>
-              {/* Frostet bakgrunn, så det bak aldri skinner gjennom (glasset alene er for klart over lyse omslag). */}
-              <BlurView pointerEvents="none" intensity={80} tint={colors.lys ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface2 + '9E' }]} />
+            <Glass radius={30} tint={colors.surface + (glassvalg ? '66' : 'ED')} style={[menyStil.card, { width: W, maxHeight: height - insets.top - insets.bottom - 60 }]}>
+              {!glassvalg && <BlurView pointerEvents="none" intensity={80} tint={colors.lys ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface2 + '9E' }]} />}
               {shown?.title ? (
                 <View style={menyStil.cardHead}>
                   {shown.coverId !== undefined ? <Cover coverId={shown.coverId} seed={shown.seed ?? shown.title} size={40} rounded={6} /> : null}
@@ -195,14 +197,18 @@ export function MenuHost() {
                   ))}
                 </View>
               ) : null}
-              <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
+              <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}
+                contentContainerStyle={glassvalg ? { paddingHorizontal: 7, paddingBottom: 7 } : undefined}>
                 {shown?.actions.map((a, i) => (
-                  <Pressable key={a.text} onPress={() => run(a)} style={({ pressed }) => [menyStil.cardItem, i > 0 && menyStil.sep, pressed && { backgroundColor: `rgba(${colors.blekk},0.08)` }]} accessibilityRole="button">
+                  <Pressable key={a.text} onPress={() => run(a)} accessibilityState={glassvalg ? { selected: !!a.active } : undefined}
+                    style={({ pressed }) => [menyStil.cardItem, !glassvalg && i > 0 && menyStil.sep,
+                      glassvalg && menyStil.valgrad, glassvalg && a.active && { backgroundColor: colors.accent + '18' }, pressed && { backgroundColor: `rgba(${colors.blekk},0.08)` }]} accessibilityRole="button">
                     {a.icon ? <View style={{ width: 28, alignItems: 'center' }}><Icon name={a.icon} size={21} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} /></View> : null}
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <T size={17} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} numberOfLines={1}>{a.text}</T>
+                      <T size={glassvalg ? 16 : 17} color={a.destructive ? (gruppe ? colors.onDangerSurface : colors.danger) : a.active ? colors.accent : colors.text} numberOfLines={glassvalg ? 2 : 1}>{a.text}</T>
                       {a.detail ? <T size={12} color={`rgba(${colors.blekk},0.55)`} numberOfLines={1}>{a.detail}</T> : null}
                     </View>
+                    {glassvalg && a.active ? <Icon name="check" size={18} strokeWidth={2.5} color={colors.accent} /> : null}
                     {a.keepOpen ? <Icon name="chevronRight" size={16} color={`rgba(${colors.blekk},0.6)`} /> : null}
                   </Pressable>
                 ))}
@@ -302,6 +308,7 @@ export const useMenyStil = lagStil(colors => StyleSheet.create({
   topRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 14, paddingHorizontal: 8 },
   topBtn: { flex: 1, alignItems: 'center', gap: 6 },
   sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: `rgba(${colors.blekk},0.16)` },
+  valgrad: { minHeight: 46, paddingHorizontal: 12, borderRadius: 22, gap: 10 },
   cardItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 20, paddingVertical: 8 },
   wrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: {

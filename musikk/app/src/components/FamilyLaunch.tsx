@@ -1,15 +1,16 @@
 import { FirstRun } from "./FirstRun";
-import { Platform } from "react-native";
-import React, { useEffect, useState, useRef, useSyncExternalStore } from "react";
-import { LENGST_MS, oppstart } from "../oppstart";
-import { StyleSheet, Text, useColorScheme, View } from "react-native";
+import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
+import { kanToneUt, starttider, MERKE_MS, oppstart } from "../oppstart";
+import { Platform, StyleSheet, Text, useColorScheme, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
   ReduceMotion,
+  useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -50,11 +51,11 @@ export function Layer({
   fadeIn?: boolean;
 }) {
   const style = useAnimatedStyle(() => {
-    const start = 135 + index * 60;
-    const p = reduced ? 1 : phase(time.value, start, start + 420);
-    const rest = (1 - p) ** 2 * (1 - 2.2 * p);
+    const start = 24 + index * 32;
+    const p = reduced ? 1 : phase(time.value, start, start + 220);
+    const rest = (1 - p) ** 3;
     return {
-      opacity: fadeIn ? Math.min(1,p*3) : 1,
+      opacity: fadeIn ? smooth(phase(p, 0, 0.62)) : 1,
       transform: [
         { translateX: x * rest },
         { translateY: y * rest },
@@ -94,81 +95,80 @@ export function FamilyLaunch({
   const reduced = useReducedMotion();
   const time = useSharedValue(0);
   const ut = useSharedValue(0);
-  const [vist, settVist] = useState(false);
-  const [ventet, settVentet] = useState(false);
-  const klar = useSyncExternalStore(oppstart.abonner, oppstart.klar, oppstart.klar);
+  const klar = useSharedValue(false);
+  const ventet = useSharedValue(0);
   const [intro, setIntro] = useState(false);
   const finishIntro = React.useCallback(() => setIntro(false), []);
   const [visible, show] = useState(!played);
-  const [mounted, mount] = useState(false);
+  const ios = Platform.OS === "ios";
+  const utTid = starttider(ios, 0).ut;
   const callbacks = useRef({ onReady, onDone });
   useEffect(() => {
     callbacks.current = { onReady, onDone };
   }, [onReady, onDone]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!visible) {
       if (intro) return;
       callbacks.current.onDone?.();
       return;
     }
-    if (!mounted || !ready) return;
+    if (!ready) return;
+    const tider = starttider(ios, oppstart.brukt());
     callbacks.current.onReady?.();
-    // Merket tegnes ferdig først. Så blir det stående til siden under har noe å vise.
-    const finish = () => settVist(true);
-    time.value = withTiming(
-      756,
-      {
-        duration: reduced ? 1 : 560,
+    // Ingen React-oppdatering mellom tegning av merket og uttoning.
+    const meld = () => { klar.value = true; };
+    const avmeld = oppstart.abonner(meld);
+    if (oppstart.klar()) meld();
+    const lineær = { easing: Easing.linear, reduceMotion: ReduceMotion.Never };
+    time.value = ios ? MERKE_MS : withTiming(MERKE_MS, { ...lineær, duration: reduced ? 0 : tider.merke });
+    ventet.value = withDelay(tider.vent, withTiming(1, { ...lineær, duration: 0 }), ReduceMotion.Never);
+    return () => {
+      avmeld();
+      cancelAnimation(time);
+      cancelAnimation(ventet);
+      cancelAnimation(ut);
+    };
+  }, [intro, visible, ios, ready, reduced, time, klar, ventet, ut]);
+
+  const finish = React.useCallback(() => {
+    played = true;
+    show(false);
+    oppstart.meldFerdig();
+  }, []);
+
+  useAnimatedReaction(
+    () => kanToneUt(time.value, klar.value, ventet.value === 1),
+    (slipp, forrige) => {
+      if (!slipp || forrige || ut.value > 0) return;
+      ut.value = withTiming(1, {
+        duration: reduced ? 0 : utTid,
         easing: Easing.linear,
         reduceMotion: ReduceMotion.Never,
-      },
-      (ok) => {
+      }, (ok) => {
         if (ok) scheduleOnRN(finish);
-      },
-    );
-    return () => cancelAnimation(time);
-  }, [intro, visible, mounted, ready, reduced, time]);
-  useEffect(() => {
-    if (!mounted) return;
-    const t = setTimeout(() => settVentet(true), LENGST_MS);
-    return () => clearTimeout(t);
-  }, [mounted]);
-  const slipp = visible && vist && (klar || ventet);
-  useEffect(() => {
-    if (!slipp) return;
-    const finish = () => {
-      played = true;
-      show(false);
-      oppstart.meldFerdig();
-    };
-    ut.value = withTiming(1, { duration: 200, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (ok) => {
-      if (ok) scheduleOnRN(finish);
-    });
-    return () => cancelAnimation(ut);
-  }, [slipp, ut]);
-  const screen = useAnimatedStyle(() => ({ opacity: 1 - smooth(ut.value) }));
+      });
+    },
+  );
+  const screen = useAnimatedStyle(() => ({
+    opacity: 1 - smooth(ut.value),
+    pointerEvents: ut.value > 0 ? "none" as const : "auto" as const,
+  }));
   const mark = useAnimatedStyle(() => {
     const t = time.value;
-    const scale = reduced
-      ? 1
-      : 1.045 -
-        0.395 * (1 - phase(t, 0, 310)) ** 3 -
-        0.045 * smooth(phase(t, 310, 486)) +
-        0.08 * smooth(ut.value);
+    if (ios) return { transform: [{ scale: reduced ? 1 : 1 + 0.055 * smooth(ut.value) }] };
+    const scale = reduced ? 1 : 1 - 0.14 * (1 - phase(t, 0, 285)) ** 3 + 0.025 * smooth(ut.value);
     return { transform: [{ scale }] };
   });
   const caption = useAnimatedStyle(() => {
-    const p = reduced ? 1 : 1 - (1 - phase(time.value, 459, 756)) ** 3;
-    return { opacity: p, transform: [{ translateY: 9 * (1 - p) }] };
+    const p = reduced || ios ? 1 : 1 - (1 - phase(time.value, 112, MERKE_MS)) ** 3;
+    return { opacity: p, transform: [{ translateY: 5 * (1 - p) }] };
   });
   if (!visible) return intro ? <FirstRun name={name} done={finishIntro} /> : null;
   return (
     <Animated.View
       testID="skjold-launch"
       accessibilityElementsHidden
-      pointerEvents={slipp ? "none" : "auto"}
       importantForAccessibility="no-hide-descendants"
-      onLayout={() => mount(true)}
       style={[
         StyleSheet.absoluteFill,
         styles.center,

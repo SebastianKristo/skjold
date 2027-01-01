@@ -133,7 +133,7 @@ export function Squeezebox({ o, aktiv, synlig, sperret, beskjed, velg, tilkoblin
           </View>
           {klar && <>
             {linje(true)}
-            <LinearGradient colors={['#1C2637', '#222225']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.musikk}>
+            <LinearGradient colors={[colors.romStart, colors.romSlutt]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.musikk}>
               <View style={s.rad}>
                 {spor?.coverId ? <Cover coverId={spor.coverId} size={46} /> :
                   <View style={s.omslag}>

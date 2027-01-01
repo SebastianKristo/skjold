@@ -1,9 +1,15 @@
+import { delForslag } from '../../../src/forslagsliste';
+import { bildeKilde } from '../../../src/bildeKilde';
+import { artistSok } from '../../../src/artistSok';
+import { useArtistforsmak } from '../../../src/useArtistforsmak';
+import { SisteSanger } from '../../../src/components/SisteSanger';
 import { lagStil, useFarger } from '../../../src/tema';
 import { bekreft } from '../../../src/prov';
 import { useContentWidth } from '../../../src/components/Shell';
 import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
 import { TapPressable } from '../../../src/components/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { flettSpor } from '../../../src/musikkvalg';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -11,7 +17,7 @@ import { Image } from 'expo-image';
 import { api } from '../../../src/api';
 import { useLibraryVersion } from '../../../src/libraryVersion';
 import { toast } from '../../../src/toast';
-import { useDebounced, useIsWide, useLibraryPage, useQuery, useSvar } from '../../../src/hooks';
+import { bibliotekLager, useDebounced, useIsWide, useLibraryPage, useQuery, useSvar } from '../../../src/hooks';
 import { player } from '../../../src/player';
 import { NATIVE_TABS, go, goTab } from '../../../src/nav';
 import { openAddToPlaylist } from '../../../src/addToPlaylist';
@@ -31,7 +37,7 @@ import { Icon, type IconName } from '../../../src/components/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Chip, Cover, Loading, SectionHeader, T } from '../../../src/components/ui';
 import { fonts, radius } from '../../../src/theme';
-import type { ArtistDiscography, DiscItem, Track } from '../../../src/types';
+import type { SearchResponse, ArtistDiscography, DiscItem, Track } from '../../../src/types';
 
 // Søk i alle kildene samtidig. Med Yubal på viser søket også det du ikke har (fra YouTube Music)
 // med en nedlastingsknapp, og søker du på en artist får du hele katalogen deres.
@@ -78,20 +84,46 @@ export default function Search() {
   // Podkastkort: to per rad på telefon, flere når det er plass (ikke større kort).
   const podCols = Math.max(2, Math.floor((contentW - 32 + 14) / 274));
   const podSize = (contentW - 32 - 14 * (podCols - 1)) / podCols;
-  const delayed = useDebounced(q.trim(), 350);
-  const query = q.trim() ? delayed : '';
+  const query = q.trim();
   const remote = YUBAL_ENABLED && scope === 'alt';
   const active = topBar ? q.length > 0 : focused || q.length > 0;
   const libVersion = useLibraryVersion();
-  // Mens du skriver videre på samme ord, står treffene til de nye kommer. Et helt nytt ord starter tomt.
-  const res = useSvar(`${scope}|${query}`, () => sok(query, remote), [libVersion], query.length > 0 && scope !== 'podkaster');
-  // Podkaster (Podme og Apple Podcasts) søkes samtidig, i «Alt» og «Podkaster».
-  const pods = useSvar(query, () => api.podcastSearch(query), [], query.length > 1 && scope !== 'bibliotek');
+  const musikk = query.length > 0 && scope !== 'podkaster';
+  const { eier } = bibliotekLager(libVersion);
+  const katalog = useLibraryPage(JSON.stringify(['sok:artister', libVersion]), () => api.browseArtists(),
+    scope !== 'podkaster' && !api.demo && !api.utenServer && api.loggedIn);
+  const finn = useMemo(() => artistSok(katalog.data?.artists ?? []), [katalog.data]);
+  const raske = musikk ? finn(query) : [];
+  // Ikke start et gammelt søk når teksten endres før tidsuret går ut.
+  const lokal = useDebounced(query, 75);
+  const ekstern = useDebounced(query, 350);
+  const klar = ekstern === query && query.length > 1;
+  const nokkel = JSON.stringify([eier, libVersion, scope, query]);
+  const res = useSvar(nokkel, () => sok(query, false), [], musikk && lokal === query, false);
+  const ekstra = useSvar(nokkel, () => sok(query, true), [], remote && klar, false);
+  const pods = useSvar(nokkel, () => api.podcastSearch(query), [], klar && scope !== 'bibliotek', false);
   const shows = scope === 'bibliotek' ? [] : pods.data?.shows ?? [];
-  const d = res.data;
+  // Det utvidede søket kan finne egne sanger det raske ikke fant (skrivefeil). Behold dem bak de første treffene.
+  const svar = ekstra.data && res.data ? { ...ekstra.data, tracks: flettSpor(res.data.tracks, ekstra.data.tracks) } : ekstra.data ?? res.data;
+  const d: SearchResponse | undefined = svar ?? (raske.length
+    ? { artists: raske, albums: [], tracks: [], remote: [], warnings: [] }
+    : undefined);
+  useArtistforsmak(query.length >= 3 ? d?.artists[0]?.id : undefined, 180, true);
+  const utvidet = remote && query.length > 1;
+  const venter = musikk && ((!svar && !res.error) || (utvidet && !ekstra.data && !ekstra.error));
   const artist = remote ? d?.artist : null;
+  useFocusEffect(useCallback(() => {
+    if (!topBar || Platform.OS !== 'web' || !query) return;
+    const treff = svar?.artists ?? (musikk ? finn(query) : []);
+    return delForslag(query, [
+      ...treff.slice(0, 6).map(a => a.name),
+      ...(svar?.tracks ?? []).slice(0, 6).map(t => t.title),
+      ...(svar?.albums ?? []).slice(0, 6).map(a => a.title),
+      ...(pods.data?.shows ?? []).slice(0, 6).map(p => p.title),
+    ]);
+  }, [topBar, query, svar, musikk, finn, pods.data]));
 
-  const empty = d && !d.tracks.length && !d.albums.length && !d.artists.length && !d.remote.length && !artist && !shows.length && !(remote && d.playlists?.length) && !pods.loading && !res.loading;
+  const empty = d && !d.tracks.length && !d.albums.length && !d.artists.length && !d.remote.length && !artist && !shows.length && !(remote && d.playlists?.length) && !pods.loading && !res.loading && !venter && (scope === 'bibliotek' || query.length < 2 || klar);
   const remoteSongs = remote ? (d?.remote ?? []).filter((r) => r.kind === 'song') : [];
   // Sanger som allerede vises under artisten, skal ikke vises to ganger.
   const shown = new Set(artist?.songs.map((x) => x.track?.id).filter(Boolean));
@@ -107,6 +139,8 @@ export default function Search() {
   const spillEgen = (i: number) => {
     const t = tracks[i]!;
     opened({ kind: 'song', id: t.id, title: t.title, subtitle: t.artist, coverId: t.coverId, seed: t.albumId ?? t.id, track: t });
+    // Uten server fyller radioen køen etter sangen. Ellers ville køen vært andre utgaver av det samme.
+    if (api.lokal) return void player.playList([t], 0);
     player.playList(tracks, i);
   };
   // Beste treff som stort kort. Har du sangen selv, er det din egen kopi som vises.
@@ -174,25 +208,25 @@ export default function Search() {
       }} /> : null}
       {!active ? <Browse /> : null}
 
-      {active && query && YUBAL_ENABLED ? (
+      {active && query && YUBAL_ENABLED && !api.lokal ? (
         <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 }}>
           <Chip label="Alt" active={scope === 'alt'} onPress={() => setScope('alt')} />
           <Chip label="Bare det jeg har" active={scope === 'bibliotek'} onPress={() => setScope('bibliotek')} />
           <Chip label="Podkaster" active={scope === 'podkaster'} onPress={() => setScope('podkaster')} />
         </View>
       ) : null}
-      {active && query && d && api.utenServer && scope !== 'podkaster' ? (
+      {active && query && d && api.utenServer && !api.lokal && scope !== 'podkaster' ? (
         <T size={13} color={colors.textDim} style={{ paddingHorizontal: 16, paddingTop: 14, lineHeight: 19 }}>Serveren svarer ikke. Du ser det du har lastet ned{YUBAL_ENABLED && remote ? ', og sanger rett fra YouTube Music' : ''}.</T>
       ) : null}
-      {active && query && res.loading && !d ? <Loading /> : null}
-      {active && query && res.error ? <T color={colors.danger} style={{ padding: 16 }}>{res.error}</T> : null}
+      {active && query && (res.loading || venter) && !d ? <Loading /> : null}
+      {active && query && !d && res.error && (!utvidet || ekstra.error) ? <T color={colors.danger} style={{ padding: 16 }}>{res.error}</T> : null}
 
       {active && query && scope !== 'podkaster' && artist ? <ArtistSection artist={artist} opened={opened} /> : null}
 
       {active && query && scope === 'podkaster' ? (
         <>
           {pods.loading && !pods.data ? <Loading /> : null}
-          {pods.error ? <T color={colors.danger} style={{ padding: 16 }}>{pods.error}</T> : null}
+          {klar && pods.error ? <T color={colors.danger} style={{ padding: 16 }}>{pods.error}</T> : null}
           <View style={s.podGrid}>
             {shows.map((sh) => <ShowCard key={sh.feedUrl} show={sh} size={podSize} />)}
           </View>
@@ -220,7 +254,7 @@ export default function Search() {
             </View>
           ) : null}
 
-          {topp ? <Topptreff sang={topp} onPress={egenTopp ? () => spillEgen(0) : api.utenServer ? () => void playFromYouTube(topp, remoteSongs) : undefined} /> : null}
+          {topp ? <Topptreff sang={topp} onPress={egenTopp ? () => spillEgen(0) : api.utenServer ? () => void playFromYouTube(topp) : undefined} /> : null}
           {tracks.length + remoteSongs.length > (topp ? 1 : 0) ? <SectionHeader title="Sanger" kicker={artist ? 'Andre treff' : undefined} /> : null}
           {tracks.slice(0, 10).map((t, i) => (i === 0 && egenTopp ? null :
             <TrackRow
@@ -230,7 +264,7 @@ export default function Search() {
               select={addTo ? { checked: addedIds.has(t.id), active: true, onToggle: () => addSong(t) } : undefined}
             />
           ))}
-          {(topp && !egenTopp ? remoteSongs.slice(1) : remoteSongs).map((r) => <DiscSongRow key={r.url} item={r} onPlayAny={api.utenServer && !('have' in r && r.have) ? () => void playFromYouTube(r, remoteSongs) : undefined} />)}
+          {(topp && !egenTopp ? remoteSongs.slice(1) : remoteSongs).map((r) => <DiscSongRow key={r.url} item={r} onPlayAny={api.utenServer && !('have' in r && r.have) ? () => void playFromYouTube(r) : undefined} />)}
 
           {d.albums.length || remoteAlbums.length ? <SectionHeader title="Album" /> : null}
           {d.albums.length || remoteAlbums.length ? (
@@ -252,7 +286,7 @@ export default function Search() {
                     opened({ kind: 'ytplaylist', id: p.id, title: p.title, subtitle: p.owner });
                     go(`/ytplaylist/${encodeURIComponent(p.id)}`);
                   }} style={{ width: 150 }} accessibilityRole="button" accessibilityLabel={`Spilleliste ${p.title}`}>
-                    {p.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 300) }} cachePolicy="memory-disk" style={{ width: 150, height: 150, borderRadius: 12, backgroundColor: colors.surface3 }} /> : <View style={{ width: 150, height: 150, borderRadius: 12, backgroundColor: colors.surface3 }} />}
+                    {p.thumbnail ? <Image source={bildeKilde(p.thumbnail, 300)} cachePolicy="memory-disk" style={{ width: 150, height: 150, borderRadius: 12, backgroundColor: colors.surface3 }} /> : <View style={{ width: 150, height: 150, borderRadius: 12, backgroundColor: colors.surface3 }} />}
                     <T size={13} weight="semibold" numberOfLines={2} style={{ marginTop: 8 }}>{p.title}</T>
                     <T size={12} color={colors.textFaint} numberOfLines={1}>{p.owner}</T>
                   </TapPressable>
@@ -424,7 +458,7 @@ function ArtistSection({ artist, opened }: { artist: ArtistDiscography; opened: 
         accessibilityRole={artist.localId ? 'link' : undefined}
         accessibilityLabel={`Åpne ${artist.name}`}
       >
-        {artist.thumbnail ? <Image source={{ uri: api.imageUrl(artist.thumbnail, 400) }} cachePolicy="memory-disk" style={s.artistImg} /> : <View style={[s.artistImg, { backgroundColor: colors.surface3 }]} />}
+        {artist.thumbnail ? <Image source={bildeKilde(artist.thumbnail, 400)} cachePolicy="memory-disk" style={s.artistImg} /> : <View style={[s.artistImg, { backgroundColor: colors.surface3 }]} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <T size={12} color={colors.textDim}>Artist</T>
           <T weight="extrabold" size={24} numberOfLines={2} style={{ letterSpacing: -0.6 }}>{artist.name}</T>
@@ -446,6 +480,7 @@ function ArtistSection({ artist, opened }: { artist: ArtistDiscography; opened: 
         ) : null}
       </View>
 
+      <SisteSanger artist={artist.name} katalog={artist} />
       {artist.songs.length ? <SectionHeader title="Populære sanger" kicker={`${owned(artist.songs)} av ${artist.songs.length} i biblioteket`} /> : null}
       {songs.map((x) => (
         <DiscSongRow key={x.url} item={x} subtitle={x.track?.album ?? x.artist} onPlay={() => {

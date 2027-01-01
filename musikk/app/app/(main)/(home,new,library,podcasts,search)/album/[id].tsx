@@ -1,3 +1,4 @@
+import { useArtistforsmak } from '../../../../src/useArtistforsmak';
 import { useWebPath } from '../../../../src/webPath';
 import { ErrorView } from '../../../../src/components/ui';
 import { artistLager } from '../../../../src/artistLager';
@@ -5,7 +6,7 @@ import { useLibraryVersion } from '../../../../src/libraryVersion';
 import { useEffect } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
-import { useLibraryPage, useQuery } from '../../../../src/hooks';
+import { useLibraryPage } from '../../../../src/hooks';
 import { offline } from '../../../../src/offline';
 import { TrackListScreen, goArtist } from '../../../../src/components/TrackListScreen';
 import type { AlbumWithTracks } from '../../../../src/types';
@@ -33,8 +34,12 @@ export default function AlbumScreen() {
   // Bildet av artisten ved navnet (Spotify-stil).
   const versjon = useLibraryVersion();
   const artistId = a?.artistId;
-  const artist = useQuery(() => artistLager.forBibliotek(api, versjon).hent(artistId!, () => api.artist(artistId!)),
-    [artistId, versjon], Boolean(artistId && !a?.fromPhone));
+  useArtistforsmak(a?.fromPhone ? undefined : song?.artistId ?? artistId);
+  const lager = artistLager.forBibliotek(api, versjon);
+  // Albumet trenger bare artistbildet. Ikke vent på den eksterne katalogen.
+  const lagret = artistId && !a?.fromPhone ? lager.les(artistId) : undefined;
+  const artist = useLibraryPage(JSON.stringify(['artist:kort', artistId]), () => api.artist(artistId!, true),
+    Boolean(artistId && !a?.fromPhone && !lagret));
   useEffect(() => {
     if (!q.preview && a && !a.fromPhone) offline.syncCollection('album', a, a.tracks);
   }, [a, q.preview]);
@@ -52,7 +57,7 @@ export default function AlbumScreen() {
       subtitle={song ? a?.title : undefined}
       owner={song?.artist ?? a?.artist}
       ownerOnPress={goArtist(song?.artistId ?? a?.artistId)}
-      ownerCoverId={artist.data?.coverId}
+      ownerCoverId={artistId && !a?.fromPhone ? (lagret ?? artist.data)?.coverId : undefined}
       sourceId={a?.sourceId}
       tracks={song ? [song] : a?.tracks}
       numbered

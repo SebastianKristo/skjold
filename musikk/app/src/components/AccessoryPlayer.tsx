@@ -16,14 +16,14 @@ export function AccessoryPlayer() {
   const colors = useFarger();
   const placement = NativeTabs.BottomAccessory.usePlacement();
   const t = usePlayerValue((s) => s.queue[s.index]);
-  const playing = usePlayerValue((s) => s.playing);
+  const playing = usePlayerValue((s) => s.visPause);
   if (!t) return null;
   const inline = placement === 'inline';
   return (
     <SveipbarMini key={t.id} style={{ flex: 1 }}>{avbryt => (
       <View style={s.row}>
         <Pressable style={s.main} onPress={avbryt ?? (() => åpneSpiller())} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
-          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={inline ? 28 : 34} rounded={inline ? 14 : 8} />
+          <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={inline ? 28 : 34} rounded={inline ? 14 : 8} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <T weight="semibold" size={inline ? 13 : 14} numberOfLines={1}>{t.title}</T>
             {inline ? null : <T size={12} color={colors.textDim} numberOfLines={1}>{t.artist}</T>}

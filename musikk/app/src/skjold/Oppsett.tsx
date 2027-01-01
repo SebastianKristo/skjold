@@ -5,18 +5,8 @@ import { Icon, type IconName } from '../components/Icon';
 import { showMenu } from '../components/Menu';
 import { Pressable } from '../components/Trykk';
 import { T } from '../components/ui';
-import { colors, lyseFarger } from '../theme';
 import { Linje, Seksjon } from './ui';
 import type { Felt } from './skjerm';
-
-const gull = colors.gold;
-const farger: Record<string, string> = {
-  waves: colors.gold, moon: '#A8A2FF', speaker: colors.teal, radio: colors.accent, settings: '#8AB8FF',
-};
-// Samme farger, mørke nok til å leses på lys bakgrunn.
-const lyse: Record<string, string> = {
-  waves: lyseFarger.gold, moon: '#5B4FC7', speaker: lyseFarger.teal, radio: lyseFarger.accent, settings: '#1F5FA8',
-};
 
 type Rad = { navn: string; info: string; ikon: IconName; innhold: ReactNode };
 export function Oppsettmeny({ rader }: { rader: Rad[] }) {
@@ -26,10 +16,10 @@ export function Oppsettmeny({ rader }: { rader: Rad[] }) {
   // Behold panelene slik at oppdateringer og ulagrede valg overlever et menybytte.
   const [besokt, settBesokt] = useState<string[]>([]);
   return <View style={{ marginTop: 24 }}>
-    <T size={22} weight="bold" style={{ marginHorizontal: 20, marginBottom: 12 }}>Lyd og oppsett</T>
+    <T size={19} weight="bold" style={{ marginHorizontal: 20, marginBottom: 12 }}>Flere innstillinger</T>
     {rader.map(({ navn, info, ikon, innhold }, i) => {
       const vis = apen === navn;
-      const farge = (colors.lys ? lyse : farger)[ikon] ?? colors.gold;
+      const farge = colors.gold;
       return <View key={navn} style={{ marginBottom: vis ? 16 : 2 }}>
         <View style={{ marginHorizontal: 16 }}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => {
@@ -39,7 +29,7 @@ export function Oppsettmeny({ rader }: { rader: Rad[] }) {
             (vis || !i || rader[i-1]?.navn === apen) && s.topp,
             (vis || i === rader.length-1 || rader[i+1]?.navn === apen) && s.bunn,
             vis && { backgroundColor: farge + '1F' }]}>
-            <View style={[s.ikon, { backgroundColor: vis ? farge : farge + '20' }]}><Icon name={ikon} color={vis ? colors.bgDeep : farge} /></View>
+            <View style={[s.ikon, { backgroundColor: vis ? farge : farge + '20' }]}><Icon name={ikon} size={19} color={vis ? colors.bgDeep : farge} /></View>
             <View style={{ flex: 1, gap: 3 }}>
               <T size={15} weight="semibold">{navn}</T>
               <T size={12} color={colors.textDim}>{info}</T>
@@ -68,7 +58,7 @@ export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Fe
   return <Seksjon tittel={tittel}>{felt.map(({ id, navn, verdi, valg, verdier, hint }, i) => {
     const skille = i > 0 && s.skille;
     if (typeof verdi === 'boolean') return <View key={id} style={skille}><Linje tittel={navn} under={hint}>
-      <Switch accessibilityLabel={navn} disabled={venter} trackColor={{ true: gull }} value={verdi} onValueChange={on => void lagre(id, on)} />
+      <Switch accessibilityLabel={navn} disabled={venter} trackColor={{ true: colors.gold }} value={verdi} onValueChange={on => void lagre(id, on)} />
     </Linje></View>;
     const label = valg[verdier.indexOf(verdi)] ?? 'Fra enheten';
     return <Pressable key={id} disabled={venter} accessibilityRole="button" accessibilityLabel={navn + ', ' + label} style={[s.rad, skille, { minHeight: 44 }]}
@@ -92,5 +82,5 @@ const useStil = lagStil(colors => StyleSheet.create({
   topp: { borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   bunn: { borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   pil: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
-  ikon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  ikon: { flexShrink: 0, width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 }));

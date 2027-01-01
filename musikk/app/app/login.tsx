@@ -79,15 +79,16 @@ export default function Login() {
   const rolig = useReducedMotion();
   const mork = useColorScheme() !== 'light' || skrivebord;
   const f = skrivebord ? { ...farger(true), ark: '#101012', knapp: '#ff7866', felt: '#1a1a1b', kant: '#494448', dempet: '#b3afb1' } : farger(mork);
-  // Delene som bare finnes i mørk drakt, får en mørk flate i lyst tema, slik at teksten kan leses.
-  const flate = mork ? undefined : { backgroundColor: '#202127', borderRadius: 22, paddingHorizontal: 6 };
   const { width, height, fontScale } = useWindowDimensions();
   const { delt: wide, polstring, felt, kant, gap } = fjordBrett(width, height, fontScale);
   const fraEnhet = Platform.OS === 'web' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('enhet');
   const lagret = innlogging.lagret();
   const kobleOs = Platform.OS !== 'web' && lagret.skjoldOs;
   const known = (fraEnhet || lagret.kjent) && Boolean(lagret.server) && !kobleOs;
-  const [step, setStep] = useState<Step>(known ? 'login' : 'welcome');
+  // Det første skjermbildet endres bare når nettversjonen allerede har en server.
+  const direkte = skrivebord && !!lagret.fast;
+  const [step, setStep] = useState<Step>(known || direkte ? 'login' : 'welcome');
+  const [visning, vis] = useState<'valg' | 'passord' | 'mobil'>('valg');
   const [inngang, setInngang] = useState<'velkomst' | 'valg' | 'adresse'>(kobleOs ? 'valg' : 'velkomst');
   const [url, setUrl] = useState(lagret.server || lagret.fast);
   // To adresser: lokal (hjemme, funnet automatisk) og ekstern (ute, bak Cloudflare).
@@ -96,7 +97,7 @@ export default function Login() {
   const [found, setFound] = useState<{ url: string; version?: string }[]>([]);
   const [scanning, setScanning] = useState(false);
   const [sok, setSok] = useState(0);
-  const [server, setServer] = useState<Server | null>(known ? { url: lagret.server } : null);
+  const [server, setServer] = useState<Server | null>(known ? { url: lagret.server } : direkte ? { url: lagret.fast } : null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -319,11 +320,18 @@ export default function Login() {
 
   // Nettversjonen står alt på Musikk-serveren. Der er dette siden «Bruk lokal server», uten adressefelt.
   const paaServeren = Platform.OS === 'web' && !!lagret.fast;
+  const valg = skrivebord && skjoldOn && visning === 'valg';
+  const mobil = skrivebord && visning === 'mobil';
+  // Et sent svar om Skjold skal ikke fjerne et lokalt felt med fokus.
+  const beholdFelt = () => { if (skrivebord) vis('passord'); };
+  // En feil hører til måten den oppsto på, og følger ikke med til neste.
+  const bytt = (v: typeof visning) => { setError(''); vis(v); };
+  const passord = !skrivebord || (!mobil && !valg);
   const loginStep = (
-    <View style={{ gap: skrivebord ? 12 : 14 }}>
+    <View style={{ gap: skrivebord ? (height <= 700 ? 7 : 11) : 14 }}>
       <View style={{ marginBottom: 6 }}>
-        <T weight="extrabold" size={skrivebord ? 39 : paaServeren ? 28 : 32} style={{ letterSpacing: -1 }}>{paaServeren ? 'Bruk lokal server' : 'Logg inn'}</T>
-        {paaServeren ? <T color={colors.textDim} size={16} style={{ marginTop: 8, lineHeight: 23 }}>Koble rett til {title}-serveren din, uten Skjold-konto.</T> : null}
+        <T weight="extrabold" size={skrivebord ? (height <= 700 ? 28 : 36) : paaServeren ? 28 : 32} style={{ letterSpacing: -1 }}>{skrivebord ? (mobil ? 'Bruk mobilen' : passord && skjoldOn ? 'Lokal konto' : 'Logg inn') : paaServeren ? 'Bruk lokal server' : 'Logg inn'}</T>
+        {paaServeren && !skrivebord ? <T color={colors.textDim} size={16} style={{ marginTop: 8, lineHeight: 23 }}>Koble rett til {title}-serveren din, uten Skjold-konto.</T> : null}
         {server ? (
           <Pressable onPress={() => go('server')} style={[s.serverChip, { backgroundColor: f.pille }]} accessibilityRole="button" accessibilityLabel="Bytt server">
             <View style={s.okDot} />
@@ -333,19 +341,24 @@ export default function Login() {
           </Pressable>
         ) : null}
       </View>
-      {skjoldOn ? (
+      {skjoldOn && (!skrivebord || valg) ? (
         <>
           {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
           {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
             <>
           <SkjoldLoginKnapp onPress={() => void skjoldLogin()} deaktivert={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
-            <FjordValg velg={m => void skjoldLogin(m === 'passkey', m)} opptatt={busy} />
+          {skrivebord ? <div className="fp-metoder"><FjordValg velg={m => void skjoldLogin(m === 'passkey', m)} opptatt={busy} /></div> : <FjordValg velg={m => void skjoldLogin(m === 'passkey', m)} opptatt={busy} />}
             </>
-          <SkjoldEller gap={14} farge={colors.textFaint} />
+          <SkjoldEller tekst={skrivebord ? 'eller' : undefined} gap={14} farge={colors.textFaint} />
         </>
       ) : null}
+      {valg && <button className="fp-valg" disabled={busy} onClick={() => bytt('passord')}>
+        <Icon name="person" size={17} />Brukernavn og passord
+      </button>}
+      {passord && <>
       <Field
         icon="person"
+        onFocus={beholdFelt}
         value={username}
         onChangeText={setUsername}
         placeholder="Brukernavn"
@@ -358,6 +371,7 @@ export default function Login() {
       />
       <Field
         icon="lock"
+        onFocus={beholdFelt}
         value={password}
         onChangeText={setPassword}
         placeholder="Passord"
@@ -368,8 +382,9 @@ export default function Login() {
         onSubmitEditing={() => submit()}
         accessibilityLabel="Passord"
       />
+      </>}
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
-      {skjoldOn ? (
+      {passord && (skjoldOn ? (
         <>
           <PrimaryButton title="Logg inn" onPress={() => submit()} busy={busy} disabled={!password} />
           {PASSKEYS ? (
@@ -388,11 +403,21 @@ export default function Login() {
             </Pressable>
           ) : null}
         </>
-      )}
-      {Platform.OS === 'web' && server ? <View style={[{ marginTop: 8 }, flate]}><QrLogin size={skrivebord ? (width < 940 ? 96 : 116) : undefined} serverUrl={server.url} /></View> : null}
-      <T size={12} color={colors.textFaint} style={{ textAlign: 'center', marginTop: 4 }}>
+      ))}
+      {skrivebord && server && !mobil && <button className="fp-valg" disabled={busy} onClick={() => bytt('mobil')}>
+        <Icon name="phone" size={17} />Logg inn med mobilen
+      </button>}
+      {mobil && server && <div className="fp-qr-aktiv">
+        <QrLogin key={server.url} size={width < 940 ? 116 : 152} serverUrl={server.url} />
+      </div>}
+      {passord && <T size={12} color={colors.textFaint} style={{ textAlign: 'center', marginTop: 4 }}>
         Brukere lages av den som eier serveren, under Innstillinger → Brukere.
-      </T>
+      </T>}
+      {skrivebord && (mobil || (passord && skjoldOn)) && (
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => bytt('valg')} style={s.lenke}>
+          <T size={14} color={f.dempet}>Tilbake til innlogging</T>
+        </Pressable>
+      )}
     </View>
   );
 
@@ -490,9 +515,15 @@ export default function Login() {
               demo={known && Platform.OS === 'web' ? () => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); } : undefined} opptatt={busy || finner} />
           </View>
         )}
-        <Kontoramme demo={known ? () => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); } : undefined} opptatt={busy || finner}>
+        <Kontoramme opptatt={busy || finner}
+          aktiv={step === 'server' ? 'server' : 'login'}
+          server={step !== 'code' ? () => go('server') : undefined}
+          login={() => { bytt('valg'); if (step !== 'login') go('login'); }}
+          meny={step !== 'code' ? () => { setInngang('valg'); go('welcome'); } : undefined}
+          lokal={LAN_SOK && step !== 'code' ? () => router.push('/skjold' as never) : undefined}
+          demo={step !== 'code' ? () => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); } : undefined}>
         <Animated.View style={[skrivebord ? { gap: 14 } : { width: outerW, alignSelf: 'center', paddingHorizontal: wide ? 0 : 4, paddingTop: 22, gap: 14 }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {(!skrivebord || step === 'code') && <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             {tilbake ? (
               <Pressable onPress={() => go(step === 'code' ? 'login' : step === 'login' && !lagret.fast ? 'server' : 'welcome')} style={[s.pille, { borderColor: f.kant, backgroundColor: f.pille }]} accessibilityRole="button">
                 <Pil farge={f.blekk} venstre />
@@ -505,14 +536,19 @@ export default function Login() {
                 <T weight="semibold" size={15}>Server</T>
               </Pressable>
             ) : null}
-          </View>
+          </View>}
           {panel}
+          {known && innlogging.kanUtenServer && step === 'login' ? (
+            <Pressable onPress={() => { Keyboard.dismiss(); void innlogging.utenServer().catch(() => setError('Kunne ikke lagre valget. Prøv igjen.')); }} disabled={busy} accessibilityRole="button" style={s.lenke}>
+              <T size={15} weight="semibold">Bruk uten server</T>
+            </Pressable>
+          ) : null}
           {known && Platform.OS === 'ios' && step === 'login' ? (
             <Pressable onPress={() => { Keyboard.dismiss(); void innlogging.demo().catch(() => visDemo(true)); }} disabled={busy} accessibilityRole="button" style={s.lenke}>
               <T size={14} color={f.dempet}>Prøv demo</T>
             </Pressable>
           ) : null}
-          {LAN_SOK && step !== 'code' ? (
+          {!skrivebord && LAN_SOK && step !== 'code' ? (
             <Pressable accessibilityRole="button" disabled={busy || finner}
               onPress={() => router.push('/skjold' as never)} style={s.lokal}>
               <Icon name="speaker" size={22} color={colors.gold} />

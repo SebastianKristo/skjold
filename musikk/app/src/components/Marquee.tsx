@@ -1,3 +1,4 @@
+import { useReduceMotion } from '../motion';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { T } from './ui';
@@ -12,7 +13,8 @@ export function Marquee({ children, style, containerStyle, ...text }: ComponentP
   const [boxW, setBoxW] = useState(0);
   const [textW, setTextW] = useState(0);
   const x = useRef(new Animated.Value(0)).current;
-  const overflow = textW > boxW + 1 && boxW > 0;
+  const rolig = useReduceMotion();
+  const overflow = !rolig && textW > boxW + 1 && boxW > 0;
 
   useEffect(() => {
     x.setValue(0);
@@ -30,7 +32,7 @@ export function Marquee({ children, style, containerStyle, ...text }: ComponentP
   return (
     <View style={[s.box, containerStyle]} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
       {/* Måler hele bredden uten å bryte linja */}
-      <View style={s.measure} pointerEvents="none">
+      <View style={s.measure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
         <T {...text} style={style} numberOfLines={1} onLayout={(e) => setTextW(e.nativeEvent.layout.width)}>{children}</T>
       </View>
       {overflow ? (

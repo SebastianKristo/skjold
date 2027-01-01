@@ -1,25 +1,30 @@
+import { anbefalt } from '../../../src/musikkvalg';
 import { filterkant } from '../../../src/filterkant';
 import { lagStil, useFarger } from '../../../src/tema';
 import { albumRutenett, quickGrid } from '../../../src/brettLayout';
 import { AndroidTopBarVisible, useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
 import { pickPlaylist } from '../../../src/pickPlaylist';
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getItem, setItem } from '../../../src/storage';
 import { showMenu } from '../../../src/components/Menu';
 import { setWidgetRecent, setWidgetEpisode } from '../../../src/widgets';
 import { Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { api, ApiError } from '../../../src/api';
+import { hentHjem } from '../../../src/hjemStart';
+import { api } from '../../../src/api';
 import { greeting, useIsWide, useLibraryPage, useQuery } from '../../../src/hooks';
 import { Screen } from '../../../src/components/Screen';
+import { useVisRing } from '../../../src/components/Avatar';
+import { SkjoldRing, ringInner } from '../../../src/components/SkjoldRing';
 import { markMonthlyRecapSeen, recapUrl, usePendingMonthlyRecap } from '../../../src/monthlyRecap';
 import { Glass } from '../../../src/components/Glass';
-import { AlbumCard, AlbumRow } from '../../../src/components/media';
+import { AlbumCard, AlbumRow, TrackRow } from '../../../src/components/media';
 import { Chip, Cover, ErrorView, IconButton, Loading, SectionHeader, T } from '../../../src/components/ui';
 import type { Track } from '../../../src/types';
+import { spillFraHjem } from '../../../src/hjemSpill';
 import { player, usePlayer, useCurrentId, usePlayerValue } from '../../../src/player';
 import { menuProps } from '../../../src/components/media';
 import { Icon } from '../../../src/components/Icon';
@@ -32,7 +37,7 @@ import { NowShelf } from '../../../src/components/NowShelf';
 import { Hyller } from '../../../src/components/Hyllevern';
 import { LokaleEnheter } from '../../../src/components/LokaleEnheter';
 import { useUtenServer } from '../../../src/useUtenServer';
-import { harHjem, lokaleLister, ryddLister } from '../../../src/utenServer';
+import { lokaleLister, ryddLister } from '../../../src/utenServer';
 import { OFFLINE_SUPPORTED, useOffline } from '../../../src/offline';
 import { episodeMenu } from '../../../src/components/Podcast';
 import { episodeTrack } from '../../../src/podcast';
@@ -40,23 +45,98 @@ import { oppstart } from '../../../src/oppstart';
 
 type Filter = 'alt' | 'nye' | 'mest' | 'tilfeldig';
 
+/** Forbokstaven din ved «Hør på nytt», med Skjold-ringen i en Skjold-økt. Like stor med og uten ring. */
+function MinForbokstav({ navn }: { navn: string }) {
+  const s = useStil();
+  const ring = useVisRing(api.user);
+  const px = ring ? ringInner(52) : 52;
+  const sirkel = (
+    <LinearGradient colors={['#FFC247', '#FF6B5A', '#9B5CF6']} style={[s.avatar, ring && { width: px, height: px, borderRadius: px / 2 }]}>
+      <T weight="extrabold" size={20} color="#0B0B0C">{navn.slice(0, 1).toUpperCase()}</T>
+    </LinearGradient>
+  );
+  return ring ? <SkjoldRing size={52}>{sirkel}</SkjoldRing> : sirkel;
+}
+
 export default function Home() {
+  return api.lokal ? <TelefonHjem /> : <ServerHjem />;
+}
+
+/** Hjem uten server: det du har spilt og lagret på telefonen, og mer i samme stil. */
+function TelefonHjem() {
   const s = useStil();
   const colors = useFarger();
-  const home = useLibraryPage('home', async () => {
-    const svar = await api.home();
-    if (!harHjem(svar)) throw new ApiError(502, 'Serveren ga et ufullstendig svar.');
-    return svar;
-  });
+  const wide = useIsWide();
+  const rail = useContext(AndroidTopBarVisible);
+  const contentW = useContentWidth();
+  const grid = quickGrid(contentW, Platform.OS === 'android', Platform.OS === 'android' ? rail : wide);
+  const home = useLibraryPage('home', hentHjem);
+  // Hent på nytt når du kommer tilbake, så det du nettopp spilte, står øverst.
+  useFocusEffect(useCallback(() => { home.reload(); }, [home.reload]));
+  // En sang lagres som spilt når den neste starter.
+  const naa = useCurrentId();
+  useEffect(() => { const ur = setTimeout(() => home.reload(), 800); return () => clearTimeout(ur); }, [naa, home.reload]);
+  const spilt = home.data?.quickTracks ?? [];
+  const lister = home.data?.playlists ?? [];
+  const forst = spilt[0];
+  const mer = useQuery(() => (forst ? api.mix(forst).then((r) => r.tracks.slice(0, 20)) : Promise.resolve([])), [forst?.id]);
+  const size = wide ? 200 : 136;
+  const klar = Platform.OS === 'ios' && !oppstart.klar() ? <View collapsable={false} style={{ height: 0 }} onLayout={() => oppstart.meldKlar()} /> : null;
+  useEffect(() => { if (Platform.OS !== 'ios') oppstart.meldKlar(); }, []);
+  return (
+    <Screen title={greeting()} brand omslagslys onRefresh={() => { home.reload(); mer.reload(); }} refreshing={false}>
+      {klar}
+      <Filterrad>
+        <Chip stortTreff label="Søk" onPress={() => goTab('search')} />
+        <Chip stortTreff label="Favoritter" onPress={() => go('/favorites')} />
+        <Chip stortTreff label="Nylig spilt" onPress={() => go('/history')} />
+        <Chip stortTreff label="Skjold" onPress={() => router.navigate('/skjold' as never)} />
+      </Filterrad>
+      {home.data && !spilt.length && !lister.length ? (
+        <View style={{ padding: 24, gap: 12 }}>
+          <T weight="bold" size={20}>Finn en sang å starte med</T>
+          <T color={colors.textDim} style={{ lineHeight: 21 }}>Søk i YouTube Music. Det du spiller, merker med stjerne og legger i spillelister, lagres på telefonen.</T>
+          <Pressable onPress={() => goTab('search')} style={s.linkBtn} accessibilityRole="button">
+            <T weight="bold" color={colors.bgDeep}>Søk etter musikk</T>
+          </Pressable>
+        </View>
+      ) : null}
+      {spilt.length ? <QuickPages grid={grid} tracks={spilt} extras={[]} /> : null}
+      {lister.length ? (
+        <Shelf wide={wide} title="Spillelister">
+          {lister.map((p) => (
+            <Pressable key={p.id} onPress={() => go(`/playlist/${encodeURIComponent(p.id)}`)} style={{ width: size }} accessibilityRole="button">
+              <Cover coverId={p.coverId} seed={p.id} size={size} rounded={8} />
+              <T weight="bold" size={13} numberOfLines={2} style={{ marginTop: 8 }}>{p.name}</T>
+              <T size={12} color={colors.textDim}>{p.trackCount === 1 ? '1 sang' : `${p.trackCount ?? 0} sanger`}</T>
+            </Pressable>
+          ))}
+        </Shelf>
+      ) : null}
+      <ChartsShelf size={size} />
+      {mer.data?.length ? (
+        <>
+          <SectionHeader kicker={`Fordi du hørte på ${forst!.title}`} title="Mer i samme stil" />
+          {mer.data.map((t, i) => <TrackRow key={t.id} track={t} onPress={() => void player.playList(mer.data!, i)} />)}
+        </>
+      ) : null}
+    </Screen>
+  );
+}
+
+function ServerHjem() {
+  const s = useStil();
+  const colors = useFarger();
+  const home = useLibraryPage('home', hentHjem);
   const [filter, setFilter] = useState<Filter>('alt');
   const wide = useIsWide();
   const utenServer = useUtenServer(home);
-  const pods = useQuery(async () => ryddLister(await api.podcasts().catch(() => null), ['inProgress', 'latest']), [api.serverUrl]);
+  const pods = useLibraryPage('home:podcasts', async () => ryddLister(await api.podcasts().catch(() => null), ['inProgress', 'latest']));
   // «Akkurat nå»: lister etter vær og tid på døgnet (eldre servere uten dette: ingenting vises).
-  const now = useQuery(async () => {
+  const now = useLibraryPage('home:now', async () => {
     const svar = ryddLister(await api.now().catch(() => null), ['lister']);
     return svar && { ...svar, lister: svar.lister.map((l) => ryddLister(l, ['tracks'])!) };
-  }, [api.serverUrl]);
+  });
   useEffect(() => setWidgetEpisode(pods.data?.latest), [pods.data?.latest]);
   const newEps = [...(pods.data?.inProgress ?? []), ...(pods.data?.latest ?? []).filter((e) => !pods.data?.inProgress.some((x) => x.guid === e.guid))].slice(0, 12);
   const contentW = useContentWidth();
@@ -72,9 +152,20 @@ export default function Home() {
     const h = ryddLister(home.data, ['quickTracks', 'jumpBackIn', 'favoriteArtists', 'likedAlbums', 'forgotten', 'recentlyAdded', 'mostPlayed', 'random', 'playlists']);
     return h && { ...h, moreLike: h.moreLike?.artist && Array.isArray(h.moreLike.albums) ? h.moreLike : null };
   }, [home.data]);
+  // Vent med å montere kort under første skjerm på iPhone. Data hentes som før.
+  const [visAlleHyller, settVisAlleHyller] = useState(() =>
+    Platform.OS !== 'ios' || Platform.isPad || oppstart.ferdig());
+  useEffect(() => {
+    if (!visAlleHyller) return oppstart.etter(() => settVisAlleHyller(true));
+  }, [visAlleHyller]);
   // Startbildet slippes når Hjem har noe å vise.
   const harNoe = Boolean(d || home.error || utenServer);
-  useEffect(() => { if (harNoe) oppstart.meldKlar(); }, [harNoe]);
+  useEffect(() => { if (Platform.OS !== 'ios' && harNoe) oppstart.meldKlar(); }, [harNoe]);
+  // Signalet kommer fra den monterte visningen, ikke fra dataene alene.
+  const klar = Platform.OS === 'ios' && !oppstart.klar()
+    ? <View key={harNoe ? 'innhold' : 'venter'} collapsable={false} style={{ height: 0 }}
+        onLayout={() => harNoe ? oppstart.meldKlar() : oppstart.meldRamme()} />
+    : null;
   // Det du spiller mest først, fylt opp med nylig lagt til og tilfeldige: 3 sider à 6 (som YT Music).
   const skjulte = useSkjulte();
   const quick = useMemo(() => fyllRuter(d?.quickTracks ?? [], [
@@ -87,9 +178,7 @@ export default function Home() {
   const me = api.user;
   const myName = me?.displayName || me?.username || '';
   const avatar = myName ? (
-    <LinearGradient colors={['#FFC247', '#FF6B5A', '#9B5CF6']} style={s.avatar}>
-      <T weight="extrabold" size={20} color="#0B0B0C">{myName.slice(0, 1).toUpperCase()}</T>
-    </LinearGradient>
+    <MinForbokstav navn={myName} />
   ) : undefined;
   const albums = (list: typeof d extends undefined ? never : NonNullable<typeof d>['recentlyAdded']) =>
     list.map((a) => <AlbumCard key={a.id} album={a} size={loddrett ? ruter.size : cardSize} />);
@@ -104,10 +193,10 @@ export default function Home() {
 
   const lister = useLibraryPage('playlists', () => api.playlists());
   const lists = { ...lister, data: useMemo(() => ryddLister(lister.data, ['playlists']), [lister.data]) };
-  const [listId, setListId] = useState<string | null>(null);
-  useEffect(() => { getItem('klang.homePlaylist').then((v) => v && setListId(v)); }, []);
-  const chosen = lists.data?.playlists.find((p) => p.id === listId) ?? lists.data?.playlists.find((p) => (p.trackCount ?? 0) > 0);
-  const list = useQuery(() => (chosen ? api.playlist(chosen.id) : Promise.resolve(null)), [chosen?.id, api.serverUrl]);
+  const [listId, setListId] = useState<string | null>();
+  useEffect(() => { getItem('klang.homePlaylist').then(v => setListId(old => old ?? v ?? null)).catch(() => setListId(old => old ?? null)); }, []);
+  const chosen = listId === undefined ? undefined : lists.data?.playlists.find((p) => p.id === listId) ?? lists.data?.playlists.find((p) => (p.trackCount ?? 0) > 0);
+  const list = useLibraryPage(JSON.stringify(['home:playlist', chosen?.id]), () => api.playlist(chosen!.id), !!chosen);
   const myList = list.data?.tracks?.length ? list.data : null;
   const chooseList = () => pickPlaylist({
     title: 'Din spilleliste på Hjem',
@@ -117,7 +206,7 @@ export default function Home() {
   // Spillelistene blant snarveiene: de du har valgt (trykk på ≡-merket for å bytte), ellers de tre første.
   const [quickIds, setQuickIds] = useState<string[] | null>(null);
   useEffect(() => { getItem('klang.quickPlaylists').then((v) => { try { if (v) setQuickIds(JSON.parse(v)); } catch { /* ugyldig */ } }); }, []);
-  const allLists = lists.data?.playlists ?? [];
+  const allLists = lists.data?.playlists ?? d?.playlists ?? [];
   const quickLists = quickIds
     ? [...quickIds.map((id) => allLists.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => Boolean(p)), ...allLists.filter((p) => !quickIds.includes(p.id))].slice(0, 3)
     : allLists.slice(0, 3);
@@ -140,6 +229,7 @@ export default function Home() {
   const oppdater = () => { home.reload(); now.reload(); pods.reload(); lists.reload(); list.reload(); };
   if (utenServer) return (
     <Screen title={greeting()} brand omslagslys onRefresh={oppdater} refreshing={home.loading}>
+      {klar}
       <LokalHjem grid={grid} wide={wide} size={cardSize} venter={home.loading} igjen={oppdater} />
     </Screen>
   );
@@ -151,6 +241,7 @@ export default function Home() {
       brand
       omslagslys
     >
+      {klar}
       <Filterrad>
         <Chip stortTreff label="Alt" active={filter === 'alt'} onPress={() => setFilter('alt')} />
         {/* «Nytt» har ikke lenger egen fane på mobil (Skjold fikk plassen). Den åpnes herfra. */}
@@ -188,11 +279,19 @@ export default function Home() {
         <QuickPages key={`${grid.columns}-${grid.rowsPer}`} tracks={quick} extras={quickExtras} onSwap={swapQuick} grid={grid} />
       ) : null}
 
-      {d && filter === 'alt' ? <NowShelf data={now.data} wide={wide} size={cardSize} /> : null}
+      {d && filter === 'alt' && now.loading && now.data === undefined ? (
+        <Shelf wide={wide} kicker="Etter tiden på døgnet" title="Akkurat nå">
+          {[0, 1, 2].map(i => <View key={i} style={{ backgroundColor: colors.surface2, borderRadius: 16,
+            width: Math.round(cardSize * 1.6), height: Math.round(Math.round(cardSize * 1.6) * 0.62) }} />)}
+        </Shelf>
+      ) : d && filter === 'alt' ? <NowShelf data={now.data} wide={wide} size={cardSize} /> : null}
 
+      </Hyller>
+      {visAlleHyller || !quick.length || filter !== 'alt' ? (
+      <Hyller innhold={d}>
       {d && filter === 'alt' && myList ? (
         <Shelf wide={wide} kicker="Din spilleliste" title={myList.name} action="Bytt" onAction={chooseList}>
-          {myList.tracks.slice(0, 20).map((t, i) => <SongCard key={`${t.id}-${i}`} track={t} size={cardSize} onPress={() => player.playList(myList.tracks, i)} />)}
+          {myList.tracks.slice(0, 20).map((t, i) => <SongCard key={`${t.id}-${i}`} track={t} size={cardSize} onPress={() => spillFraHjem(myList.tracks, i)} />)}
           <Pressable onPress={() => go(`/playlist/${encodeURIComponent(myList.id)}`)} style={{ width: cardSize, height: cardSize, borderRadius: 12, backgroundColor: `rgba(${colors.blekk},0.07)`, alignItems: 'center', justifyContent: 'center', gap: 6 }} accessibilityRole="button">
             <Icon name="chevronRight" size={26} />
             <T size={13} weight="semibold">Hele lista</T>
@@ -205,13 +304,13 @@ export default function Home() {
       ) : null}
       {d && filter === 'alt' && d.forgotten?.length ? (
         <Shelf wide={wide} kicker="Lenge siden sist" title="Glemte favoritter" action="Spill alle" onAction={() => player.playList(d.forgotten!, 0)}>
-          {d.forgotten.map((t, i) => <SongCard key={t.id} track={t} size={cardSize} onPress={() => player.playList(d.forgotten!, i)} />)}
+          {d.forgotten.map((t, i) => <SongCard key={t.id} track={t} size={cardSize} onPress={() => spillFraHjem(d.forgotten!, i)} />)}
         </Shelf>
       ) : null}
       {d && filter === 'alt' && newEps.length ? (
         <Shelf wide={wide} kicker="Podkaster" title="Nye episoder" action="Mer" onAction={() => goTab('podcasts')}>
           {newEps.map((e) => (
-            <Pressable key={e.guid} onLongPress={() => episodeMenu(e)} onPress={() => player.playList([episodeTrack(e)], 0)} style={{ width: cardSize }} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
+            <Pressable key={e.guid} onLongPress={() => episodeMenu(e)} onPress={() => spillFraHjem([episodeTrack(e)], 0)} style={{ width: cardSize }} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
               <Cover coverId={e.image} seed={e.feedUrl} size={cardSize} rounded={8} />
               {e.progress && !e.progress.completed && e.durationSec ? (
                 <View style={s.epTrack}><View style={[s.epFill, { width: `${Math.min(100, (e.progress.positionSec / e.durationSec) * 100)}%` }]} /></View>
@@ -252,9 +351,10 @@ export default function Home() {
         <Shelf grid={loddrett ? { gap: ruter.gap, onWidth: settAlbumBredde } : undefined} wide={wide} kicker="Siste 90 dager" title="Mest spilt">{albums(d.mostPlayed)}</Shelf>
       ) : null}
       {d && (filter === 'alt' || filter === 'tilfeldig') && d.random.length ? (
-        <Shelf grid={loddrett ? { gap: ruter.gap, onWidth: settAlbumBredde } : undefined} wide={wide} kicker="Fra fellesskapet" title="Anbefalt i dag" action="Nye forslag" onAction={home.reload}>{albums(d.random)}</Shelf>
+        <Shelf grid={loddrett ? { gap: ruter.gap, onWidth: settAlbumBredde } : undefined} wide={wide} kicker="Fra biblioteket" title="Anbefalt i dag" action="Nye forslag" onAction={home.reload}>{albums(anbefalt(d.random,[...(d.favoriteArtists ?? []).map(a=>a.name), ...(d.quickTracks ?? []).map(t=>t.artist)]))}</Shelf>
       ) : null}
       </Hyller>
+      ) : null}
       {d && !d.recentlyAdded.length && !d.random.length ? (
         <View style={{ padding: 24, gap: 12 }}>
           <T weight="bold" size={18}>Ingen musikk ennå</T>
@@ -269,6 +369,19 @@ export default function Home() {
 }
 
 function Filterrad({ children }: { children: React.ReactNode }) {
+  const s = useStil();
+  if (Platform.OS === 'web') return <FilterradMedPil>{children}</FilterradMedPil>;
+  return (
+    <View style={{ marginBottom: -4 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+// Behold knappen der man også må kunne bla med mus.
+function FilterradMedPil({ children }: { children: React.ReactNode }) {
   const colors = useFarger();
   const s = useStil();
   const rad = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -378,7 +491,7 @@ function QuickPages({ tracks, extras, grid, onSwap }: { tracks: Track[]; extras:
               <View key={ri} style={{ flexDirection: 'row', gap }}>
                 {p.slice(ri * columns, (ri + 1) * columns).map((t, plass) => ('kind' in t
                   ? <CollectionTile key={`${t.kind}-${t.id}`} item={t} size={tile} onSwap={t.kind === 'playlist' ? onSwap : undefined} />
-                  : <QuickTile key={plass} track={t} size={tile} onPress={() => player.playList(tracks, Math.max(0, tracks.indexOf(t)))} />))}
+                  : <QuickTile prioriter={i === 0} key={plass} track={t} size={tile} onPress={() => spillFraHjem(tracks, Math.max(0, tracks.indexOf(t)))} />))}
               </View>
             ))}
           </View>
@@ -422,7 +535,7 @@ function CollectionTile({ item, size, onSwap }: { item: QuickExtra; size: number
 }
 
 /** En sang: trykk spiller den med en gang (resten av snarveiene følger i køen), hold for meny. */
-type QuickTileProps = { track: Track; size: number; onPress: () => void };
+type QuickTileProps = { prioriter: boolean; track: Track; size: number; onPress: () => void };
 function QuickTile(p: QuickTileProps) {
   const rolig = useReduceMotion();
   const v = useRef(new Animated.Value(1)).current;
@@ -479,7 +592,7 @@ function SpillerBolge() {
   );
 }
 
-function QuickTileInner({ track, size, onPress }: QuickTileProps) {
+function QuickTileInner({ prioriter, track, size, onPress }: QuickTileProps) {
   const s = useStil();
   const colors = useFarger();
   const current = useCurrentId() === track.id;
@@ -492,7 +605,7 @@ function QuickTileInner({ track, size, onPress }: QuickTileProps) {
       accessibilityRole="button"
       accessibilityLabel={`${playing ? 'Spiller nå' : 'Spill'} ${track.title} av ${track.artist}`}
     >
-      <Cover coverId={track.coverId} seed={track.albumId ?? track.id} size={size} rounded={10} />
+      <Cover priority={prioriter ? 'high' : 'low'} coverId={track.coverId} seed={track.albumId ?? track.id} size={size} rounded={10} />
       {/* Bare tekst over en mørk toning nederst, så navnet er lesbart på alle omslag */}
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.61)', 'rgba(0,0,0,0.83)']} locations={[0, 0.52, 1]} style={s.tileShade} pointerEvents="none" />
       <View style={s.tileLabel}>

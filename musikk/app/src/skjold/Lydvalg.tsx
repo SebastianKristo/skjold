@@ -14,8 +14,8 @@ const ikoner: Record<string, IconName> = {
 export const kildeIkon = (id: string) => ikoner[id] ?? 'devices';
 
 type Valg = { id: string; navn: string; ikon?: IconName; velg: () => void };
-export function Lydvalg({ tittel, aktiv, valg, children, info }: {
-  tittel: string; aktiv: string; valg: Valg[]; children?: ReactNode; info?: string;
+export function Lydvalg({ tittel, aktiv, valg, children, info, kompakt }: {
+  tittel: string; aktiv: string; valg: Valg[]; children?: ReactNode; info?: string; kompakt?: boolean;
 }) {
   const s = useStil();
   const colors = useFarger();
@@ -24,9 +24,12 @@ export function Lydvalg({ tittel, aktiv, valg, children, info }: {
   const navn = valg.find(v => v.id === aktiv)?.navn ?? 'Egendefinert';
   const lukk = () => vis(false);
   return <>
-    <Pressable style={children ? s.flis : s.valg} disabled={!valg.length} accessibilityRole="button"
+    <Pressable style={children ? s.flis : kompakt ? s.kompakt : s.valg} disabled={!valg.length} accessibilityRole="button"
       accessibilityLabel={tittel + ', ' + navn} accessibilityState={{ expanded: apen }} onPress={() => vis(true)}>
-      {children ?? <>
+      {kompakt ? <>
+        <T size={13} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{navn}</T>
+        <Icon name="chevronDown" size={14} color={colors.gold} />
+      </> : children ?? <>
         <View style={s.rad}>
           <T size={11} weight="medium" color={colors.textDim} style={{ flex: 1 }}>{tittel}</T>
           <Icon name="chevronDown" size={15} color={colors.gold} />
@@ -67,12 +70,13 @@ export function Lydvalg({ tittel, aktiv, valg, children, info }: {
 }
 
 const useStil = lagStil(colors => StyleSheet.create({
+  kompakt: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 12, backgroundColor: colors.surface2, borderRadius: 20, maxWidth: '44%' },
   flis: { flex: 1, padding: 14, gap: 12, borderRadius: 20, backgroundColor: colors.surface3 },
   valg: { flex: 1, minWidth: 112, padding: 12, gap: 6, backgroundColor: colors.surface2, borderRadius: 16 },
   bak: { flex: 1, backgroundColor: '#0009', justifyContent: 'flex-end', alignItems: 'center' },
-  ark: { backgroundColor: colors.surface, borderTopLeftRadius: 34, borderTopRightRadius: 34, width: '100%', maxWidth: 540, maxHeight: '95%', padding: 20, paddingTop: 9, gap: 12 },
+  ark: { backgroundColor: colors.surface, borderTopLeftRadius: 30, borderTopRightRadius: 30, width: '100%', maxWidth: 600, maxHeight: '95%', padding: 20, paddingTop: 9, gap: 12 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   linje: { minHeight: 52, borderRadius: 18, backgroundColor: colors.surface2, paddingHorizontal: 14, paddingVertical: 9, borderWidth: 1, borderColor: 'transparent' },
-  valgt: { backgroundColor: colors.lys ? colors.surface2 : '#342C1D', borderColor: '#FFC24766' },
-  ikon: { backgroundColor: colors.surface3, width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  valgt: { backgroundColor: colors.gold + '14', borderColor: colors.gold + '66' },
+  ikon: { flexShrink: 0, backgroundColor: colors.surface3, width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 }));

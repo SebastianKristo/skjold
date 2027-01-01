@@ -1,3 +1,4 @@
+import { bildeKilde } from '../../../../src/bildeKilde';
 import { lagStil, useFarger } from '../../../../src/tema';
 import { useWebPath } from '../../../../src/webPath';
 import { artistLager } from '../../../../src/artistLager';
@@ -12,7 +13,9 @@ import { Image } from 'expo-image';
 import { go } from '../../../../src/nav';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../../src/api';
-import { useQuery } from '../../../../src/hooks';
+import { SisteSanger } from '../../../../src/components/SisteSanger';
+import { nyesteAlbum } from '../../../../src/sisteSanger';
+import { bibliotekLager, useLibraryPage, useSvar } from '../../../../src/hooks';
 import { player } from '../../../../src/player';
 import { Screen } from '../../../../src/components/Screen';
 import { ArtistForlengelse, Backdrop } from '../../../../src/components/Backdrop';
@@ -30,14 +33,15 @@ export default function ArtistScreen() {
   const colors = useFarger();
   const { id } = useLocalSearchParams<{ id: string }>();
   const libVersion = useLibraryVersion();
+  const { cache } = bibliotekLager(libVersion);
   const lager = artistLager.forBibliotek(api, libVersion);
   const lagret = lager.les(id);
-  const full = useQuery(() => lager.hent(id, () => api.artist(id)), [id, libVersion]);
-  const quick = useQuery(() => api.artist(id, true), [id, libVersion], !lagret && !full.data);
+  const full = useSvar(JSON.stringify([id, libVersion]), () => lager.hent(id, () => api.artist(id)), [], true, false);
+  const quick = useLibraryPage(JSON.stringify(['artist:kort', id]), () => api.artist(id, true), !lagret && !full.data);
   const a = full.data ?? lagret ?? quick.data;
   useWebPath(a?.webPath);
   const oppdater = () => { lager.glem(id); full.reload(); };
-  const similar = useQuery(() => api.similarArtists(a!.id, a!.name), [a?.id, a?.name], !!a);
+  const similar = useLibraryPage(JSON.stringify(['similar', a?.id, a?.name]), () => api.similarArtists(a!.id, a!.name), !!a);
   const venter = !lagret && !full.data && full.loading;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -46,6 +50,17 @@ export default function ArtistScreen() {
   const [allSongs, setAllSongs] = useState(false);
   const [busy, setBusy] = useState(false);
   const disc = a?.discography;
+  const nye = nyesteAlbum(a?.albums ?? []);
+  const siste = useLibraryPage(JSON.stringify(['latest', id, libVersion, nye.map(x => [x.id, x.year])]), async () => {
+    const lister = await Promise.all(nye.map(async al => {
+      // Samme nøkkel og svar som albumsiden. Gjenbruk spor som allerede er hentet.
+      const key = JSON.stringify(['album', undefined, al.id]);
+      const album = cache.les<{ tracks: Track[] }>(key) ?? await cache.hent(key,
+        async () => ({ ...await api.album(al.id), fromPhone: false }), api.serverUrl).catch(() => null);
+      return (album?.tracks ?? []).map(t => ({ ...t, year: t.year || al.year }));
+    }));
+    return lister.flat();
+  }, nye.length > 0);
   const publikum = artistPublikum(disc?.audience);
   const bilde = { image: disc?.thumbnail, coverId: a?.coverId ?? a?.albums[0]?.coverId };
   // Som Apple Music: bildet tar omtrent halve skjermen på iPad/Mac (ikke hele), mer på mobil.
@@ -133,6 +148,7 @@ export default function ArtistScreen() {
         </View>
       ) : null}
 
+      {a ? <SisteSanger artist={a.name} spor={siste.data} katalog={disc} /> : null}
       {a && venter ? (
         <View accessible accessibilityLabel="Henter sanger og utgivelser">
           <View style={s.head}><T weight="extrabold" size={24} style={{ height: 34 }}>Populære sanger</T></View>
@@ -213,7 +229,7 @@ export default function ArtistScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={x.name}
               >
-                {x.coverId ? <Cover coverId={x.coverId} seed={x.name} size={124} rounded={62} /> : x.thumbnail ? <Image source={{ uri: api.imageUrl(x.thumbnail, 300) }} style={{ width: 124, height: 124, borderRadius: 62 }} cachePolicy="memory-disk" /> : <Cover seed={x.name} size={124} rounded={62} />}
+                {x.coverId ? <Cover coverId={x.coverId} seed={x.name} size={124} rounded={62} /> : x.thumbnail ? <Image source={bildeKilde(x.thumbnail, 300)} style={{ width: 124, height: 124, borderRadius: 62 }} cachePolicy="memory-disk" /> : <Cover seed={x.name} size={124} rounded={62} />}
                 <T weight="bold" size={14} numberOfLines={1} style={{ marginTop: 8, textAlign: 'center' }}>{x.name}</T>
               </Pressable>
             ))}

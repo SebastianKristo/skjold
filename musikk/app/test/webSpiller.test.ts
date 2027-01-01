@@ -1,3 +1,6 @@
+import * as musikkvalg from '../src/musikkvalg.ts';
+import * as karaoke from '../src/karaoke.ts';
+import * as pauseknapp from '../src/pauseknapp.ts';
 import * as mp3 from '../src/mp3Start.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,10 +23,11 @@ function last(OS = 'web', bruker = 1, ytDirekte = avslaatt()) {
   const lagret = session.snapshot({ queue, index: 1, positionSec: 73, context: 'playlist:123' }, { server: 'server', user: 1 });
   const lyd = { startet: 0, posisjon: 0, opprettet: 0, sjekket: [] };
   const events = {};
-  const app = { currentState: 'active' };
+  const app = { currentState: 'active', addEventListener(navn, fn) { events[navn] = fn; } };
   const logg = [];
   const moduler = {
-    './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', pickAddress: async () => {}, streamUrl: (id, rate) => rate ? id + '?maxBitRate=' + rate : id, mix: async () => ({ tracks: [] }), ytWarm() {}, fresh: (u) => u, stripToken: (u) => u, health: async () => true, ytPrepare: async (id) => { lyd.sjekket.push(id); } } },
+    './musikkvalg': musikkvalg, './karaoke': karaoke,
+    './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', pickAddress: async () => {}, streamUrl: (id, rate) => rate ? id + '?maxBitRate=' + rate : id, mix: async () => ({ tracks: [] }), ytWarm() {}, fresh: (u) => u, maaFinneLyd: () => false, finnLyd: async () => {}, stripToken: (u) => u, health: async () => true, ytPrepare: async (id) => { lyd.sjekket.push(id); } } },
     'react-native': { Platform: { OS }, AppState: app },
     './feilsok': { logg: (kilde, tekst) => logg.push(kilde + ': ' + tekst) },
     './ytDirekteValg': { ytDirekte },
@@ -32,6 +36,7 @@ function last(OS = 'web', bruker = 1, ytDirekte = avslaatt()) {
     './cast/hoppVakt': { HoppVakt: class {} },
     './cast/remote': rom,
     './playerSession': session,
+    './pauseknapp': pauseknapp,
     './varighet': varighet,
     './mp3Start': mp3,
     './offline': { offline: { localUri: () => null } },
@@ -53,7 +58,7 @@ function last(OS = 'web', bruker = 1, ytDirekte = avslaatt()) {
   };
   const modul = {};
   new Function('exports', 'require', kode)(modul, navn => moduler[navn] ?? {});
-  return { player: modul.player, events, lyd, app, logg };
+  return { player: modul.player, events, lyd, app, logg, api: moduler["./api"].api };
 }
 
 test('Nett viser riktig spor på pause og starter på lagret tid ved første trykk', async () => {
@@ -354,7 +359,7 @@ for (const os of ['android', 'ios']) {
     const status = { currentIndex: 0, currentTime: 0, duration: 0, trackCount: 1, playing: true, isBuffering: true, isLoaded: false };
     player.playlist.currentStatus = status;
     events.playlistStatusUpdate(status);
-    t.mock.timers.tick(2500);
+    t.mock.timers.tick(7000);
     await ro();
     assert.deepEqual(player.playlist.items, [YT[0].url]);
     player.stopForLogout();
@@ -385,4 +390,178 @@ test('loggen viser tiden fra trykk til lyd, og hvilken vei den kom', async () =>
     assert.equal(logg.filter((l) => /lyd \d+\.\d s etter trykket/.test(l) && l.endsWith(vei)).length, 1);
     player.stopForLogout();
   }
+});
+
+
+test('iOS fortsetter når autospill svarer etter siste sang i bakgrunnen', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, events, lyd, app, api } = last('ios');
+  const miks = Promise.withResolvers();
+  api.mix = () => miks.promise;
+  await player.playList([{ id: 'a' }]);
+  const pl = player.playlist;
+  const status = { currentIndex: 0, currentTime: 190, trackCount: 1, duration: 200, playing: true, isLoaded: true };
+  events.playlistStatusUpdate(status);
+  app.currentState = 'background';
+  pl.currentStatus = { ...status, currentTime: 200, playing: false };
+  events.playlistStatusUpdate({ ...pl.currentStatus, didJustFinish: true });
+  assert.equal(lyd.startet, 1);
+  Object.defineProperty(pl.currentStatus, 'trackCount', { get: () => pl.items.length });
+  miks.resolve({ tracks: [{ id: 'b' }] });
+  await vent();
+  assert.equal(pl.currentIndex, 1);
+  assert.equal(lyd.startet, 2);
+  player.stopForLogout();
+});
+
+test('iOS tar igjen manglende sporbytte når appen åpnes, uten dobbelthopp', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, events, lyd } = last('ios');
+  await player.playList([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+  const pl = player.playlist;
+  pl.currentStatus = { currentIndex: 0, currentTime: 200, trackCount: 3, duration: 200, playing: false, isLoaded: true };
+  events.change('active');
+  assert.equal(pl.currentIndex, 1);
+  pl.currentStatus = { ...pl.currentStatus, currentIndex: 1, currentTime: 0, playing: true };
+  events.change('active');
+  assert.equal(lyd.startet, 2);
+  player.stopForLogout();
+});
+
+test('iOS respekterer pause og sovetimer ved retur til appen', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, events, lyd } = last('ios');
+  await player.playList([{ id: 'a' }, { id: 'b' }]);
+  const slutt = { currentIndex: 0, currentTime: 200, trackCount: 2, duration: 200, playing: false, isLoaded: true };
+  player.playlist.currentStatus = slutt;
+  player.setSleepTimer('track');
+  events.change('active');
+  player.setSleepTimer(null);
+  events.playlistStatusUpdate({ ...slutt, currentTime: 195, playing: true });
+  player.toggle();
+  events.change('active');
+  assert.equal(lyd.startet, 1);
+  player.stopForLogout();
+});
+
+test('iOS bruker MP3-hint på valgt sang, ikke ved automatisk bytte eller nytt forsøk', async () => {
+  const { player, api } = last('ios');
+  api.streamUrl = id => 'https://musikk.eksempel.no/api/stream/' + id;
+  await player.playList(['a','b','c'].map(id => ({ id, quality: { codec: 'mp3' } })), 1);
+  assert.deepEqual(player.playlist.items.map(uri => new URL(uri).hash), ['', '#skjold-mp3', '']);
+  assert.equal(new URL(player.source(player.current, 1, true).uri).hash, '');
+  player.stopForLogout();
+});
+
+for (const resultat of ['venter', 'spiller', 'pause', 'ny kø']) {
+  test('iOS beholder spilleren ved feil på neste spor i bakgrunnen og respekterer ' + resultat, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { player, events, lyd, app } = last('ios');
+    await player.playList([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    const pl = player.playlist;
+    const status = { currentIndex: 0, currentTime: 190, trackCount: 3, duration: 200, playing: true, isLoaded: true };
+    events.playlistStatusUpdate(status);
+    player.pinned = null;
+    app.currentState = 'background';
+    pl.currentStatus = { ...status, currentIndex: 1, currentTime: 0, duration: 0, playing: false, isLoaded: false, isBuffering: true };
+    events.trackChanged({ previousIndex: 0, currentIndex: 1 });
+    events.playlistStatusUpdate({ ...pl.currentStatus, error: { code: 'item_failed' } });
+    await vent();
+    assert.equal(lyd.opprettet, 1);
+    assert.equal(lyd.startet, 2);
+    assert.equal(pl.currentIndex, 1);
+    pl.currentStatus = { ...pl.currentStatus, duration: 202, isLoaded: true, isBuffering: false };
+    events.playlistStatusUpdate(pl.currentStatus);
+    if (resultat === 'venter') t.mock.timers.tick(12000);
+    if (resultat === 'spiller' || resultat === 'pause') {
+      pl.currentStatus = { ...pl.currentStatus, playing: true, currentTime: 2 };
+      events.playlistStatusUpdate(pl.currentStatus);
+      if (resultat === 'pause') {
+        player.toggle();
+        pl.currentStatus = { ...pl.currentStatus, playing: false, currentTime: 0 };
+      }
+    }
+    if (resultat === 'ny kø') await player.playList([{ id: 'ny' }]);
+    const starter = lyd.startet;
+    app.currentState = 'active';
+    events.change('active');
+    events.change('active');
+    assert.equal(lyd.startet, starter + (resultat === 'venter' ? 1 : 0));
+    assert.equal(player.current.id, resultat === 'ny kø' ? 'ny' : 'b');
+    assert.equal(lyd.opprettet, 1);
+    player.stopForLogout();
+  });
+}
+
+test('iOS beholder lydøkten og posisjonen ved strømbrudd midt i sangen i bakgrunnen', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, events, lyd, app } = last('ios');
+  await player.playList([{ id: 'a' }, { id: 'b' }]);
+  const status = { currentIndex: 0, currentTime: 163, trackCount: 2, duration: 210, playing: true, isLoaded: true };
+  events.playlistStatusUpdate(status);
+  app.currentState = 'background';
+  events.playlistStatusUpdate({ ...status, playing: false, error: { code: 'item_failed' } });
+  await vent();
+  assert.equal(lyd.opprettet, 1);
+  assert.equal(lyd.startet, 2);
+  events.playlistStatusUpdate({ ...status, currentTime: 0 });
+  await vent();
+  assert.equal(lyd.posisjon, 163);
+  player.toggle();
+  events.playlistStatusUpdate({ ...status, playing: false, error: { code: 'item_failed' } });
+  await vent();
+  assert.equal(lyd.startet, 2);
+  player.stopForLogout();
+});
+
+for (const os of ['ios', 'android']) {
+  test(os + ' viser pause ved sangstart og kan stoppe før første lyd', async () => {
+    const { player, events, lyd } = last(os);
+    try {
+      await player.playList([{ id: 'a', title: 'A', artist: 'Test' }]);
+      assert.equal(player.state.playing, false);
+      assert.equal(player.state.visPause, true);
+      events.playlistStatusUpdate({ currentIndex: 0, currentTime: 0, trackCount: 1, duration: 200,
+        playing: false, isBuffering: true, isLoaded: false });
+      assert.equal(player.state.visPause, true);
+      let pauser = 0;
+      player.playlist.pause = () => { pauser++; };
+      player.toggle();
+      assert.equal(pauser, 1);
+      assert.equal(lyd.startet, 1);
+      assert.equal(player.state.visPause, false);
+    } finally { player.stopForLogout(); }
+  });
+}
+
+test('lydprofilen følger ikke med når samme sang startes på nytt', async () => {
+  const { player } = last('ios');
+  const sang = { id: 'nd:a', sourceId: 'nd', title: 'A', artist: 'Test' };
+  try {
+    await player.playList([sang]);
+    player.set({ profil: 'bass', karaoke: { id: 'nd:a', nivå: 100 } });
+    await player.playList([sang]);
+    assert.equal(player.state.profil, undefined);
+    assert.equal(player.state.karaoke, undefined);
+  } finally { player.stopForLogout(); }
+});
+
+test('iPhone demper vokalen selv: nivået endres uten ny lasting, og HLS byttes til en fil først', async () => {
+  const sanger = direkte();
+  const { player } = last('ios', 1, { ...sanger, adresse: (id: string) => { const a = sanger.adresse(id); return a && { ...a, type: 'hls' }; } });
+  await player.playList([YT[0]]);
+  const nivaa: number[] = [];
+  player.playlist.setVocal = (v: number) => { nivaa.push(v); return true; };
+  await player.settVokal(0.3);
+  assert.deepEqual(player.playlist.items, [RETT(0)]);
+  assert.deepEqual([player.state.karaoke, nivaa], [{ id: YT[0].id, nivå: 30 }, [0.3]]);
+  const lastet = player.playGen;
+  await player.settVokal(0.6);
+  await player.settVokal(1);
+  assert.equal(player.playGen, lastet); // ingen ny lasting
+  assert.deepEqual([player.state.karaoke, nivaa], [undefined, [0.3, 0.6, 1]]);
+  player.playlist.setVocal = () => false;
+  await player.settVokal(0);
+  assert.equal(player.state.karaoke, undefined);
+  player.stopForLogout();
 });

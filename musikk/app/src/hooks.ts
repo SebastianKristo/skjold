@@ -57,21 +57,26 @@ export function useSvar<T>(nokkel: string, last: () => Promise<T>, deps: unknown
   return { ...q, data: samme ? q.data!.svar : undefined };
 }
 
+export function bibliotekLager(version: number) {
+  // Samme konto hjemme og ute: et bytte mellom lokal og ekstern adresse henter på nytt uten å tømme siden.
+  const konto = api.externalUrl || api.localUrl || api.serverUrl;
+  const eier = JSON.stringify([konto, api.user?.id, !!api.demo, api.token]);
+  const cache = sideLager(konto, eier, version,
+    () => (Platform.OS !== 'web' && api.user && api.token && !api.demo ? sideDisk(`${konto}|${api.user.id}`, api.token) : undefined));
+  return { cache, eier };
+}
+
 // Vis forrige svar med én gang, men hent alltid oppdatert innhold ved åpning.
 export function useLibraryPage<T>(key: string, load: () => Promise<T>, enabled = true) {
   const version = useLibraryVersion();
-  // Samme konto hjemme og ute: et bytte mellom lokal og ekstern adresse henter på nytt uten å tømme siden.
-  const konto = api.externalUrl || api.localUrl || api.serverUrl;
-  const eier = `${konto}|${api.token}`;
-  const cache = Platform.OS !== 'web' ? sideLager(konto, api.token, version,
-    () => (api.user && api.token && !api.demo ? sideDisk(`${konto}|${api.user.id}`, api.token) : undefined)) : undefined;
+  const { cache, eier } = bibliotekLager(version);
   const q = useQuery(async () => {
-    const data = await (cache ? cache.hent(key, load, api.serverUrl) : load());
+    const data = await cache.hent(key, load, api.serverUrl);
     return { key, eier, data };
   }, [key, cache, version, api.serverUrl], enabled);
   // Har biblioteket fått noe nytt, blir det som vises stående til det nye svaret er her.
   const current = q.data?.key === key && q.data.eier === eier ? q.data : undefined;
-  const preview = !current ? cache?.les<T>(key) : undefined;
+  const preview = !current ? cache.les<T>(key) : undefined;
   // `preview`: siden oppdateres av seg selv. Da skal ikke «dra for å oppdatere» vises.
   const [dratt, settDratt] = useState(false);
   useEffect(() => { if (!q.loading) settDratt(false); }, [q.loading]);

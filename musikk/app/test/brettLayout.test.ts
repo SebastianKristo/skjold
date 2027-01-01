@@ -148,3 +148,22 @@ test('iPad-søket holder plassen før og etter at fanene måles', () => {
   assert.equal(sokTopp(100, 24, true), 106);
   assert.equal(sokTopp(59, 59, false), 65);
 });
+
+test('iPad har plass til omslag og tittel også i smale vinduer', async () => {
+  const { padSpillerLayout } = await import('../src/brettLayout.ts');
+  for (const width of [320, 375, 390, 500, 559, 560, 600, 768, 1024, 1440]) {
+    const { bredde, kompakt, smal } = padSpillerLayout(width);
+    const knapper = smal ? 3 : kompakt ? 5 : 8;
+    assert.ok(bredde - knapper * 42 - 20 - 24 - 42 - 12 >= 40);
+    assert.ok(bredde <= width - 40);
+    assert.equal(kompakt, width < 560);
+  }
+});
+
+test('Android markerer Hjem på Nytt og sjanger også med sidemeny', async () => {
+  const { androidAktivFane } = await import('../src/brettLayout.ts');
+  assert.equal(androidAktivFane('/new', -1), 0);
+  assert.equal(androidAktivFane('/genre/rock', -1), 0);
+  assert.equal(androidAktivFane('/search', 4), 4);
+  assert.equal(androidAktivFane('/settings', -1), -1);
+});

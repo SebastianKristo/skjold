@@ -11,7 +11,8 @@ import { logoSvg } from '../logos';
 import { Glass, LIQUID_GLASS } from './Glass';
 import { fonts, placeholderColor, radius, sourceColor } from '../theme';
 import { Icon, type IconName } from './Icon';
-import { DUR, inn } from '../motion';
+import { varmtOmslag } from '../omslagslast';
+import { DUR, inn, reduceMotion } from '../motion';
 
 export function T({ style, weight = 'regular', size = 15, color: valgtFarge, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string }) {
   const colors = useFarger();
@@ -19,15 +20,36 @@ export function T({ style, weight = 'regular', size = 15, color: valgtFarge, ...
   return <Text {...rest} style={[{ fontFamily: fonts[weight], fontSize: size, color }, style]} />;
 }
 
-export function Cover({ coverId, seed, size, rounded = radius.sm, style, priority }: { priority?: 'high' | 'normal' | 'low'; coverId?: string | null; seed?: string; size: number; rounded?: number; style?: StyleProp<ViewStyle> }) {
+// Én observatør for alle rader, med litt plass til rask rulling.
+const vindu = new WeakMap<Element, (synlig: boolean) => void>();
+let observatør: IntersectionObserver | undefined;
+
+export function Cover({ spiller = false, coverId, seed, size, rounded = radius.sm, style, priority }: { spiller?: boolean; priority?: 'high' | 'normal' | 'low'; coverId?: string | null; seed?: string; size: number; rounded?: number; style?: StyleProp<ViewStyle> }) {
   // Feiler bildet via serveren (f.eks. eldre server uten bildemellomlager), prøv nettadressen direkte.
   const [failedUri, setFailedUri] = useState<string>();
   const proxied = offline.localCover(coverId) ?? api.coverUrl(coverId, size > 200 ? 600 : 300);
   const uri = proxied && failedUri === proxied && coverId && /^https?:\/\//.test(coverId) ? coverId : proxied;
+  const small = size > 200 && coverId && !offline.localCover(coverId) ? api.coverUrl(coverId,300) : undefined;
+  const cacheKey = uri ? api.imageKey(uri) : undefined;
+  const ramme = useRef<React.ComponentRef<typeof View>>(null);
+  const [nær, settNær] = useState(() =>
+    spiller || priority === 'high' || Platform.OS !== 'web' || typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (Platform.OS !== 'web' || spiller || !ramme.current || typeof IntersectionObserver === 'undefined') return;
+    const node = ramme.current as unknown as Element;
+    const vakt = observatør ??= new IntersectionObserver(rader => {
+      for (const rad of rader) vindu.get(rad.target)?.(rad.isIntersecting);
+    }, { rootMargin: '480px' });
+    vindu.set(node, settNær);
+    vakt.observe(node);
+    return () => { vakt.unobserve(node); vindu.delete(node); };
+  }, [spiller]);
+  const kilde = uri && (spiller || nær) ? varmtOmslag(uri) ?? { uri, cacheKey } : null;
   return (
-    <View style={[{ width: size, height: size, borderRadius: rounded, backgroundColor: placeholderColor(seed ?? coverId ?? ''), overflow: 'hidden' }, style]}>
+    <View ref={ramme} style={[{ width: size, height: size, borderRadius: rounded, backgroundColor: placeholderColor(seed ?? coverId ?? ''), overflow: 'hidden' }, style]}>
       {/* cacheKey uten server og nøkkel: samme omslag hjemme og ute, og etter ny innlogging, hentes ikke på nytt. */}
-      {uri ? <Image priority={priority} source={{ uri, cacheKey: api.imageKey(uri) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={Platform.OS === 'web' ? 150 : 0} recyclingKey={api.imageKey(uri)} cachePolicy="memory-disk" onError={() => { if (uri === proxied) setFailedUri(uri); }} /> : null}
+      {kilde && small && small !== uri ? <Image source={{uri:small,cacheKey:api.imageKey(small)}} recyclingKey={api.imageKey(small)} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
+      {kilde ? <Image priority={priority} source={kilde} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={spiller && !reduceMotion() ? DUR.middels : 0} recyclingKey={spiller ? undefined : cacheKey} cachePolicy={spiller || priority === 'high' ? 'memory-disk' : 'disk'} onError={() => { if (uri === proxied) setFailedUri(uri); }} /> : null}
     </View>
   );
 }
@@ -42,6 +64,19 @@ export function Toppknapp({ icon, label, onPress, glass, overBilde, size, color 
 }) {
   const styles = useStiler();
   const colors = useFarger();
+  if (Platform.OS === 'web' && overBilde && (icon === 'back' || icon === 'share')) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={() => { tap(); onPress(); }}
+        style={({ pressed, ...state }) => ({
+          height: 36, paddingHorizontal: 14, borderRadius: 18, gap: 7, flexDirection: 'row',
+          alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
+          backgroundColor: pressed ? '#101012' : (state as { hovered?: boolean }).hovered ? '#343438' : 'rgba(20,20,23,0.84)',
+        })}>
+        <Icon name={icon === 'back' ? 'tilbakePil' : icon} color="#FFFFFF" size={17} strokeWidth={2} />
+        <T weight="semibold" size={13} color="#FFFFFF">{label}</T>
+      </Pressable>
+    );
+  }
   if (Platform.OS !== 'android') {
     const knapp = <IconButton icon={icon} label={label} size={size} color={color} onPress={onPress} />;
     return glass ? <Glass interactive radius={22} style={{ width: 44, height: 44 }}>{knapp}</Glass> : knapp;

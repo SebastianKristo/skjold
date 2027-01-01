@@ -1,12 +1,11 @@
 import { lagStil, useFarger } from '../../../src/tema';
 import { useState } from 'react';
-import { useLibraryVersion } from '../../../src/libraryVersion';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../../src/api';
-import { useQuery } from '../../../src/hooks';
+import { useLibraryPage } from '../../../src/hooks';
 import { go } from '../../../src/nav';
 import { Screen } from '../../../src/components/Screen';
 import { AlbumRow, TrackRow } from '../../../src/components/media';
@@ -21,8 +20,7 @@ import type { Album, RemoteItem } from '../../../src/types';
 
 export default function NewScreen() {
   const colors = useFarger();
-  const libVersion = useLibraryVersion();
-  const q = useQuery(() => api.whatsNew(), [libVersion]);
+  const q = useLibraryPage('new', () => api.whatsNew());
   const [w, setW] = useState(0);
   const d = q.data;
   const featured = (d?.added ?? []).slice(0, 6);
@@ -35,7 +33,7 @@ export default function NewScreen() {
   const picks = (d?.forYou ?? []).filter((p) => p.kind === 'song').slice(0, rows);
 
   return (
-    <Screen title="Nytt" omslagslys onRefresh={q.reload} refreshing={q.loading && Boolean(d)}>
+    <Screen title="Nytt" omslagslys onRefresh={q.reload} refreshing={q.loading && !q.preview && Boolean(d)}>
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {q.loading && !d ? <Loading /> : null}
         {q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : null}

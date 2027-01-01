@@ -64,7 +64,7 @@ export function TopActions() {
         <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={34} />
       )}
       <Pressable onPress={() => (Platform.OS === 'android' || NATIVE_TABS) && user ? visProfil(true) : go('/settings')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
-        <Avatar user={user} size={38} ring />
+        <Avatar user={user} size={38} />
       </Pressable>
       {profil && user && <ProfilMeny user={user} lukk={() => visProfil(false)} />}
     </View>

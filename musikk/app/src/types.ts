@@ -374,10 +374,10 @@ export interface ChartFull {
 
 export interface Lyrics {
   synced: boolean;
-  lines: { startMs?: number; text: string; words?: { startMs: number; endMs: number; text: string }[] }[];
+  lines: { startMs?: number; text: string; backing?: string; words?: { startMs: number; endMs: number; text: string; parts?: { startMs: number; endMs: number; length: number }[] }[] }[];
   unison?: { videoId: string; keyId: string; displayName: string };
   /** Hvor teksten kom fra: musikkfilene/kilden, Unison eller LRCLIB. */
-  provider?: 'kilde' | 'lrclib' | 'unison';
+  provider?: 'egen' | 'kilde' | 'lrclib' | 'unison';
 }
 
 export interface LyricsScanState {
@@ -514,7 +514,7 @@ export interface User {
   email?: string | null;
   /** Bare for brukeren selv: økten ble startet med «Logg inn med Skjold». */
   skjold_session?: boolean;
-  /** Vis Skjold-ringen. For brukeren selv: bare i en Skjold-økt. I lister: Skjold-brukere. */
+  /** Vis Skjold-ringen. For brukeren selv: bare i en Skjold-økt. I lister: Skjold-brukere. Appen går alltid via visRing (skjoldRing.ts). */
   ring?: boolean;
 }
 

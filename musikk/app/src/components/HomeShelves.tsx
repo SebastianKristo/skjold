@@ -6,9 +6,9 @@ import { Pressable } from './Trykk';
 import { Icon } from './Icon';
 import { Image } from 'expo-image';
 import { api } from '../api';
-import { useQuery } from '../hooks';
+import { useLibraryPage } from '../hooks';
 import { go } from '../nav';
-import { player } from '../player';
+import { spillFraHjem } from '../hjemSpill';
 import type { Artist, ChartSummary, Track } from '../types';
 import { DiscSongRow } from './Download';
 import { Dismissable } from './Dismissable';
@@ -20,7 +20,7 @@ import { Cover, SectionHeader, T, noteScroll, TapPressable } from './ui';
 /** Topplister som kort (Spotify: omslag med fargestripe og navn, artister under). */
 export function ChartsShelf({ size = 160 }: { size?: number }) {
   const s = useStil();
-  const q = useQuery(() => api.charts(), []);
+  const q = useLibraryPage('home:charts', () => api.charts());
   const charts = q.data?.charts ?? [];
   if (!charts.length) return null;
   return (
@@ -56,7 +56,7 @@ function ChartCard({ chart, size }: { chart: ChartSummary; size: number }) {
 
 /** «Trender nå»: de øverste fra Trender i Norge, med nedlastingsknapp på det du ikke har. */
 export function TrendingShelf() {
-  const q = useQuery(() => api.chart('trender-norge'), []);
+  const q = useLibraryPage('home:trender', () => api.chart('trender-norge'));
   const items = q.data?.items?.slice(0, 6) ?? [];
   if (!items.length) return null;
   const playable = items.filter((x) => x.have && x.track).map((x) => x.track!) as Track[];
@@ -68,7 +68,7 @@ export function TrendingShelf() {
           key={x.url}
           item={x}
           subtitle={`${x.rank}. ${x.artist}`}
-          onPlay={() => x.track && player.playList(playable, Math.max(0, playable.findIndex((t) => t.id === x.track!.id)))}
+          onPlay={() => x.track && spillFraHjem(playable, Math.max(0, playable.findIndex((t) => t.id === x.track!.id)))}
         />
       ))}
     </>

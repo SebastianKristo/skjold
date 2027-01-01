@@ -10,6 +10,7 @@ import { beholdUtvalg, lesHistorikk, smartUtvalg, type Periode } from './smartUt
 import { AppState, Platform } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
+import { ytDirekte } from './ytDirekteValg';
 import type { Album, Lyrics, Playlist, Track } from './types';
 
 /** Nedlasting finnes bare i mobilappen (ikke på web). */
@@ -374,7 +375,11 @@ async function downloadOne(trackId: string) {
     // Podkast-episoder lastes rett fra utgiveren.
     const q = manifest.quality ?? 0;
     // Adressen i manifestet har ingen (eller en gammel) nøkkel, og kan peke på den andre adressen (lokal/ekstern).
-    const url = entry.track.url ? api.fresh(entry.track.url) : q ? `${api.streamUrl(trackId, q)}&format=mp3&dl=1` : `${api.streamUrl(trackId)}&dl=1`;
+    await api.finnLyd(entry.track.url);
+    // Uten server lagrer telefonen lyden selv.
+    const fil = api.lokal && trackId.startsWith('youtube:') ? await ytDirekte.fil(trackId) : null;
+    if (api.lokal && !fil && !entry.track.url) throw new Error('ingen fil');
+    const url = fil ? fil.uri : entry.track.url ? api.fresh(entry.track.url) : q ? `${api.streamUrl(trackId, q)}&format=mp3&dl=1` : `${api.streamUrl(trackId)}&dl=1`;
     // Transkodede filer har ofte ukjent størrelse: anslå ut fra lengden og bitraten.
     const estimate = q && entry.track.durationMs ? (entry.track.durationMs / 1000) * q * 125 : 0;
     const tmp = new fs.Directory(fs.Paths.cache, `klang-dl-${hash(trackId)}`);
@@ -382,6 +387,7 @@ async function downloadOne(trackId: string) {
     tmp.create({ intermediates: true });
     const task = fs.File.createDownloadTask(url, tmp, {
       signal: controller.signal,
+      ...(fil ? { headers: fil.headers } : null),
       onProgress: ({ bytesWritten, totalBytes }) => {
         const total = totalBytes > 0 ? totalBytes : estimate;
         if (total > 0) {
@@ -392,8 +398,11 @@ async function downloadOne(trackId: string) {
     });
     const got = await task.downloadAsync();
     if (!got) throw new Error('avbrutt');
+    // Radioprogrammer fra NRK er ikke én fil, bare en liste over biter. Den kan ikke spilles uten nett.
+    if (api.lokal && (/\.m3u8/i.test(url) || !got.size)) { tmp.delete(); throw new Error('kan ikke lagres'); }
     if (controller.signal.aborted || !manifest.tracks[trackId]) { tmp.delete(); return; }
-    const file = new fs.File(tracks, hash(trackId) + '-' + got.name.slice(-160));
+    // Filnavnet fra YouTube mangler endelse, og uten den kjenner ikke iPhone igjen lyden.
+    const file = new fs.File(tracks, hash(trackId) + (fil ? '.m4a' : '-' + got.name.slice(-160)));
     if (file.exists) file.delete();
     got.move(file);
     try { tmp.delete(); } catch { /* tom mappe */ }

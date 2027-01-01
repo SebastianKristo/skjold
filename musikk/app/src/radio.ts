@@ -11,7 +11,8 @@ import type { RadioKanal, SpillesNa } from './radioTypes';
  * HLS spilles direkte.
  */
 export function radioTrack(k: RadioKanal): Track {
-  const viaServer = k.url.startsWith('http:') && !k.hls && /^(rb|egen):/.test(k.id);
+  // Uten server spiller telefonen også http-kanaler selv.
+  const viaServer = !api.utenServer && k.url.startsWith('http:') && !k.hls && /^(rb|egen):/.test(k.id);
   return {
     id: `radio:${k.id}`,
     sourceId: 'radio',

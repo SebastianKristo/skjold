@@ -138,3 +138,19 @@ test('uten server prøves sangen selv om oppslagene har pause', async () => {
   await y.finn('youtube:aaaaaaaaaa4', true);
   assert.equal(kall, foer + 1);
 });
+
+test('mangler lyden hos den første klienten, spørres én til', async () => {
+  const r = rigg((_, o) => json(JSON.parse(String(o.body)).context.client.clientName === 'IOS' ? ok({ streamingData: { adaptiveFormats: ok().streamingData.adaptiveFormats } }) : { playabilityStatus: { status: 'UNPLAYABLE', reason: 'Not available' } }));
+  const a = await r.yt.finn(SPOR);
+  assert.equal(a?.uri, M4A);
+  assert.match(a?.headers['User-Agent'] ?? '', /ios\.youtube/);
+  assert.equal(r.kall.length, 2);
+});
+
+test('ber YouTube om innlogging eller robotsjekk, gir vi oss', async () => {
+  for (const s of [{ status: 'LOGIN_REQUIRED' }, { status: 'UNPLAYABLE', reason: 'Sign in to confirm you’re not a bot' }]) {
+    const r = rigg(() => json({ playabilityStatus: s }));
+    assert.equal(await r.yt.finn(SPOR), null);
+    assert.equal(r.kall.length, 1);
+  }
+});

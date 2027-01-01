@@ -30,7 +30,7 @@ export function BookCover({ b, width, rounded = 8 }: { b: { id: string; title: s
   return (
     <View style={[s.cover, { width, height, borderRadius: rounded, backgroundColor: placeholderColor(b.title) }]}>
       {uri ? (
-        <Image source={{ uri, cacheKey: api.imageKey(uri) }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} recyclingKey={uri} cachePolicy="memory-disk" onError={() => setFailed(true)} />
+        <Image source={{ uri, cacheKey: api.imageKey(uri) }} style={StyleSheet.absoluteFill} contentFit="cover" transition={0} recyclingKey={uri} cachePolicy="memory-disk" onError={() => setFailed(true)} />
       ) : (
         <>
           <LinearGradient colors={[`rgba(${colors.blekk},0.10)`, 'rgba(0,0,0,0.35)']} style={StyleSheet.absoluteFill} />

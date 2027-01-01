@@ -38,12 +38,12 @@ test('Bakgrunnsjobb venter på filene, lagrer fremdrift og stopper ved nettbytte
   const sang = id => ({ id, title: id, sourceId: 'musikk' });
   const api = {
     subscribe() {}, loggedIn: true, ready: true, user: { id: 1 }, serverUrl: 'test',
-    pickAddress: async () => {}, streamUrl: id => id, lyrics: async () => ({}),
+    pickAddress: async () => {}, finnLyd: async () => {}, streamUrl: id => id, lyrics: async () => ({}),
     playlist: async id => ({ id, name: 'Liste', tracks: [sang('liste')] }),
     history: async () => ({ items: [{ playedAt: new Date().toISOString(), track: sang(spor) }] }),
   };
   const moduler = {
-    './api': { api }, './smartUtvalg': smartUtvalg, react: {},
+    './api': { api }, './ytDirekteValg': { ytDirekte: { fil: async () => null } }, './smartUtvalg': smartUtvalg, react: {},
     'react-native': { Platform: { OS: 'ios' }, AppState: {
       currentState: 'background', addEventListener: () => ({ remove() {} }),
     }},

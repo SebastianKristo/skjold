@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
+import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api';
 import { bumpLibrary, libraryChangedSoon } from './libraryVersion';
 import { YUBAL_ENABLED } from './features';
@@ -28,7 +29,7 @@ getItem(KEY).then((v) => {
 });
 
 export async function refreshNotifications() {
-  if (!YUBAL_ENABLED || !api.loggedIn) return;
+  if (!YUBAL_ENABLED || !api.loggedIn || api.lokal) return;
   // Ny konto på enheten: tallene til den forrige gjelder ikke.
   if (bruker !== api.user?.id) {
     bruker = api.user?.id;
@@ -61,6 +62,27 @@ export function markNotificationsSeen(list: YubalJob[]) {
   emit();
 }
 
+// Del én tidsstyring mellom toppfelt som er montert samtidig.
+let tellere = 0;
+let stopp: (() => void) | undefined;
+function folgVarsler() {
+  if (++tellere === 1) {
+    let henter = false;
+    const hent = async () => {
+      if (henter || AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
+      henter = true;
+      try { await refreshNotifications(); } finally { henter = false; }
+    };
+    void hent();
+    const timer = setInterval(hent, 30_000);
+    const sub = AppState.addEventListener('change', status => { if (status === 'active') void hent(); });
+    stopp = () => { clearInterval(timer); sub.remove(); };
+  }
+  return () => {
+    if (--tellere === 0) { stopp?.(); stopp = undefined; }
+  };
+}
+
 export function useNotificationCount(): number {
   useSyncExternalStore(
     (cb) => {
@@ -69,15 +91,7 @@ export function useNotificationCount(): number {
     },
     () => version,
   );
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    refreshNotifications();
-    const t = setInterval(() => {
-      refreshNotifications();
-      setTick((x) => x + 1);
-    }, 30_000);
-    return () => clearInterval(t);
-  }, []);
+  useEffect(folgVarsler, []);
   const active = jobs.filter((j) => !['completed', 'failed', 'cancelled'].includes(j.status)).length;
   const unseen = jobs.filter((j) => (j.status === 'completed' || j.status === 'failed') && !seen.has(j.id)).length;
   return active + unseen;

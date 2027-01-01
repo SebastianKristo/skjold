@@ -52,7 +52,7 @@ export function spillelisteMeny(p: Playlist, lister: Playlist[], flytt: (plass: 
   if (OFFLINE_SUPPORTED) quick.push({
     text: lagret ? 'Fjern nedlasting' : 'Last ned', icon: 'download', active: !!lagret,
     onPress: () => {
-      if (lagret) return vis({ ...hode, title: 'Fjern «' + p.name + '» fra enheten?', subtitle: 'Spillelisten beholdes på serveren.', actions: [
+      if (lagret) return vis({ ...hode, title: 'Fjern «' + p.name + '» fra enheten?', subtitle: api.lokal ? 'Spillelisten beholdes på telefonen.' : 'Spillelisten beholdes på serveren.', actions: [
         { text: 'Fjern nedlasting', icon: 'trash', destructive: true, onPress: () => offline.removeCollection('playlist', p.id) },
         { text: 'Avbryt', icon: 'close', onPress: () => {} },
       ] });

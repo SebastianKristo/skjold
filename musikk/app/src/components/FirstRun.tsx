@@ -265,6 +265,10 @@ export function FirstRun({ done, login, lokal, start = 'velkomst', utlopt }: { n
     avbryt();
     try { await innlogging.demo(); } catch { setFeil('Kunne ikke starte demo.'); }
   };
+  const utenServer = async () => {
+    avbryt();
+    try { await innlogging.utenServer(); } catch { setFeil('Kunne ikke lagre valget. Prøv igjen.'); }
+  };
   // F5: lagrer domenet og går videre til innloggingsvalgene.
   const lagre = async () => {
     if (opptatt) return;
@@ -332,7 +336,8 @@ export function FirstRun({ done, login, lokal, start = 'velkomst', utlopt }: { n
           {!skrivebord && <View style={brett ? { width: kolonne, alignSelf: 'center', marginTop: safe.top + 24, borderRadius: 36, overflow: 'hidden' } : undefined}>
             <Topp hoyde={brett ? toppHoyde - safe.top : toppHoyde} bredde={brett ? kolonne : width} topp={brett ? 0 : safe.top} lav={lav} rolig={rolig} demo={steg === 'velkomst' && Platform.OS === 'web' ? () => void demo() : undefined} opptatt={opptatt} />
           </View>}
-          <Kontoramme demo={steg === 'velkomst' ? () => void demo() : undefined} opptatt={opptatt}>
+          <Kontoramme demo={() => void demo()} opptatt={opptatt} lokal={lokal}
+            aktiv="meny" login={login} meny={() => bytt('valg')} server={() => bytt('adresse')}>
           <Animated.View style={{ ...(skrivebord ? {} : { flexGrow: 1, width: kolonne, alignSelf: 'center' as const, paddingHorizontal: 24, paddingLeft: 24 + (brett ? 0 : safe.left), paddingRight: 24 + (brett ? 0 : safe.right), paddingTop: lav ? 22 : 30 }), gap: 14, opacity: inn, transform: [{ translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>
             {steg === 'velkomst' ? (
               <>
@@ -340,9 +345,10 @@ export function FirstRun({ done, login, lokal, start = 'velkomst', utlopt }: { n
                 <Text maxFontSizeMultiplier={1.8} style={brod}>Samle album, spillelister og podkaster i ett bibliotek.</Text>
                 {feil ? <Text accessibilityLiveRegion="polite" style={{ color: colors.danger, fontFamily: fonts.medium, fontSize: 14 }}>{feil}</Text> : null}
                 <View style={{ flexGrow: 1, minHeight: 24 }} />
-                <Skyv onFerdig={medSkjold} rolig={rolig} />
+                 {skrivebord ? <Valg f={f} tekst="Logg inn med Skjold" onPress={medSkjold} /> : <Skyv onFerdig={medSkjold} rolig={rolig} />}
                 {domene || paaWeb ? <Lenke f={f} tekst="Andre måter å komme i gang på" onPress={() => bytt('valg')} /> : null}
                 {/* Demo: én diskret lenke nederst på første skjerm, bare på iPhone og iPad. Nettversjonen har den i toppen. */}
+                {innlogging.kanUtenServer ? <Lenke f={f} tekst="Bruk uten server" onPress={() => void utenServer()} /> : null}
                 {Platform.OS === 'ios' ? <Lenke f={f} tekst="Prøv demo" onPress={() => void demo()} dempet /> : null}
               </>
             ) : null}
@@ -355,6 +361,7 @@ export function FirstRun({ done, login, lokal, start = 'velkomst', utlopt }: { n
                 <Valg f={f} tekst={opptatt ? 'Kobler til …' : 'Logg inn med Skjold'} onPress={medSkjold} />
                 <Valg f={f} tekst="Finn eller bytt server" onPress={() => { avbryt(); bytt('adresse'); }} />
                 <Valg f={f} tekst="Opprett konto" onPress={() => void innlogging.opprettKonto().then((ok) => { if (!ok) bytt('adresse'); }).catch((e) => setFeil(feiltekst(e)))} />
+                {innlogging.kanUtenServer ? <Valg f={f} tekst="Bruk uten server" onPress={() => void utenServer()} /> : null}
                 {lokal ? <Valg f={f} tekst="Fortsett lokalt" onPress={lokal} /> : null}
               </>
             ) : null}

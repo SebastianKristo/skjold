@@ -1,3 +1,5 @@
+import { useArtistforsmak } from '../../src/useArtistforsmak';
+import { usePlayerValue } from '../../src/player';
 import { useFarger } from '../../src/tema';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
@@ -17,7 +19,13 @@ export default function MainLayout() {
   const sti = useSegments();
   // Ikke start bibliotek, spiller eller serveravhengige faner i lokal modus.
   if (!api.loggedIn) return lokalEnhetsside(sti, LAN_SOK) ? <Slot /> : null;
-  return Platform.OS === 'android' ? <AndroidFaner /> : <MusikkLayout />;
+  return <><NesteArtist />{Platform.OS === 'android' ? <AndroidFaner /> : <MusikkLayout />}</>;
+}
+
+function NesteArtist() {
+  const id = usePlayerValue(s => s.playing && !s.buffering ? s.queue[s.index]?.artistId : undefined);
+  useArtistforsmak(id, 1200);
+  return null;
 }
 
 // Shell tegner den flytende bunnlinjen. Samme navigator blir stående

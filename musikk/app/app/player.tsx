@@ -1,6 +1,8 @@
+import { useSvar } from '../src/hooks';
+import { showMenu } from '../src/components/Menu';
 import { lagStil, useFarger } from '../src/tema';
 import { Ordlinje, Tekstkilde } from '../src/components/Ordlinje';
-import { aktivLinje } from '../src/ordtid';
+import { aktivLinje, linjetid, linjePosisjon } from '../src/ordtid';
 import { useWebPath } from '../src/webPath';
 import { SpillerArk, type ArkApi } from '../src/components/SpillerArk';
 import { nettspillerLayout, koOvergang, podkastOmslag } from '../src/brettLayout';
@@ -11,6 +13,8 @@ import { Marquee } from '../src/components/Marquee';
 import { gestureEnd, success, tap, toggleFeedback } from '../src/haptics';
 import { FJAER, fjaer, useReduceMotion } from '../src/motion';
 import { Ko } from '../src/components/Ko';
+import { Vokalspak } from '../src/components/Vokalspak';
+import { vokalnivå } from '../src/karaoke';
 import { AppleBar } from '../src/components/AppleBar';
 import { shareItem } from '../src/share';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -30,7 +34,7 @@ import { fraSpiller } from '../src/nav';
 import { artistPath } from '../src/podcast';
 import { usePodcastVideo } from '../src/video/usePodcastVideo';
 import { openAddToPlaylist } from '../src/addToPlaylist';
-import { player, usePlayer, usePlayerValue } from '../src/player';
+import { kanSyngeHer, player, usePlayer, usePlayerValue } from '../src/player';
 import { adLabel, cancelMark, mark, notAd, setAuto, skip, undoSkip, useAdSkip } from '../src/adskip';
 import { Glass, GlassGroup } from '../src/components/Glass';
 import { Icon, type IconName } from '../src/components/Icon';
@@ -118,7 +122,7 @@ function PusteOmslag({ t, size, playing }: { t: Track; size: number; playing: bo
   return (
     <Omslagsbevegelse playing={playing}>
       <GlassRipple size={size} rounded={14} playing={playing} onToggle={() => void player.toggle()}>
-        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={size} rounded={14} style={s.cover} />
+        <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={size} rounded={14} style={s.cover} />
       </GlassRipple>
     </Omslagsbevegelse>
   );
@@ -141,7 +145,7 @@ function SpillerRad({ t, playing, tilbake, label, ko = false }: { ko?: boolean; 
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 }}>
       <Pressable onPress={tilbake} {...menuProps(t, fraSpiller)} accessibilityRole="button" accessibilityLabel={label}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={6} />
+        <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={6} />
         <View style={{ flex: 1 }}>
           <T weight="bold" size={15} numberOfLines={1}>{t.title}</T>
           <T color={colors.textDim} size={14} numberOfLines={1}>{t.artist}</T>
@@ -313,7 +317,7 @@ function PlayerBody() {
                   { scale: overgang(1, skala) },
                 ],
               }]}>
-              <PusteOmslag t={t} size={coverSize} playing={st.playing} />
+              <PusteOmslag t={t} size={coverSize} playing={st.visPause} />
             </Animated.View>
 
             <Animated.View style={[wide && { flex: 1, maxWidth: 560 }, mobil && !rolig && {
@@ -361,10 +365,12 @@ function PlayerBody() {
                   <>
                     <Pill icon="plus" label="Lagre" onPress={() => openAddToPlaylist(t)} />
                     <Pill icon="lyrics" label="Tekst" onPress={() => settVisTekst(true)} />
+                    <Karaokeknapp visTekst={() => settVisTekst(true)} />
                   </>
                 )}
                 <Pill icon="queue" label="Kø" tint={iKo ? colors.gold : undefined} onPress={veksleKo} />
                 {t.artistId && !(t.podcast || t.book) ? <Pill icon="person" label="Artist" onPress={openArtist} /> : null}
+                <Lydvalg />
                 <Pill icon="share" label="Del" onPress={share} />
               </ScrollView>
 
@@ -410,7 +416,7 @@ function PlayerBody() {
             </Pressable>
           ) : (
             <View style={{ paddingBottom: 10 }}>
-              <SpillerRad t={t} playing={st.playing} tilbake={tilSpiller} label="Tilbake til spilleren" />
+              <SpillerRad t={t} playing={st.visPause} tilbake={tilSpiller} label="Tilbake til spilleren" />
             </View>
           )}
         </Animated.View>
@@ -419,7 +425,7 @@ function PlayerBody() {
             <View style={{ paddingHorizontal: 16, backgroundColor: colors.surface, minHeight: Math.max(0, height - radHoyde) }}>
               <Pressable onPress={tilSpiller} {...menuProps(t, fraSpiller)} accessibilityRole="button" accessibilityLabel={`Spilles nå: ${t.title}. Tilbake til spilleren`}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, marginHorizontal: -16, minHeight: 58, backgroundColor: colors.surface2 }}>
-                <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={6} />
+                <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={6} />
                 <View style={{ flex: 1 }}>
                   <T weight="semibold" numberOfLines={1}>{t.title}</T>
                   <T size={13} color={colors.textDim} numberOfLines={1}>{t.artist}</T>
@@ -450,13 +456,20 @@ function PlayerBody() {
           importantForAccessibility={mini ? 'auto' : 'no-hide-descendants'}
           style={{ position: 'absolute', left: 0, right: 0, top: 0, paddingTop: insets.top + 6,
             height: radHoyde, backgroundColor: colors.bgDeep, opacity: rolig ? (mini ? 1 : 0) : miniSynlig }}>
-          <SpillerRad ko t={t} playing={st.playing} tilbake={tilSpiller} label="Tilbake til spilleren" />
+          <SpillerRad ko t={t} playing={st.visPause} tilbake={tilSpiller} label="Tilbake til spilleren" />
         </Animated.View>
       )}
       {visTekst && !t.podcast && !t.book && (
         <Modal animationType={rolig ? 'none' : 'slide'} onRequestClose={() => settVisTekst(false)}>
-          <View style={{ flex: 1, backgroundColor: colors.bgDeep, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12 }}>
-            <SpillerRad t={t} playing={st.playing} tilbake={() => settVisTekst(false)} label="Lukk sangteksten" />
+          <View style={{ flex: 1, backgroundColor: colors.bgDeep, paddingTop: insets.top + 6 }}>
+            {Platform.OS === 'ios' && cover ? (
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                <Image source={{ uri: cover, cacheKey: api.imageKey(cover) }} cachePolicy="memory-disk"
+                  style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.35 }] }]} blurRadius={85} contentFit="cover" />
+                <LinearGradient colors={[colors.bgDeep + 'D9', colors.bgDeep + 'B8', colors.bgDeep + 'EB']} style={StyleSheet.absoluteFill} />
+              </View>
+            ) : null}
+            <SpillerRad t={t} playing={st.visPause} tilbake={() => settVisTekst(false)} label="Lukk sangteksten" />
             <View style={{ flex: 1, paddingHorizontal: 22 }}><BigLyrics key={t.id} kompakt /></View>
           </View>
         </Modal>
@@ -555,8 +568,8 @@ function WidePlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
           )}
           {/* Trykk på omslaget: spill av / pause med glass-ripple fra trykkpunktet. */}
           <AndroidOmslag playing={st.playing}>
-            <GlassRipple size={coverSize} rounded={12} playing={st.playing} onToggle={() => { tap(); void player.toggle(); }}>
-              <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={12} style={s.cover} />
+            <GlassRipple size={coverSize} rounded={12} playing={st.visPause} onToggle={() => { tap(); void player.toggle(); }}>
+              <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={12} style={s.cover} />
             </GlassRipple>
           </AndroidOmslag>
           <View style={{ width: coverSize, marginTop: 22 }}>
@@ -568,6 +581,7 @@ function WidePlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
         </View>
 
         <View style={{ width: layout.ko, paddingBottom: 12 }}>
+          <View style={{alignSelf:"flex-end"}}><Lydvalg /></View>
           <View style={s.wTabs}>
             {tabs.map((x) => (
               <Pressable key={x.id} onPress={() => setTab(x.id)} style={[s.wTab, tab === x.id && s.wTabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === x.id }}>
@@ -698,8 +712,8 @@ function Controls() {
       <Pressable onPress={() => { tap(); if (t?.book) player.previousChapter(); else void player.previous(); }} style={s.small} accessibilityRole="button" accessibilityLabel={t?.book ? 'Forrige kapittel' : 'Forrige'}>
         <Icon name="prev" size={38} />
       </Pressable>
-      <Pressable onPress={() => { tap(); void player.toggle(); }} style={s.play} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
-        <Icon name={st.playing ? 'pause' : 'play'} size={36} color={colors.bg} />
+      <Pressable onPress={() => { tap(); void player.toggle(); }} style={s.play} accessibilityRole="button" accessibilityLabel={st.visPause ? 'Pause' : 'Spill av'}>
+        <Icon name={st.visPause ? 'pause' : 'play'} size={36} color={colors.bg} />
       </Pressable>
       <Pressable onPress={() => { tap(); if (t?.book) player.nextChapter(); else void player.next(); }} style={s.small} accessibilityRole="button" accessibilityLabel={t?.book ? 'Neste kapittel' : 'Neste'}>
         <Icon name="next" size={38} />
@@ -751,7 +765,7 @@ function CinemaPlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) 
         accessibilityLabel={pure ? 'Vis kontrollene' : 'Bare omslaget'}
       >
         <AndroidOmslag playing={st.playing}>
-          <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={pure ? height - 24 : size} rounded={pure ? 10 : 16} style={s.cover} />
+          <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={pure ? height - 24 : size} rounded={pure ? 10 : 16} style={s.cover} />
         </AndroidOmslag>
       </Pressable>
       {pure ? (
@@ -830,7 +844,7 @@ function PadPlayer({ fastKo }: { fastKo: boolean }) {
             <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={() => close()} />
           </View>
           <View style={{ alignItems: 'center', marginBottom: 28 }}>
-            <PusteOmslag t={t} size={coverSize} playing={st.playing} />
+            <PusteOmslag t={t} size={coverSize} playing={st.visPause} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -945,38 +959,123 @@ function PadQueue({ upNext }: { upNext: Track[] }) {
 }
 
 /** Synkronisert sangtekst over hele høyre side: linjen som synges er hvit, resten dempet, og den ruller av seg selv. */
-function BigLyrics({ kompakt = false }: { kompakt?: boolean }) {
+function Vokalkontroll() {
   const colors = useFarger();
   const st = usePlayer();
   const t = st.queue[st.index];
-  const res = useQuery(
-    () => api.lyrics(t!).catch((err) => {
+  const [drag, setDrag] = useState<number | null>(null);
+  if (!t || !kanSyngeHer(t, !!st.output)) return null;
+  const nivå = st.karaoke?.id === t.id ? st.karaoke.nivå : 100;
+  const aktiv = nivå < 100;
+  const venter = st.sjekkerVokal === t.id;
+  const tekst = venter ? 'Sjekker …' : drag !== null ? `${vokalnivå(drag)} %` : aktiv ? `${nivå} %` : 'Original';
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 6 }}>
+      <Pressable onPress={() => void player.settVokal(aktiv || venter ? 1 : 0)}
+        accessibilityRole="button" accessibilityState={{ selected: aktiv }}
+        accessibilityLabel={venter ? 'Avbryt karaoke' : aktiv ? 'Spill originalen' : 'Demp vokalen mest mulig'}
+        style={{ borderRadius: 22, height: 44, paddingHorizontal: 12, gap: 6, flexDirection: 'row', alignItems: 'center',
+          backgroundColor: aktiv ? colors.text : `rgba(${colors.blekk},0.12)` }}>
+        <Icon name="mic" size={18} color={aktiv ? colors.bgDeep : colors.text} />
+        <T size={14} weight="bold" color={aktiv ? colors.bgDeep : colors.text}>Vokal</T>
+      </Pressable>
+      <AppleBar value={nivå / 100} label="Vokalnivå" onDrag={setDrag} onChange={v => void player.settVokal(v)} />
+      <T size={13} weight="semibold" style={{ minWidth: 58, textAlign: 'right' }}>{tekst}</T>
+    </View>
+  );
+}
+
+function BigLyrics({ kompakt = false }: { kompakt?: boolean }) {
+  const colors = useFarger();
+  const insets = useSafeAreaInsets();
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  const vokal = t && kanSyngeHer(t, !!st.output) ? (
+    <Vokalspak key={t.id} nivå={st.karaoke?.id === t.id ? st.karaoke.nivå : 100}
+      venter={st.sjekkerVokal === t.id} endre={v => void player.settVokal(v)} />
+  ) : null;
+  if (kompakt) {
+    // La teksten rulle bak spaken. Bare kontrollen trenger avstand til hjemindikatoren.
+    return (
+      <View style={{ flex: 1 }}>
+        <Sanglinjer kompakt />
+        <LinearGradient pointerEvents="none"
+          colors={[colors.bgDeep + '00', colors.bgDeep + '66', colors.bgDeep]}
+          locations={[0, 0.55, 1]}
+          style={{ position: 'absolute', left: -22, right: -22, bottom: 0, height: insets.bottom + 100, maxHeight: '35%' }} />
+        {vokal && (
+          <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, right: -9, bottom: insets.bottom + 14, justifyContent: 'flex-end' }}>
+            {vokal}
+          </View>
+        )}
+      </View>
+    );
+  }
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', gap: 8 }}>
+      <View style={{ flex: 1, minWidth: 0 }}><Sanglinjer /></View>
+      {vokal}
+    </View>
+  );
+}
+
+function useTekstvalg(t: Track | undefined) {
+  const colors = useFarger();
+  const [provider, choose] = useState('auto');
+  const labels: Record<string,string> = { auto:'Automatisk', egen:'Egen LRC-fil', kilde:'Bibliotek', unison:'Unison', lrclib:'LRCLIB' };
+  const selector = <Pressable accessibilityRole="button" style={{paddingVertical:12,alignSelf:'flex-start'}} onPress={() => showMenu({
+    title:'Tekstkilde', glassvalg:Platform.OS === 'ios', actions:Object.entries(labels).map(([key,label]) => ({text:label, onPress:()=>choose(key)}))
+  })}><T weight="semibold" color={colors.textDim}>Tekstkilde · {labels[provider]} ⌄</T></Pressable>;
+  const next = usePlayerValue(s => s.queue[s.index+1]);
+  useEffect(() => {
+    if (!next || provider !== 'auto' || !kanSyngeHer(next, false) || api.utenServer) return;
+    const timer = setTimeout(() => { void api.lyrics(next).catch(()=>{}); },1800);
+    return () => clearTimeout(timer);
+  },[next,provider]);
+  const res = useSvar((t?.id ?? "") + "|" + provider,
+    () => api.lyrics(t!,provider).catch((err) => {
+      if (provider !== 'auto') throw err;
       const saved = offline.lyrics(t!.id);
       if (saved === undefined) throw err;
       return { lyrics: saved };
     }),
-    [t?.id],
-    Boolean(t),
+    [t?.id,provider],
+    Boolean(t), false,
   );
+  return {res,selector};
+}
+
+function Sanglinjer({ kompakt = false }: { kompakt?: boolean }) {
+  const colors = useFarger();
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  const {res,selector} = useTekstvalg(t);
   const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const ys = useRef<number[]>([]);
   const [boxH, setBoxH] = useState(0);
   const lyrics = res.data?.lyrics;
   const lines = lyrics?.lines.filter((l, i, arr) => l.text.trim() || (i > 0 && arr[i - 1].text.trim())) ?? [];
   const posMs = st.positionSec * 1000;
-  const cur = lyrics?.synced ? aktivLinje(lines, posMs + (lyrics.unison ? 0 : 250)) : -1;
-  // Hold linjen som synges litt over midten.
+  const cur = lyrics?.synced ? aktivLinje(lines, linjetid(posMs, !!lyrics.unison, lines)) : -1;
+  const rolig = useReduceMotion();
+  const telefon = kompakt && Platform.OS === 'ios';
+  const storrelse = telefon ? 28 : kompakt ? 25 : 40;
+  const hoyde = telefon ? 37 : kompakt ? 34 : 50;
+  // La de første linjene stå i ro. Bruk samme mål ved linjeskift og ny layout.
+  const følg = useCallback((y: number) => {
+    ref.current?.scrollTo({ y: linjePosisjon(y, boxH, telefon), animated: !rolig });
+  }, [boxH, telefon, rolig]);
   useEffect(() => {
     if (cur < 0 || !boxH) return;
     const y = ys.current[cur];
-    if (y != null) ref.current?.scrollTo({ y: Math.max(0, y - boxH * 0.3), animated: true });
-  }, [cur, boxH]);
+    if (y != null) følg(y);
+  }, [cur, boxH, følg]);
   useEffect(() => { ys.current = []; ref.current?.scrollTo({ y: 0, animated: false }); }, [t?.id]);
 
   if (res.loading) return <View style={{ flex: 1, justifyContent: 'center' }}><T size={20} color={`rgba(${colors.blekk},0.6)`}>Henter sangtekst …</T></View>;
-  if (!lines.length) return <View style={{ flex: 1, justifyContent: 'center' }}><T size={20} color={`rgba(${colors.blekk},0.6)`}>Fant ingen sangtekst til denne sangen.</T></View>;
+  if (!lines.length) return <View style={{ flex: 1, justifyContent: 'center' }}><T size={20} color={`rgba(${colors.blekk},0.6)`}>Fant ingen sangtekst til denne sangen.</T>{selector}</View>;
   return (
-    <ScrollView ref={ref} onLayout={(e) => setBoxH(e.nativeEvent.layout.height)} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: boxH * 0.3, paddingBottom: boxH * 0.6 }}>
+    <ScrollView ref={ref} onLayout={(e) => setBoxH(e.nativeEvent.layout.height)} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: telefon ? 12 : boxH * 0.3, paddingBottom: telefon && lyrics?.synced ? boxH - Math.min(112, boxH * 0.2) : boxH * 0.6 }}>
       {lines.map((l, i) => {
         const active = lyrics?.synced ? i === cur : true;
         return (
@@ -985,23 +1084,25 @@ function BigLyrics({ kompakt = false }: { kompakt?: boolean }) {
             onLayout={(e) => {
               const y = e.nativeEvent.layout.y;
               ys.current[i] = y;
-              if (i === cur && boxH) ref.current?.scrollTo({ y: Math.max(0, y - boxH * 0.3), animated: false });
+              if (i === cur && boxH) følg(y);
             }}
             disabled={!lyrics?.synced}
             onPress={() => l.startMs != null && player.seek(l.startMs / 1000)}
             accessibilityRole={lyrics?.synced ? 'button' : 'text'}
           >
             {l.words?.length ? (
-              <Ordlinje ord={l.words} pos={active ? posMs : null} spiller={active && st.playing && !st.buffering} størrelse={kompakt ? 25 : 40} høyde={kompakt ? 34 : 50} />
+              <Ordlinje ord={l.words} pos={active ? posMs : null} spiller={active && st.playing && !st.buffering} størrelse={storrelse} høyde={hoyde} dempet={telefon ? 0.48 : 0.28} />
             ) : (
-              <T weight="extrabold" size={kompakt ? 25 : lyrics?.synced ? 40 : 30} style={{ lineHeight: kompakt ? 34 : lyrics?.synced ? 50 : 40, letterSpacing: -0.8, marginVertical: 10 }} color={active ? colors.text : `rgba(${colors.blekk},0.28)`}>
+              <T weight="extrabold" size={kompakt || lyrics?.synced ? storrelse : 30} style={{ lineHeight: kompakt || lyrics?.synced ? hoyde : 40, letterSpacing: -0.8, marginVertical: 10 }} color={active ? colors.text : `rgba(${colors.blekk},${telefon ? 0.48 : 0.28})`}>
                 {l.text || '♪'}
               </T>
             )}
+            {l.backing ? <T size={kompakt ? 18 : 24} weight="semibold" color={active ? colors.text : colors.textDim} style={{paddingLeft:14, marginBottom:10}}>{l.backing}</T> : null}
           </Pressable>
         );
       })}
       <Tekstkilde lyrics={lyrics} />
+      {selector}
     </ScrollView>
   );
 }
@@ -1020,7 +1121,7 @@ function RoundButton({ icon, label, onPress, portrait }: { icon: IconName; label
     );
   }
   return (
-    <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
+    <Glass interactive spillerflate radius={22} style={{ width: 44, height: 44 }}>
       <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={label}>
         <View><Icon name={icon} size={22} strokeWidth={2.4} /></View>
       </Pressable>
@@ -1042,6 +1143,36 @@ function AdPills() {
   );
 }
 
+/** Ett trykk: demp vokalen og vis teksten. Ett til: originalen igjen. */
+function Karaokeknapp({ visTekst }: { visTekst: () => void }) {
+  const colors = useFarger();
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  if (!kanSyngeHer(t, !!st.output)) return null;
+  const aktiv = st.karaoke?.id === t!.id;
+  return <Pill icon="mic" label={st.sjekkerVokal === t!.id ? 'Sjekker …' : 'Karaoke'} tint={aktiv ? colors.gold : undefined}
+    onPress={() => { if (!aktiv) visTekst(); void player.settVokal(aktiv ? 1 : 0); }} />;
+}
+
+function Lydvalg() {
+  const st = usePlayer();
+  const t = st.queue[st.index];
+  if (api.lokal || !kanSyngeHer(t, !!st.output)) return null;
+  return <Pill icon="more" label="Lyd" onPress={() => showMenu({
+    title:'Lydprofil for sangen', glassvalg:Platform.OS === 'ios',
+    actions:[
+      ...[['','Original'],['bass','Mer bass'],['klar','Klar diskant']].map(([id,text]) => ({
+        text: (id === (st.profil ?? '') && (!st.karaoke || !!id) ? '✓ ' : '') + text,
+        onPress:()=>void player.settProfil(id)
+      })),
+      ...(Platform.OS === 'web' ? [0,3,6,-1].map(n=>({
+        text: ((st.miks ?? 0) === n ? '✓ ' : '') + (n < 0 ? 'Automiks' : n ? 'Overtoning · ' + n + ' s' : 'Uten overtoning'),
+        onPress:()=>player.settMiks(n)
+      })) : [])
+    ]
+  })}/>;
+}
+
 function Pill({ icon, label, onPress, tint }: { icon: IconName; label: string; onPress: () => void; tint?: string }) {
   const s = useStil();
   const colors = useFarger();
@@ -1056,7 +1187,7 @@ function Pill({ icon, label, onPress, tint }: { icon: IconName; label: string; o
     );
   }
   return (
-    <Glass interactive radius={22}>
+    <Glass interactive spillerflate radius={22}>
       <Pressable onPress={onPress} style={s.pill} accessibilityRole="button" accessibilityLabel={label}>
         <View><Icon name={icon} size={19} color={tint ?? colors.text} /></View>
         <T weight="semibold" size={14}>{label}</T>
@@ -1105,21 +1236,12 @@ function LyricsCard() {
   const colors = useFarger();
   const st = usePlayer();
   const t = st.queue[st.index];
-  // Uten nett: bruk teksten som ble lastet ned sammen med sangen.
-  const res = useQuery(
-    () => api.lyrics(t!).catch((err) => {
-      const saved = offline.lyrics(t!.id);
-      if (saved === undefined) throw err;
-      return { lyrics: saved };
-    }),
-    [t?.id],
-    Boolean(t),
-  );
+  const {res,selector} = useTekstvalg(t);
   const [all, setAll] = useState(false);
   const lyrics = res.data?.lyrics;
   const lines = lyrics?.lines.filter((l, i, arr) => l.text.trim() || (i > 0 && arr[i - 1].text.trim())) ?? [];
   const posMs = st.positionSec * 1000;
-  const cur = lyrics?.synced ? aktivLinje(lines, posMs + (lyrics.unison ? 0 : 250)) : -1;
+  const cur = lyrics?.synced ? aktivLinje(lines, linjetid(posMs, !!lyrics.unison, lines)) : -1;
   const start = all || !lyrics?.synced ? 0 : Math.max(0, cur - 1);
   const shown = all ? lines : lines.slice(start, start + 7);
   useEffect(() => setAll(false), [t?.id]);
@@ -1134,6 +1256,7 @@ function LyricsCard() {
           </Pressable>
         ) : null}
       </View>
+      <Vokalkontroll key={t?.id} />
       {res.loading ? <T color={`rgba(${colors.blekk},0.65)`}>Henter tekst …</T> : null}
       {!res.loading && !lines.length ? (
         <T color={`rgba(${colors.blekk},0.65)`} style={{ lineHeight: 21 }}>Fant ingen sangtekst til denne sangen.</T>
@@ -1151,10 +1274,12 @@ function LyricsCard() {
                 {l.text || ' '}
               </T>
             )}
+            {l.backing ? <T color={colors.textDim}>{l.backing}</T> : null}
           </Pressable>
         );
       })}
       <Tekstkilde lyrics={lyrics} kort />
+      {selector}
     </Glass>
   );
 }

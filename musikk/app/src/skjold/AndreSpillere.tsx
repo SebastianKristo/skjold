@@ -11,10 +11,13 @@ import { finnPaNettet, LAN_SOK } from '../cast/lan';
 import type { EnhetRad } from './enheter';
 import { skjoldModell } from './modell';
 import { delOpp, produktNavn, spillerAv } from '../cast/lanLogikk';
-import { Icon } from '../components/Icon';
+import { showMenu } from '../components/Menu';
+import { toast } from '../toast';
 import { remoteOut } from '../cast/remote';
 import type { Output, OutputStatus } from '../types';
-import { Produktbilde, romfarge } from './Produktbilde';
+import { spillerstatus } from './spillerstatus';
+import { Enhetskort, Overskrift, useRomstil } from './Enhetskort';
+import { Produktbilde } from './Produktbilde';
 import { Squeezebox } from './Squeezebox';
 import { Avspilling } from './Avspilling';
 import { VolumLinje } from './ui';
@@ -43,6 +46,7 @@ export function AndreSpillere({ oppdatert, server, sky }: {
   oppdatert?: EnhetRad[]; server: ReturnType<typeof useUtganger>; sky: Output[];
 }) {
   const colors = useFarger();
+  const s = useRomstil();
   const [cast, settCast] = useState<Output[]>([]);
   const [castFeil, settCastFeil] = useState('');
   const [venter, settVenter] = useState(false);
@@ -93,49 +97,41 @@ export function AndreSpillere({ oppdatert, server, sky }: {
     if (o.kind === 'squeezebox') return <Squeezebox key={o.id} o={o} aktiv={aktiv} synlig={synlig}
       sperret={av || !!kobler} beskjed={kobler ? 'Kobler til …' : status} velg={velg} tilkoblingsfeil={feil} />;
     const vis = aapen === o.id;
-    if (!o.id.startsWith('sky:')) return <View style={{ padding: 12, gap: 10 }}>
+    if (!o.id.startsWith('sky:')) return <View style={{ paddingBottom: 14, gap: 10 }}>
       <T size={12} color={colors.textDim}>{o.kind === 'chromecast' ? 'Google Cast' : o.kind === 'dlna' ? 'UPnP / DLNA' : 'Lyrion'} · {o.lan ? 'Dette nettet' : o.server?.navn || 'Server'}</T>
       {!av && !kobler && synlig && (aktiv || o.kind !== 'chromecast') && <Spillerstyring o={o} aktiv={aktiv} />}
+      {!av && !kobler && sonosRom(o) && <Sonosvalg enhet={o} liste={andre} aktiv={aktiv} />}
       {!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}
       <Button title={av || kobler ? status : aktiv ? 'Koble fra' : 'Spill på ' + o.name}
         variant={aktiv ? 'secondary' : 'primary'} disabled={av || !!kobler || venter} onPress={velg} />
     </View>;
-    return <View key={o.id} style={{ padding: 14, gap: 8, borderRadius: 22, backgroundColor: romfarge(o.kind === 'skjold' ? o.product : undefined),
-      borderWidth: 1, borderColor: aktiv || o.playing ? colors.teal + '55' : colors.line }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => aapne(vis ? '' : o.id)}
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <T weight="bold" size={18}>{o.name}</T>
-            {!!(o.model || o.product) && <T size={13} color={colors.textDim}>{o.kind === 'skjold' ? produktNavn(o.product) : o.model}</T>}
-            <T size={12} color={aktiv || o.playing ? colors.teal : colors.textDim}>
-              {o.id.startsWith('sky:') ? (aktiv || av ? status : 'Tilgjengelig via Skjold Cloud')
-                : (o.kind === 'dlna' ? 'UPnP / DLNA' : 'Lyrion') + ' · ' + (o.lan ? 'Dette nettet' : o.server?.navn || 'Server')}
-            </T>
-          </View>
-          {!vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={104} hoyde={76} />}
-          <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} />
+    return <Enhetskort key={o.id} navn={o.name}
+      modell={o.kind === 'skjold' ? produktNavn(o.product) : o.model || 'Skjold Cloud'}
+      status={av || (aktiv && kobler) ? status : spillerstatus(o, aktiv, aktivLyd).status}
+      spiller={aktiv ? aktivLyd : o.playing && !av} valgt={aktiv} utilgjengelig={av} utvidet={vis}
+      apne={() => aapne(vis ? '' : o.id)} type={o.kind === 'skjold' ? undefined : o.kind}
+      produkt={o.kind === 'skjold' ? o.product : o.model}
+      handling={!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}>
+      <View style={{ gap: 10, paddingBottom: 14 }}>
+        {vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={270} hoyde={156} />}
+        {!av && !kobler && synlig && (vis || aktiv) && <Spillerstyring o={o} aktiv={aktiv} />}
+        <Pressable accessibilityRole="button" disabled={av || !!kobler}
+          accessibilityState={{ selected: aktiv, disabled: av || !!kobler }}
+          accessibilityLabel={(aktiv ? 'Koble fra ' : 'Spill på ') + o.name + ', ' + status}
+          style={s.knapp} onPress={velg}>
+          <T size={14} weight="semibold" color={av ? colors.textDim : colors.teal}>
+            {kobler && aktiv ? status : aktiv ? 'Koble fra' : av ? status : o.playing ? 'Spiller · Velg som utgang' : 'Velg som utgang'}
+          </T>
         </Pressable>
-        {!av && !kobler && o.lan && o.kind === 'skjold' && <TaOver enhet={o} />}
       </View>
-      {vis && <Produktbilde navn={o.name} type={o.kind === 'skjold' ? undefined : o.kind} produkt={o.kind === 'skjold' ? o.product : o.model} bredde={270} hoyde={156} />}
-      {!av && !kobler && synlig && (vis || aktiv) && <Spillerstyring o={o} aktiv={aktiv} />}
-      <Pressable accessibilityRole="button" disabled={av || !!kobler}
-      accessibilityState={{ selected: aktiv, disabled: av || !!kobler }}
-      accessibilityLabel={(aktiv ? 'Koble fra ' : 'Spill på ') + o.name + ', ' + status}
-      onPress={velg}
-        style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 20, backgroundColor: colors.surface2 }}>
-        <T size={14} weight="semibold" color={av ? colors.textDim : colors.gold}>
-          {kobler && aktiv ? status : aktiv ? 'Koble fra' : av ? status : o.playing ? 'Spiller · Velg som utgang' : 'Velg som utgang'}
-        </T>
-      </Pressable>
-    </View>;
+    </Enhetskort>;
   };
-  return <View style={{ margin: 16, gap: 10 }}>
-    {sky.length > 0 && <>
-      <T weight="bold" size={20}>Skjold Cloud</T>
+  return <>
+    {sky.length > 0 && <View style={s.liste}>
+      <Overskrift tittel="Skjold Cloud" info={`${sky.filter(o => o.connected && o.tilgjengelig !== false).length} av ${sky.length} på nett`} />
       {sky.map(kort)}
-    </>}
+    </View>}
+    <View style={s.liste}>
     <Hoyttalere liste={andre} valgt={valgt} kort={kort} aktivLyd={aktivLyd} />
     {!andre.length && !direkte.url && <T color={colors.textDim} size={14}>{server.loading || lokal.loading ? 'Ser etter høyttalere …' :
       server.error ? 'Kunne ikke hente høyttalere fra serveren.' : 'Fant ingen høyttalere.'}</T>}
@@ -143,7 +139,8 @@ export function AndreSpillere({ oppdatert, server, sky }: {
     {feil && <T size={13}>{feil}</T>}
     {LAN_SOK && (!!direkte.url || (!!lokal.data && !andre.some(o => o.connected && o.kind === 'squeezebox'))) &&
       <LyrionPaNettet sok={direkte} />}
-  </View>;
+    </View>
+  </>;
 }
 
 // Åpning skal ikke flytte køen. Bruk samme styringsvei som Cast til brukeren velger utgang.
@@ -189,6 +186,7 @@ function Spillerstyring({ o, aktiv }: { o: Output; aktiv: boolean }) {
   };
   return <View style={{ gap: 6 }}>
     {status && <>
+      {!!status.title && <T numberOfLines={2} weight="semibold">{[status.title, status.artist].filter(Boolean).join(' · ')}</T>}
       <VolumLinje verdi={Math.max(0, Math.min(100, status.volume))} rom={o.name}
         onSlipp={v => void send('volume', v)} />
       <Avspilling spiller={status.playing} varighet={status.durationSec} posisjon={status.positionSec}
@@ -197,4 +195,52 @@ function Spillerstyring({ o, aktiv }: { o: Output; aktiv: boolean }) {
     </>}
     {feil ? <T color={colors.danger}>{feil}</T> : !status && <T color={colors.textDim}>Henter status …</T>}
   </View>;
+}
+
+function sonosRom(o: Output) {
+  if (o.kind !== 'dlna') return;
+  return /^(RINCON_[a-z0-9]+)(?:_MR)?$/i.exec(o.udn || o.id.replace(/^dlna:/, ''))?.[1];
+}
+
+function Sonosvalg({ enhet, liste, aktiv }: { enhet: Output; liste: Output[]; aktiv: boolean }) {
+  const [venter, settVenter] = useState(false);
+  const andre = liste.filter(o => !!o.lan === !!enhet.lan && o.connected && sonosRom(o) && sonosRom(o) !== sonosRom(enhet));
+  const send = async (handling: string, verdi?: number) => {
+    settVenter(true);
+    try {
+      await remoteOut.control(enhet.id, handling, verdi);
+      toast('Sonos · ' + enhet.name + ' er oppdatert');
+    } catch (e) { toast(e instanceof Error ? e.message : 'Kunne ikke styre Sonos.'); }
+    finally { settVenter(false); }
+  };
+  const tone = (navn: string, handling: string) => showMenu({
+    title: navn, subtitle: enhet.name,
+    actions: Array.from({ length: 21 }, (_, i) => ({
+      text: i === 10 ? '0 · Nøytral' : (i < 10 ? '+' : '') + (10 - i),
+      onPress: () => void send(handling, 10 - i),
+    })),
+  });
+  const lyd = () => showMenu({
+    title: 'Lydinnstillinger', subtitle: enhet.name,
+    actions: [
+      { text: 'Bass', keepOpen: true, onPress: () => tone('Bass', 'sonos:bass') },
+      { text: 'Diskant', keepOpen: true, onPress: () => tone('Diskant', 'sonos:treble') },
+      { text: 'Slå på loudness', onPress: () => void send('sonos:loudness', 1) },
+      { text: 'Slå av loudness', onPress: () => void send('sonos:loudness', 0) },
+    ],
+  });
+  const meny = () => showMenu({
+    title: enhet.name, subtitle: aktiv ? 'Koble fra før du bytter gruppe' : 'Sonos',
+    quickStyle: 'tiles',
+    quick: [
+      { text: 'Lyd', icon: 'sliders', keepOpen: true, onPress: lyd },
+      { text: 'Demp', icon: 'volume', onPress: () => void send('mute', 1) },
+      { text: 'Lyd på', icon: 'speaker', onPress: () => void send('mute', 0) },
+    ],
+    actions: aktiv ? [] : [
+      ...andre.map(o => ({ text: 'Spill sammen med ' + o.name, onPress: () => void send('sonos:join:' + sonosRom(o)) })),
+      { text: 'Forlat gruppen', onPress: () => void send('sonos:leave') },
+    ],
+  });
+  return <Button title="Sonos-valg" variant="secondary" disabled={venter} onPress={meny} />;
 }

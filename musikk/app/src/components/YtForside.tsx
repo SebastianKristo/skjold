@@ -60,12 +60,12 @@ export function Topptreff({ sang, onPress }: { sang: Sang; onPress?: () => void 
   const kilde = bildekilde(sang, 220);
   const id = ytId(sang.url);
   return (
-    <TapPressable onPress={onPress ?? (() => void playFromYouTube(sang))} onPressIn={!sang.have && id ? () => { api.ytWarm([id]); void ytDirekte.finn(`youtube:${id}`); } : undefined}
+    <TapPressable onPress={onPress ?? (() => void playFromYouTube(sang))} onPressIn={(!sang.have || api.lokal) && id ? () => { api.ytWarm([id]); void ytDirekte.finn(`youtube:${id}`); } : undefined}
       style={[s.kort, s.topp]} accessibilityRole="button" accessibilityLabel={`Spill ${sang.title} av ${sang.artist}${sang.have ? '' : ' fra YouTube Music'}`}>
       <Farge kilde={kilde} />
       {kilde ? <Image source={kilde} style={s.toppbilde} contentFit="cover" cachePolicy="memory-disk" /> : null}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <T size={12} weight="semibold" color="rgba(250,250,250,0.78)">{sang.have ? 'I biblioteket ditt' : 'YouTube Music'}</T>
+        <T size={12} weight="semibold" color="rgba(250,250,250,0.78)">{sang.have && !(api.lokal && sang.track?.id.startsWith('youtube:')) ? 'I biblioteket ditt' : 'YouTube Music'}</T>
         <T weight="extrabold" size={20} numberOfLines={2} color="#FAFAFA">{sang.title}</T>
         <T size={13} numberOfLines={1} color="rgba(250,250,250,0.78)">{sang.artist}</T>
       </View>

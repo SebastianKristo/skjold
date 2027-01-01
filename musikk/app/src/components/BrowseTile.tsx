@@ -24,7 +24,7 @@ export function BrowseTile({ title, color, coverId, icon, width, height, onPress
     <Pressable onPress={onPress} style={({ pressed }) => [{ width, height, borderRadius: 14, overflow: 'hidden', backgroundColor: color }, pressed && { transform: [{ scale: 0.97 }] }]} accessibilityRole="button" accessibilityLabel={title}>
       {img ? (
         <View style={[s.pic, { width: pic, height: pic, right: -pic * 0.08, bottom: -pic * 0.1 }]} pointerEvents="none">
-          <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+          <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" transition={0} />
           {/* Tone bildet i flisens farge, og la det gli over i fargen mot venstre. */}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.55 }]} />
           <LinearGradient colors={[color, `${color}00`]} start={{ x: 0, y: 0.5 }} end={{ x: 0.55, y: 0.5 }} style={StyleSheet.absoluteFill} />

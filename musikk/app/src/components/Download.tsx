@@ -71,7 +71,7 @@ function DiscSongRowInner({ item, onPlay, onPlayAny, subtitle, onLongPress, pick
     <TapPressable
       onPress={onPick ?? onPlayAny ?? (have ? (onPlay ?? (() => player.playList([(item as DiscItem).track!]))) : () => playFromYouTube(item))}
       // Fingeren på en YouTube-sang: begynn å slå opp lyden med en gang, så den starter idet du slipper.
-      onPressIn={!have && ytId && !onPick ? () => { api.ytWarm([ytId]); void ytDirekte.finn(`youtube:${ytId}`); } : undefined}
+      onPressIn={(!have || api.lokal) && ytId && !onPick ? () => { api.ytWarm([ytId]); void ytDirekte.finn(`youtube:${ytId}`); } : undefined}
       onLongPress={onLongPress}
       delayLongPress={350}
       style={({ pressed }) => [s.row, pressed && { backgroundColor: `rgba(${colors.blekk},0.05)` }]}
