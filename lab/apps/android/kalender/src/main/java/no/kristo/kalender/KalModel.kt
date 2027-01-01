@@ -29,6 +29,8 @@ data class KEv(
     val x44: KX44? = null,
     /** Dager til prøven eller fristen fra serveren (daysLeft i /api/kalender, Oslo-datoen). Bare i ferske svar; lagres ikke i cachen. */
     val daysLeft: Int? = null,
+    /** Google Kalender gjennom Skjold OS (SkjoldGoogle.kt). null for alle andre. */
+    val g: KGoogleEv? = null,
 ) {
     val all: Boolean get() = s == null
     val key: String get() = d.toString()
@@ -39,7 +41,7 @@ data class KEv(
         .put("editable", editable).put("color", color?.let(::hexOut) ?: JSONObject.NULL).put("pending", pending).put("note", note ?: JSONObject.NULL)
         .put("subjectColor", subjectHex?.let(::hexOut) ?: JSONObject.NULL).put("address", address ?: JSONObject.NULL)
         .put("lat", lat ?: JSONObject.NULL).put("lon", lon ?: JSONObject.NULL).put("ab42", ab?.toJson() ?: JSONObject.NULL)
-        .put("x44", x44?.toJson() ?: JSONObject.NULL)
+        .put("x44", x44?.toJson() ?: JSONObject.NULL).put("g", g?.toJson() ?: JSONObject.NULL)
 
     companion object {
         /** Eget lagret format (cache, utboks). */
@@ -52,6 +54,7 @@ data class KEv(
                 hexIn(o.optStrOrNull("subjectColor")), o.optStrOrNull("address"), optD37(o, "lat"), optD37(o, "lon"),
                 ab = KAb42.fromJson(o.optJSONObject("ab42")),
                 x44 = KX44.fromJson(o.optJSONObject("x44")),
+                g = KGoogleEv.fromJson(o.optJSONObject("g")),
             )
         }.getOrNull()
     }
@@ -60,7 +63,7 @@ data class KEv(
 /**
  * En kalender i sidemenyen. c = fargen (prikk, stripe), tx = tekst i lyst tema, lt = tekst i mørkt tema.
  * Prompt 35: key = fasitens korte nøkkel (p/j/s/f/h/b) når serverens id er lang («personlig»), src = kilden
- * (builtin|own|ical|ha|google|caldav), badge = merket i lista («Abonnement», «HA» …), hidMenu = «Skjul fra menyen».
+ * (builtin|own|ical|ha|google|caldav|skjold-google), badge = merket i lista («Abonnement», «HA» …), hidMenu = «Skjul fra menyen».
  */
 data class KCal(
     val id: String, val n: String, val c: Long, val tx: Long, val lt: Long, val writable: Boolean = true,
@@ -70,7 +73,7 @@ data class KCal(
     val p39: KInfo39? = null,
 ) {
     /** Kalendere man har lagt til selv (egne, iCal, Home Assistant, konto) kan fjernes med ×. */
-    val removable: Boolean get() = own || (src != null && src != "builtin")
+    val removable: Boolean get() = own || (src != null && src != "builtin" && src != SkjoldGoogle.KILDE)
 }
 
 /** Prompt 39: fasitens fire kalendere (CALS): Personlig · Bursdager · Skole · Helligdager. */

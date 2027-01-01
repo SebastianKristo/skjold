@@ -307,13 +307,8 @@ test('A: Homelab gir bare token til en Kalender-app med samme signeringssertifik
   const call = p.slice(p.indexOf('override fun call('));
   const perm = call.indexOf('checkCallingPermission(PERM)'), pkg = call.indexOf('KalenderApp33.PKG !in caller'), sig = call.indexOf('!sameSigner86(ctx, Binder.getCallingUid())'), konto = call.indexOf('AccountStore(ctx)');
   assert.ok(perm > 0 && pkg > perm && sig > pkg && konto > sig, 'tillatelse → pakkenavn → sertifikat, alt før kontoen leses');
-  // Og motsatt vei: Kalender tar bare imot server/token fra en Homelab-app med samme sertifikat.
-  const ka = code('KalApi.kt', KAL);
-  assert.match(ka, /fun homelabSameKey86\(ctx: Context\): Boolean =\s*runCatching \{ ctx\.packageManager\.checkSignatures\(ctx\.packageName, HOMELAB_PKG\) == android\.content\.pm\.PackageManager\.SIGNATURE_MATCH \}\.getOrDefault\(false\)/);
-  assert.match(ka, /if \(!homelabSameKey86\(ctx\)\) return@withContext null to "Skjoldlab-appen er signert med en annen nøkkel/);
-  const k41 = code('Innlogging.kt', KAL);
-  assert.match(k41, /!KalAuth\.homelabInstalled\(ctx\) \|\| !KalAuth\.homelabSameKey86\(ctx\)\) return@withContext null/);
-  assert.match(k41, /if \(KalAuth\.homelabInstalled\(ctx\) && !KalAuth\.homelabSameKey86\(ctx\)\) return@withContext null to/);
+  // Kalender spør ikke lenger Skjoldlab-appen om server eller token: ingen kobling mellom appene.
+  for (const f of ['KalApi.kt', 'Innlogging.kt', 'KalVm.kt']) assert.doesNotMatch(code(f, KAL), /homelabInstalled|homelabSameKey86|HOMELAB_PKG|fromHomelab/, f);
 });
 
 test('A: docs/android-signering.md har stegene – uten passord i klartekst', () => {

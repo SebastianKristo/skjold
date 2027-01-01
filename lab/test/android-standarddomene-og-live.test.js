@@ -1,4 +1,4 @@
-// Prompt 89 (AND89): Android – riktig standarddomene + migrering (app, Kalender, Wear), tannhjul-ark på innloggingen,
+// Prompt 89 (AND89): Android – ingen innebygd adresse (app, Kalender, Wear), tannhjul-ark på innloggingen,
 // og Live Updates for Live Activities-API-et (GET /api/live/aktiviteter, POST /api/live/handling, /api/live/innstillinger).
 // Kildesjekker + de rene reglene i Regler.kt speilet i JS. Regler.kt er også kompilert og kjørt med kotlinc 2.0.21 mot samme fasit,
 // og LiveAktiviteter.kt / ui/ServerArk.kt / ui/LiveAktiviteter.kt er typesjekket med stubber (ingen Android SDK her – CI er fasit).
@@ -13,13 +13,12 @@ const AND = join(ROOT, 'apps/android');
 const APP = join(AND, 'app/src/main/java/no/kristo/finanshub');
 const KAL = join(AND, 'kalender/src/main/java/no/kristo/kalender');
 const WEAR = join(AND, 'wear/src/main/java/no/kristo/finanshub/wear');
-// Fase 5: regelen for serveradressen (standard, gammel standard, migrering) ligger én gang i :felles.
+// Fase 5: regelen for serveradressen (standard, normalisering) ligger én gang i :felles.
 const FELLES = join(AND, 'felles/src/main/kotlin/no/kristo/felles/nett');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const rd = (p) => readFileSync(p, 'utf8');
 const code = (dir, f) => strip(rd(join(dir, f)));
-const OLD = 'smarthjem' + 'experten'; // gammel stavemåte (bygget opp så denne fila ikke selv inneholder den)
-const NEW = 'https://os.smarthjemeksperten.no';
+const NEW = 'https://os.example.org'; // adressen appen kjenner fra det delte lageret
 
 function walk(d, out = []) {
   for (const n of readdirSync(d)) {
@@ -42,24 +41,18 @@ function block(src, start) {
 
 /* ---------------- 1. Domenet ---------------- */
 
-test('domenet: ingen gammel stavemåte noe sted i apps/android (bare den oppdelte migreringskonstanten)', () => {
-  const hits = walk(AND).filter((p) => /\.(kt|kts|xml|json|pro|properties)$/.test(p)).filter((p) => rd(p).includes(OLD));
-  assert.deepEqual(hits.map((p) => p.slice(ROOT.length + 1)), []);
-  // Migreringen bygger den gamle verdien av to deler, én gang (:felles), og alle tre appene bruker den.
-  assert.match(rd(join(FELLES, 'ServerAdresse.kt')), /const val GAMMEL_STANDARD: String = "https:\/\/os\.smarthjem" \+ "experten\.no"/);
-  assert.match(code(APP, 'Regler.kt'), /fun isOld\(s: String\?\): Boolean = ServerAdresse\.erGammelStandard\(s\)/);
-  assert.match(code(APP, 'Regler.kt'), /fun migrate\(s: String\?\): String\? = ServerAdresse\.migrer\(s\)/);
-  assert.match(code(KAL, 'Serveradresser.kt'), /fun isOld\(s: String\?\): Boolean = ServerAdresse\.erGammelStandard\(s\)/);
-  assert.match(code(WEAR, 'WearApi.kt'), /internal fun migrerGammelStandard\(s: String\?\): String\? = ServerAdresse\.migrer\(s\)/);
+test('domenet: den gamle, feilstavede adressen og migreringen er borte fra apps/android', () => {
+  const kilder = walk(AND).filter((p) => /\.(kt|kts|xml|json|pro|properties)$/.test(p));
+  assert.deepEqual(kilder.filter((p) => /experten\.no|GAMMEL_STANDARD|erGammelStandard|migrerGammelStandard/.test(rd(p))).map((p) => p.slice(ROOT.length + 1)), []);
 });
 
-test('domenet: standardverdien er os.smarthjemeksperten.no, og lokal adresse har ingen fast standard (C-S4)', () => {
+test('domenet: ingen innebygd standardadresse, og lokal adresse har ingen fast standard (C-S4)', () => {
   assert.match(code(APP, 'Serveradresse.kt'), /val DEFAULT_EXTERNAL47: String get\(\) = no\.kristo\.felles\.android\.Installasjon\.server/);
   assert.doesNotMatch(code(APP, 'Serveradresse.kt'), /10\.69\.1\.39/);
   assert.match(code(APP, 'Serveradresse.kt'), /val DEFAULT_SERVER41: String get\(\) = DEFAULT_EXTERNAL47/);
-  assert.match(code(FELLES, 'ServerAdresse.kt'), /const val STANDARD: String = "https:\/\/os\.smarthjemeksperten\.no"/);
+  assert.match(code(FELLES, 'ServerAdresse.kt'), /const val STANDARD: String = ""/);
   assert.match(code(APP, 'Regler.kt'), /const val EXTERNAL = ServerAdresse\.STANDARD/);
-  assert.match(code(KAL, 'Innlogging.kt'), /val DEFAULT_BASE: String get\(\) = no\.kristo\.felles\.android\.Installasjon\.server/);
+  assert.match(code(KAL, 'Innlogging.kt'), /const val DEFAULT_BASE = ServerAdresse\.STANDARD/);
   assert.doesNotMatch(code(KAL, 'Innlogging.kt'), /10\.69\.1\.39/);
   assert.match(code(WEAR, 'WearApi.kt'), /const val STANDARD_SERVER = ServerAdresse\.STANDARD/);
   // Klartekst er fortsatt bare for lokalt nett (prompt 86) – ingen ny vert i nettverkskonfigen.
@@ -67,17 +60,13 @@ test('domenet: standardverdien er os.smarthjemeksperten.no, og lokal adresse har
   assert.ok(!/smarthjem/.test(nsc));
 });
 
-test('migrering: app (kontoer + forrige server), Kalender (oppstart) og Wear skriver bare om nøyaktig den gamle standarden', () => {
+test('lagrede adresser leses urørt: app (kontoer + forrige server) og Wear', () => {
   const acc = code(APP, 'Accounts.kt');
-  const load = block(acc, 'fun load()');
-  assert.match(load, /Regel89\.isOld\(a\.server\) \|\| Regel89\.isOld\(a\.external\)/);
-  assert.match(load, /if \(fixed != list\) save\(fixed, active\(\)\)/);
-  assert.match(block(acc, 'fun lastServer()'), /Regel89\.isOld\(s\)\) \{ rememberServer\(Regel89\.EXTERNAL\)/);
-  const k = code(KAL, 'Serveradresser.kt');
-  for (const key of ['k41_external', 'k41_manual', 'k47_def_ext', 'last_server']) assert.ok(k.includes(`"${key}"`), key);
-  assert.match(k, /KalAuth\.save\(ctx, s\.copy\(server = no\.kristo\.felles\.nett\.ServerAdresse\.STANDARD\)\)/);
-  assert.match(code(KAL, 'MainActivity.kt'), /Kal51\.init\(this\)\s*Kal89\.migrate\(this\)/);
+  assert.match(block(acc, 'fun load()'), /return list\b/);
+  assert.match(block(acc, 'fun lastServer()'), /return prefs\.getString\("server", null\) \?: ""/);
+  assert.doesNotMatch(code(KAL, 'MainActivity.kt'), /Kal89\.migrate/);
   const w = code(WEAR, 'WearApi.kt');
+  assert.match(w, /private fun lagretServer\(ctx: Context\): String\? = prefs\(ctx\)\.getString\("server", null\)/);
   assert.match(w, /fun server\(ctx: Context\): String = lagretServer\(ctx\) \?: STANDARD_SERVER/);
   assert.match(block(w, 'fun account(ctx: Context)'), /lagretServer\(ctx\)/);
 });
@@ -209,8 +198,6 @@ test('Live Updates: polling i forgrunnstjeneste mens noe er aktivt, WorkManager 
 
 /* ---------------- 4. Rene regler (speiler Regler.kt) ---------------- */
 
-const isOld = (s) => s != null && s.trim().replace(/\/+$/, '').toLowerCase() === `https://os.${OLD}.no`;
-const migrate = (s) => (isOld(s) ? NEW : s);
 function clean(raw) {
   const s = raw.replace(/\s+/g, '').replace(/\/+$/, '');
   const m = /^(https?:\/\/)(.*)$/i.exec(s);
@@ -240,14 +227,9 @@ function link(url, type) {
   return { nedlasting: 'finanshub://media/qbit', spiller: 'finanshub://media', avtale: 'finanshub://kalender', pakke: 'finanshub://tracking' }[type] ?? 'finanshub://system';
 }
 
-test('rene regler: migrering, validering, segmenter, brikke, intervall og dyplenker (samme fasit som kotlinc-kjøringen)', () => {
-  const old = `https://os.${OLD}.no`;
-  assert.equal(migrate(old), NEW);
-  assert.equal(migrate(`${old}/ `), NEW);
-  assert.equal(migrate(`${old}.example.com`), `${old}.example.com`); // egendefinert røres ikke
-  assert.equal(migrate('https://home.kristo.no'), 'https://home.kristo.no');
-  assert.equal(clean(' https://os.smarthjemeksperten.no/ '), NEW);
-  assert.equal(clean('os.smarthjemeksperten.no'), null);
+test('rene regler: validering, segmenter, brikke, intervall og dyplenker (samme fasit som kotlinc-kjøringen)', () => {
+  assert.equal(clean(' https://os.example.org/ '), NEW);
+  assert.equal(clean('os.example.org'), null);
   assert.equal(clean('http://192.168.1.39:3000/'), 'http://192.168.1.39:3000');
   assert.equal(clean('https://'), null);
   assert.deepEqual(segLengths(4), [25, 25, 25, 25]);

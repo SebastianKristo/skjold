@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -37,6 +38,9 @@ import no.kristo.kalender.KalVm
 import no.kristo.kalender.LocalK
 import no.kristo.kalender.hexIn
 import no.kristo.kalender.str
+import no.kristo.kalender.SkjoldGoogle
+import no.kristo.kalender.skjoldDomene
+import no.kristo.kalender.SkjoldPlassholder
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -100,7 +104,7 @@ object KalGoogle36Repo {
         return try {
             parse(s.api.get("/api/kalender/calendars/google", timeout = 15_000))
         } catch (e: KalApiException) {
-            KGoogle36(error = if (e.status == 404) "Serveren støtter ikke Google-kalendere ennå. Oppdater Skjoldlab." else (e.message ?: "Kunne ikke hente Google-kalendere"))
+            KGoogle36(error = if (e.status == 404) "Serveren støtter ikke Google-kalendere ennå. Oppdater Skjold OS." else (e.message ?: "Kunne ikke hente Google-kalendere"))
         } catch (e: Exception) {
             KGoogle36(error = "Uventet svar fra serveren")
         }
@@ -150,7 +154,7 @@ fun KalVm.googleKonto() {
                 refresh()
             }
         } catch (e: KalApiException) {
-            st.err = if (e.status == 404) "Serveren støtter ikke Google Kalender fra Skjold-kontoen ennå. Oppdater Skjoldlab." else (e.message ?: "Kunne ikke koble til")
+            st.err = if (e.status == 404) "Serveren støtter ikke Google Kalender fra Skjold-kontoen ennå. Oppdater Skjold OS." else (e.message ?: "Kunne ikke koble til")
         } catch (e: Exception) {
             st.err = "Uventet svar fra serveren"
         } finally {
@@ -202,15 +206,10 @@ fun KalVm.googleLogin() {
     Hap.tick()
     val c = getApplication<Application>()
     g36.waiting = true
-    val i = Intent(Intent.ACTION_VIEW, Uri.parse("finanshub://settings/kalendere")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (KalAuth.homelabInstalled(c) && runCatching { c.startActivity(i) }.isSuccess) {
-        showToast("Logg inn med Google i Skjoldlab, og kom tilbake hit")
-        return
-    }
     viewModelScope.launch {
         val u = KalGoogle36Repo.loginUrl(this@googleLogin)
         val ok = u != null && runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-        if (!ok) g36.err = "Fikk ikke åpnet innloggingen. Logg inn med Google i Skjoldlab → Innstillinger → Tilkoblinger → Kalender og gjøremål."
+        if (!ok) g36.err = "Fikk ikke åpnet innloggingen. Logg inn med Google i Skjold OS → Innstillinger → Tilkoblinger → Kalender og gjøremål."
     }
 }
 
@@ -249,8 +248,8 @@ private fun GoogleNotConnected36(vm: KalVm, g: KGoogle36) {
     val k = LocalK.current
     g.error?.let { Tx(it, man(KType.footnote, FontWeight.Medium, k.acc), maxLines = 4) }
     Tx(
-        if (g.configured || g.error != null) "Logg inn med Google i Skjoldlab. Deretter velger du hovedkalenderen her."
-        else "Google Kalender er ikke satt opp på serveren ennå (Skjoldlab → Innstillinger → Tilkoblinger).",
+        if (g.configured || g.error != null) "Logg inn med Google i Skjold OS. Deretter velger du hovedkalenderen her."
+        else "Google Kalender er ikke satt opp på serveren ennå (Skjold OS → Innstillinger → Tilkoblinger).",
         man(KType.footnote, FontWeight.Medium, k.mut, 16.sp), maxLines = 4,
     )
     if (g.skjoldKonto) {
@@ -309,4 +308,46 @@ private fun GoogleShowRow36(vm: KalVm, c: KGCal36) {
         }
         Toggle(c.shown)
     }
+}
+
+/** Google-kortet når brukeren er logget inn med Skjold: koblingen ligger hos Skjold OS, så her vises bare statusen. */
+@Composable
+fun SkjoldGooglePanel(vm: KalVm) {
+    val k = LocalK.current
+    val st by SkjoldGoogle.status.collectAsState()
+    LaunchedEffect(Unit) { if (st.tilstand != SkjoldGoogle.Tilstand.Koblet) vm.refresh() }
+    val mine = vm.cals.filter { SkjoldGoogle.er(it) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(k.card).border(1.dp, k.line, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Tx("Google Kalender", man(KType.callout, FontWeight.Bold, k.ink))
+        Tx(
+            when (st.tilstand) {
+                SkjoldGoogle.Tilstand.Koblet -> "Koblet til i Skjold OS · " + if (mine.size == 1) "1 kalender" else "${mine.size} kalendere"
+                SkjoldGoogle.Tilstand.IkkeKoblet -> "Ikke koblet til i Skjold OS. Åpne Kalendere der og koble til Google, så kommer kalenderne hit."
+                SkjoldGoogle.Tilstand.Feil -> st.feil.ifBlank { "Fikk ikke hentet fra Skjold OS." }
+                SkjoldGoogle.Tilstand.Ukjent -> if (vm.syncing) "Henter fra Skjold OS …" else "Ikke hentet ennå."
+            },
+            man(KType.footnote, FontWeight.Medium, if (st.tilstand == SkjoldGoogle.Tilstand.Feil) k.acc else k.mut, 16.sp), maxLines = 4,
+        )
+        mine.forEach { c ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(12.dp).clip(CircleShape).background(Color(c.c)))
+                Tx(c.n, man(KType.subheadline, FontWeight.Bold, k.ink), Modifier.weight(1f))
+                Tx(if (c.writable) "Kan redigere" else "Bare lesing", man(KType.caption, FontWeight.Medium, k.mut))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LinePill("Åpne Skjold OS", { vm.apneSkjoldOs() })
+            LinePill(if (vm.syncing) "Henter …" else "Oppdater", { Hap.tick(); vm.refresh() })
+        }
+    }
+}
+
+private fun KalVm.apneSkjoldOs() {
+    Hap.tick()
+    val c = getApplication<Application>()
+    val ok = runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SkjoldPlassholder.skjoldOs(skjoldDomene(c)))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    if (!ok) showToast("Fikk ikke åpnet nettleseren.")
 }

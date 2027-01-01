@@ -8,24 +8,14 @@ package no.kristo.felles.nett
  * apps/ios/SharedNet/ServerAddress.swift. Brukes av :app (Api.normalizeServer), :kalender og :wear.
  */
 object ServerAdresse {
-    /** Standard ekstern adresse. */
-    const val STANDARD: String = "https://os.smarthjemeksperten.no"
-
-    /** Den gamle, feilstavede standarden (delt i to, så et søk etter stavemåten bare treffer migreringen). */
-    const val GAMMEL_STANDARD: String = "https://os.smarthjem" + "experten.no"
-
-    /** Er [s] nøyaktig den gamle standarden (med eller uten / til slutt og mellomrom, uansett store/små bokstaver)? */
-    fun erGammelStandard(s: String?): Boolean = s != null && s.trim().trimEnd('/').equals(GAMMEL_STANDARD, ignoreCase = true)
-
-    /** Gammel standard → ny standard. Andre adresser røres ikke. */
-    fun migrer(s: String?): String? = if (erGammelStandard(s)) STANDARD else s
+    /** Ingen innebygd standardadresse: brukeren skriver adressen, eller appen henter den fra det delte lageret. */
+    const val STANDARD: String = ""
 
     /** Det brukeren skrev → skjema + vert (+ port), uten sti og uten / til slutt. null når den er tom. */
     fun normaliser(raw: String?): String? {
         var s = (raw ?: "").trim()
         while (s.endsWith("/")) s = s.dropLast(1)
         if (s.isEmpty()) return null
-        if (erGammelStandard(s)) return STANDARD
         // Sti fjernes («/finans», «/finans/api»): appen legger selv til stiene.
         val start = s.indexOf("://").let { if (it >= 0) it + 3 else 0 }
         val slash = s.indexOf('/', start)

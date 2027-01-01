@@ -186,12 +186,11 @@ fun People44(vm: KalVm, f: KNewForm) {
 
 /* ---------------- Detaljarket ---------------- */
 
-/** Media-utgivelse: episode/film, status fra Media og «Åpne i Media» (Homelab-appen). Skrivebeskyttet. */
+/** Media-utgivelse: episode/film og status fra Media. Skrivebeskyttet. */
 @Composable
 fun MediaInfo44(e: KEv) {
     val k = LocalK.current
     val x = e.x44 ?: return
-    val ctx = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Tx(if (x.movie) "Film" else "Episode", man(KType.callout, FontWeight.Medium, k.mut))
@@ -201,12 +200,6 @@ fun MediaInfo44(e: KEv) {
             Tx("Status i Media", man(KType.callout, FontWeight.Medium, k.mut))
             Tx(x.mediaStatus, man(KType.callout, FontWeight.Bold, k.ink))
         }
-        Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(k.ink).tap("Åpne i Media") {
-            val link = x.link.replace("papir://", "homelab://").ifBlank { "homelab://media" }
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
-                runCatching { ctx.packageManager.getLaunchIntentForPackage("no.kristo.finanshub")?.let { i -> ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-            }
-        }, contentAlignment = Alignment.Center) { Tx("Åpne i Media ›", man(KType.callout, FontWeight.Bold, k.bg)) }
         Tx("Fra Sonarr og Radarr · endres i Media, ikke her.", man(KType.footnote, FontWeight.Medium, k.mut))
     }
 }

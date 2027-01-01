@@ -73,6 +73,7 @@ import no.kristo.kalender.Red
 import no.kristo.kalender.SWC35
 import no.kristo.kalender.icalName35
 import no.kristo.kalender.icalOk35
+import no.kristo.kalender.SkjoldGoogle
 
 /* Sidemenyen «Kalendere» (prompt 35, KALAND35): farger, vis/skjul, skjul fra menyen og «+ Legg til kalender» (iCal,
  * Home Assistant, konto). Fasit: Kalender App.dc.html → calRows/ac. */
@@ -81,7 +82,7 @@ import no.kristo.kalender.icalOk35
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Drawer(vm: KalVm, onBackToHomelab: () -> Unit) {
+fun Drawer(vm: KalVm) {
     val k = LocalK.current
     val T = no.kristo.kalender.today()
     val counts = remember(vm.all) { vm.all.filter { !it.d.isBefore(T) && !it.d.isAfter(T.plusDays(30)) }.groupingBy { it.cal }.eachCount() }
@@ -99,8 +100,6 @@ fun Drawer(vm: KalVm, onBackToHomelab: () -> Unit) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Går helt til toppen (dekker statuslinjen); innholdet starter under kamerahullet.
                 Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                // Åpnet fra Homelab-appen: «Homelab» øverst, før alt annet. Åpnet direkte (egen app, widget, varsel): ingen rad.
-                if (vm.back) HomelabRow() { vm.cs = false; onBackToHomelab() }
                 Column {
                     Tx("Kalender", news(27.sp, k.ink))
                     vm.session?.let { Tx(it.name.ifBlank { it.username }, man(KType.subheadline, FontWeight.Medium, k.mut)) }
@@ -178,7 +177,7 @@ private fun CalRow35(vm: KalVm, c: KCal, n: Int) {
                         }
                     }
                     // Prompt 44: Media-kalenderen (Sonarr/Radarr) – «Media · N de neste 30 dagene».
-                    val pre = if (c.id == "media") "Media · " else when (c.src) { "ha" -> "Home Assistant · "; "ical" -> "Abonnement · "; "google" -> "Google · "; "caldav" -> "iCloud · "; else -> "" }
+                    val pre = if (c.id == "media") "Media · " else when (c.src) { "ha" -> "Home Assistant · "; "ical" -> "Abonnement · "; "google", SkjoldGoogle.KILDE -> if (c.writable || c.src == "google") "Google · " else "Google, bare lesing · "; "caldav" -> "iCloud · "; else -> "" }
                     Tx(if (hm) "Skjult fra menyen" else "$pre$n de neste 30 dagene", man(12.sp, FontWeight.Medium, k.mut), maxLines = 2)
                 }
                 if (!ed) Toggle(on && !hm)
@@ -237,7 +236,7 @@ private fun AddCalPanel35(vm: KalVm) {
                 when {
                     x.haBusy || l == null -> Tx("Henter kalendere fra Home Assistant …", man(KType.footnote, FontWeight.Medium, k.mut))
                     l.error != null -> Tx(l.error, man(KType.footnote, FontWeight.Medium, k.acc), maxLines = 4)
-                    !l.connected -> Tx("Home Assistant er ikke koblet til. Legg inn adresse og langtids-token i Skjoldlab → Innstillinger → Tilkoblinger.", man(KType.footnote, FontWeight.Medium, k.mut, 16.sp), maxLines = 4)
+                    !l.connected -> Tx("Home Assistant er ikke koblet til. Legg inn adresse og langtids-token i Skjold OS → Innstillinger → Tilkoblinger.", man(KType.footnote, FontWeight.Medium, k.mut, 16.sp), maxLines = 4)
                     else -> {
                         Tx("Home Assistant · ${l.entities.size} kalendere funnet", man(KType.footnote, FontWeight.Medium, k.mut))
                         l.entities.forEach { e ->
@@ -258,7 +257,7 @@ private fun AddCalPanel35(vm: KalVm) {
                 }
             }
             else -> {
-                Google36Panel(vm)
+                if (vm.session?.via == "skjold-os") SkjoldGooglePanel(vm) else Google36Panel(vm)
                 listOf("iCloud" to "App-spesifikt passord", "Outlook / Microsoft 365" to "Koble til").forEach { (n, sub) ->
                     Row(
                         Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(k.card).border(1.dp, k.line, RoundedCornerShape(12.dp)).tap(n) { vm.openAccount(n) }.padding(horizontal = 14.dp),
@@ -301,22 +300,6 @@ private fun Input35(v: String, on: (String) -> Unit, hint: String, url: Boolean)
  * «Homelab» øverst i sidemenyen: tilbake til Homelab-appen der man var. Samme radstil som Innstillinger nederst
  * (34 dp ikonbrikke, fet tittel og undertekst) og en tynn linje under, så kommer kalenderne.
  */
-@Composable
-private fun HomelabRow(onClick: () -> Unit) {
-    val k = LocalK.current
-    Row(
-        Modifier.fillMaxWidth().tap("Tilbake til Skjoldlab", onClick = onClick)
-            .drawBehind { drawLine(k.line2, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }.padding(top = 4.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(k.chip), contentAlignment = Alignment.Center) { Svg(Ic.HOME, 17.dp, k.ink, 2.1f) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Tx("Skjoldlab", man(KType.callout, FontWeight.Bold, k.ink))
-            Tx("Tilbake til appen", man(KType.footnote, FontWeight.Medium, k.mut))
-        }
-    }
-}
-
 @Composable
 internal fun DrawerLink(title: String, subtitle: String, path: String, action: () -> Unit) {
     val k = LocalK.current

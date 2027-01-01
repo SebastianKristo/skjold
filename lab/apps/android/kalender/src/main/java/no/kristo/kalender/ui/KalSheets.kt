@@ -82,6 +82,7 @@ import no.kristo.kalender.WTXT
 import no.kristo.kalender.dl
 import no.kristo.kalender.hm
 import no.kristo.kalender.wkd
+import no.kristo.kalender.SkjoldGoogle
 
 /* Prompt 33: arkene (hendelse, ny hendelse) og dialogen for ny kalender. Innloggingen ligger i Innloggingsskjerm.kt. */
 
@@ -166,10 +167,11 @@ internal fun DetailContent(vm: KalVm) {
             }
         }
         e.src?.let { InfoRow("Lagt til av Glimt") { Tx("«$it»", man(KType.callout, FontWeight.Medium, k.mut).copy(fontStyle = FontStyle.Italic, textAlign = TextAlign.End), maxLines = 3) } }
-        if (!e.editable) InfoRow("Kilde") { Tx("Skrivebeskyttet kalender", man(KType.callout, FontWeight.Medium, k.mut)) }
+        if (e.g?.repeats == true && e.editable) InfoRow("Gjentas") { Tx("Endringer gjelder bare denne", man(KType.callout, FontWeight.Medium, k.mut).copy(textAlign = TextAlign.End), maxLines = 2) }
+        if (!e.editable) InfoRow("Kilde") { Tx(if (vm.canDelete(e)) "Kan slettes, ikke redigeres" else "Skrivebeskyttet kalender", man(KType.callout, FontWeight.Medium, k.mut)) }
     }
     EventExtras(vm, e)
-    if (e.editable || e.pending) Box(Modifier.height(44.dp).tap("Slett hendelse") { vm.delete(e) }, contentAlignment = Alignment.CenterStart) {
+    if (vm.canDelete(e)) Box(Modifier.height(44.dp).tap("Slett hendelse") { vm.delete(e) }, contentAlignment = Alignment.CenterStart) {
         Tx("Slett hendelse", man(KType.callout, FontWeight.Bold, k.acc))
     }
     BirthdayNotice(vm, e)
@@ -265,7 +267,9 @@ fun NewSheet(vm: KalVm) {
         AddrField44(vm, f)
         Label("KALENDER")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            vm.cals.filter { it.writable && !it.hidMenu }.forEach { c -> Chip(c.n, f.cal == c.id, { Hap.tick(); vm.nf = f.copy(cal = c.id) }, dot = c.col) }
+            // En avtale kan ikke flyttes mellom Google og de andre kalenderne, eller mellom Google-kalendere.
+            val fra = f.editId?.let { vm.find(it) }
+            vm.cals.filter { it.writable && !it.hidMenu && (fra == null || it.id == fra.cal || (!SkjoldGoogle.er(it) && !SkjoldGoogle.er(fra))) }.forEach { c -> Chip(c.n, f.cal == c.id, { Hap.tick(); vm.nf = f.copy(cal = c.id) }, dot = c.col) }
         }
         if (!f.all) {
             Label("VARSEL")
@@ -279,7 +283,7 @@ fun NewSheet(vm: KalVm) {
             Tx(f.note, man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 6)
         }
         // Prompt 44: DELTAKERE (brukere i appen og e-post til andre).
-        People44(vm, f)
+        if (!SkjoldGoogle.erKal(f.cal)) People44(vm, f)
         }
     }
 }

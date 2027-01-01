@@ -39,15 +39,11 @@ class ServerAdresseTest {
             // Samme svar som klartekstregelen for den normaliserte adressen.
             if (n != null) assertEquals("$id LokaltNett.ok", v.getBoolean("tillatt"), LokaltNett.ok(n))
             if (v.has("paaliteligEnhet")) assertEquals("$id paaliteligEnhet", v.getBoolean("paaliteligEnhet"), ServerAdresse.paaliteligEnhet(ServerAdresse.vert(n!!)))
-            if (v.optBoolean("gammelStandard")) {
-                assertTrue("$id gammel standard", ServerAdresse.erGammelStandard(inn))
-                assertEquals(ServerAdresse.STANDARD, ServerAdresse.migrer(inn))
-            } else {
-                assertFalse("$id ikke gammel standard", ServerAdresse.erGammelStandard(inn))
-                assertEquals(inn, ServerAdresse.migrer(inn))
-            }
         }
     }
+
+    /** Appen har ingen innebygd adresse. */
+    @Test fun ingenStandard() { assertEquals("", ServerAdresse.STANDARD) }
 
     /** Samme fasit som test/android-sikkerhet-klartekst.test.js (godtas / avvises av klartekstregelen). */
     @Test fun klartekstregelen() {

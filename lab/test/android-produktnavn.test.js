@@ -86,7 +86,6 @@ const TILLATT = [
   ['app/src/main/java/no/kristo/finanshub/domene/Media.kt', 'HOMELAB_AUTH', 'feilkode i API-kontrakten'],
   ['felles/src/main/kotlin/no/kristo/felles/nett/Feilsvar.kt', 'HOMELAB_AUTH', 'feilkode i API-kontrakten'],
   // User-Agent mot eksterne tjenester (Kartverket, Nominatim): teknisk klient-id som ET-Client-Name, ikke UI.
-  ['kalender/src/main/java/no/kristo/kalender/FagOgSted.kt', 'Kalender-Android/4 (Homelab; kristo.no)', 'User-Agent (teknisk klient-id)'],
   ['kalender/src/main/java/no/kristo/kalender/OktOgHendelser.kt', 'Kalender (Homelab)', 'User-Agent (teknisk klient-id)'],
   // Logg-tagg i logcat, ikke synlig i appen.
   ['app/src/main/java/no/kristo/finanshub/ui/ChatTenking.kt', 'Homelab', 'logg-tagg (Log.w)'],
@@ -154,12 +153,10 @@ test('Gammelt lagret appnavn «Homelab» vises som Skjoldlab', () => {
   assert.match(read(join(APP, 'Innstillinger.kt')), /AppInfo\(o\.optStr\("name"\)\?\.take\(40\)\?\.let\(::nyttAppnavn\) \?: "Skjoldlab"/);
 });
 
-test('Kalender: raden «Skjoldlab» i menyen og «Logg inn med Skjoldlab-appen»', () => {
+test('Kalender: ingen rad «Skjoldlab» i menyen og ingen «Logg inn med Skjoldlab-appen»', () => {
   const k = join(ANDROID, 'kalender/src/main/java/no/kristo/kalender');
-  const meny = read(join(k, 'ui/Sidemeny.kt'));
-  assert.match(meny, /Tx\("Skjoldlab", man\(KType\.callout, FontWeight\.Bold, k\.ink\)\)/);
-  assert.match(meny, /tap\("Tilbake til Skjoldlab", onClick = onClick\)/);
-  assert.match(read(join(k, 'ui/Innloggingsskjerm.kt')), /"Logg inn med Skjoldlab-appen"/);
+  assert.doesNotMatch(read(join(k, 'ui/Sidemeny.kt')), /Tilbake til Skjoldlab|HomelabRow/);
+  assert.doesNotMatch(read(join(k, 'ui/Innloggingsskjerm.kt')), /Skjoldlab-appen/);
 });
 
 test('Verksted: modulen heter Verksted i synlig tekst, og Glimt forstår fortsatt «Skjold Lab»', () => {

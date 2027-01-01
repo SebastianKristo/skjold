@@ -94,27 +94,19 @@ import no.kristo.kalender.KLight
 fun LoginScreen41(vm: KalVm) {
     val k = LocalK.current
     val s = vm.k41
-    LaunchedEffect(Unit) { s.loadWho(); s.sjekkSkjold() }
-    val title = when (s.phase) { "wait" -> if (s.skjoldFlyt) "Logg inn med Skjold" else "Godkjenn i Skjoldlab"; "err" -> "Fikk ikke logget inn"; "qr" -> "Logg inn med QR-kode"; "approve51" -> "Venter på godkjenning"; else -> "Velkommen til Kalender" }
+    LaunchedEffect(Unit) { s.sjekkSkjold() }
+    val title = when (s.phase) { "wait" -> "Logg inn med Skjold"; "err" -> "Fikk ikke logget inn"; "qr" -> "Logg inn med QR-kode"; "approve51" -> "Venter på godkjenning"; else -> "Velkommen til Kalender" }
     val sub = when (s.phase) {
-        "wait" -> if (s.skjoldFlyt) "Logg inn med Skjold-kontoen i nettleseren. Du kommer tilbake hit av deg selv."
-            else "Skjoldlab åpnes og spør om Kalender får logge inn. Du kommer tilbake hit av deg selv."
+        "wait" -> "Logg inn med Skjold-kontoen i nettleseren. Du kommer tilbake hit av deg selv."
         "approve51" -> "Denne enheten er ny for kontoen din."
         "err", "qr" -> ""
-        else -> "Bruk samme konto som i Skjoldlab. Kalendere, bursdager og frister synkes med en gang."
+        else -> "Kalendere, bursdager og frister synkes med en gang."
     }
     // Prompt 89: tannhjul øverst til høyre → Server-arket (samme lagring som Innstillinger → Server), valgt server under knappene.
     val ctx89 = androidx.compose.ui.platform.LocalContext.current
     var srv89 by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var tick89 by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
     Box(Modifier.fillMaxSize()) {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(no.kristo.kalender.R.drawable.fjord),
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            alpha = 0.19f,
-        )
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
         val delt = maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
         val kant = if (delt) 24.dp else 28.dp
@@ -146,7 +138,7 @@ fun LoginScreen41(vm: KalVm) {
                         "qr" -> QrLogin46(vm)
                         // Prompt 51: ny enhet må godkjennes fra en kjent enhet (Enhetsgodkjenning.kt).
                         "approve51" -> Approve51(vm)
-                        else -> Start41(vm)
+                        else -> BackLink("Tilbake", k.mut, man(KType.subheadline, FontWeight.Bold, k.mut)) { s.cancel() }
                     }
                     if (s.phase == "start" || s.phase == "pw" || s.phase == "err") {
                         val host = androidx.compose.runtime.remember(tick89) { Kal89.hostLabel(Kal41.external(ctx89)) }
@@ -192,30 +184,17 @@ private fun Gear89(size: androidx.compose.ui.unit.Dp, color: Color) {
 }
 
 @Composable
-private fun Start41(vm: KalVm) {
-    val k = LocalK.current
+internal fun SkjoldCloudValg(vm: KalVm) {
     val s = vm.k41
-    s.whoName?.let { n ->
-        Row(
-            Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(20.dp)).background(Color.White).tap("Fortsett som $n") { s.quick() }.padding(start = 10.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Red), contentAlignment = Alignment.Center) { Tx(n.take(1).uppercase(), man(KType.callout, FontWeight.ExtraBold, Color.White)) }
-            Column(Modifier.weight(1f)) {
-                Tx("Fortsett som $n", man(KType.body, FontWeight.Bold, Color.Black))
-                Tx("Innlogget i Skjoldlab på denne enheten", man(KType.footnote, FontWeight.Medium, Color.Black.copy(alpha = .75f)))
-            }
-            Chevron(Color.Black, 16.dp)
-        }
-    }
-    // «Logg inn med Skjold» bare når serveren sier at det er mulig (Skjold-kontoen må være koblet i Skjoldlab).
+    val k = LocalK.current
     if (s.skjold) SkjoldKontoKnapp(onClick = { s.viaSkjold() })
-    if (s.skjold) FjordValg { s.viaSkjold(it) }
-    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(k.card).border(1.dp, k.line, RoundedCornerShape(26.dp)).tap("Logg inn med Skjoldlab-appen") { s.viaApp() },
-        contentAlignment = Alignment.Center) { Tx("Logg inn med Skjoldlab-appen", man(KType.callout, FontWeight.Bold, k.ink)) }
-    QrButton46(vm)
-    Box(Modifier.fillMaxWidth().height(44.dp).tap("Bruk brukernavn og passord") { s.password() }, contentAlignment = Alignment.Center) {
-        Tx("Bruk brukernavn og passord", man(KType.subheadline, FontWeight.Bold, k.mut))
+    else Tx("Skjold Cloud er ikke bekreftet på denne serveren. Du kan fortsette med kode hos Skjold OS.", man(KType.callout, FontWeight.Medium, k.mut))
+    if (s.skjold) {
+        listOf("passkey" to "Passnøkkel", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt passordet?").forEach { (id, navn) ->
+            androidx.compose.material3.TextButton(onClick = { s.viaSkjold(id) }) {
+                Tx(navn, man(KType.callout, FontWeight.Bold, k.ink))
+            }
+        }
     }
 }
 
@@ -223,10 +202,18 @@ private fun Start41(vm: KalVm) {
 private fun Wait41(vm: KalVm) {
     val k = LocalK.current
     val s = vm.k41
-    Spark(34.dp, true)
+    var treg by remember(s.step) { mutableStateOf(false) }
+    LaunchedEffect(s.step) {
+        kotlinx.coroutines.delay(20_000)
+        treg = true
+    }
+    if (treg) {
+        Tx("Fikk ikke svar fra Skjold innen 20 sekunder.", man(KType.subheadline, FontWeight.Bold, k.ink))
+    } else {
+        SkjoldKontoKnapp(onClick = {}, text = "Venter på Skjold …", loading = true)
+    }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.card).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (if (s.skjoldFlyt) listOf("Åpner Skjold-kontoen", "Logg inn (og skriv koden fra internett)", "Sender deg tilbake til Kalender", "Henter kalenderne dine")
-        else listOf("Åpner Skjoldlab", "Godkjenn i Skjoldlab (Face ID / fingeravtrykk)", "Sender deg tilbake til Kalender", "Henter kalenderne dine")).forEachIndexed { i, n ->
+        listOf("Åpner Skjold-kontoen", "Logg inn (og skriv koden fra internett)", "Sender deg tilbake til Kalender", "Henter kalenderne dine").forEachIndexed { i, n ->
             val c = if (i <= s.step) k.ink else k.mut
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tx(if (i < s.step) "✓" else if (i == s.step) "•" else "·", man(KType.subheadline, FontWeight.Bold, c), Modifier.width(16.dp))
@@ -235,8 +222,10 @@ private fun Wait41(vm: KalVm) {
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, k.line, RoundedCornerShape(22.dp)).tap(if (s.skjoldFlyt) "Åpne Skjold igjen" else "Åpne Skjoldlab igjen") { if (s.skjoldFlyt) s.viaSkjold() else s.viaApp() }, contentAlignment = Alignment.Center) {
-            Tx(if (s.skjoldFlyt) "Åpne Skjold igjen" else "Åpne Skjoldlab igjen", man(KType.subheadline, FontWeight.Bold, k.ink))
+        if (treg) {
+            Box(Modifier.weight(1f).height(44.dp).tap("Prøv igjen") { s.viaSkjold() }, contentAlignment = Alignment.Center) {
+                Tx("Prøv igjen", man(KType.subheadline, FontWeight.Bold, k.ink))
+            }
         }
         Box(Modifier.weight(1f).height(44.dp).tap("Avbryt") { s.cancel() }, contentAlignment = Alignment.Center) { Tx("Avbryt", man(KType.subheadline, FontWeight.Bold, k.mut)) }
     }
@@ -247,13 +236,11 @@ private fun Err41(vm: KalVm) {
     val k = LocalK.current
     val s = vm.k41
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.card).border(1.5.dp, Red, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Tx(s.err.ifBlank { "Skjoldlab svarte ikke. Sjekk at Skjoldlab-appen er installert og innlogget, og prøv igjen." }, man(KType.subheadline, FontWeight.Medium, k.ink, 19.sp), maxLines = 6)
+        Tx(s.err.ifBlank { "Fikk ikke logget inn. Prøv igjen." }, man(KType.subheadline, FontWeight.Medium, k.ink, 19.sp), maxLines = 6)
     }
-    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Color.White).tap("Prøv igjen") { if (s.skjoldFlyt) s.viaSkjold() else s.viaApp() }, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Color.White).tap("Prøv igjen") { if (s.skjoldFlyt) s.viaSkjold() else s.cancel() }, contentAlignment = Alignment.Center) {
         Tx("Prøv igjen", man(KType.callout, FontWeight.Bold, Color.Black))
     }
-    if (s.webOffer) Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, k.line, RoundedCornerShape(22.dp)).tap("Godkjenn i nettleseren") { s.approveInBrowser() },
-        contentAlignment = Alignment.Center) { Tx("Godkjenn i nettleseren", man(KType.subheadline, FontWeight.Bold, k.ink)) }
     Box(Modifier.fillMaxWidth().height(44.dp).tap("Bruk brukernavn og passord") { s.password() }, contentAlignment = Alignment.Center) {
         Tx("Bruk brukernavn og passord", man(KType.subheadline, FontWeight.Bold, k.mut))
     }
@@ -289,7 +276,7 @@ private fun ServerFix41(vm: KalVm) {
         }
         return
     }
-    Field41(s.serverText, { s.serverText = it }, no.kristo.kalender.Kal41.DEFAULT_BASE, KeyboardType.Uri)
+    Field41(s.serverText, { s.serverText = it }, no.kristo.kalender.Kal41.SERVER_HINT, KeyboardType.Uri)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LinePill("Avbryt", { s.serverOpen = false })
         InkPill("Lagre", { s.saveServer() })
@@ -323,7 +310,12 @@ fun QrButton46(vm: KalVm) {
 fun QrLogin46(vm: KalVm) {
     val k = LocalK.current
     LaunchedEffect(Unit) { Kal46Qr.start(vm) }
-    DisposableEffect(Unit) { onDispose { if (Kal46Qr.phase != "done") Kal46Qr.stop() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (Kal46Qr.phase != "done") Kal46Qr.stop()
+            else if (vm.k41.phase == "qr") vm.k41.phase = "start"
+        }
+    }
     Column(Modifier.widthIn(max = 320.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.White)
             .border(1.dp, k.line, RoundedCornerShape(18.dp)).padding(14.dp), contentAlignment = Alignment.Center) {
@@ -335,7 +327,7 @@ fun QrLogin46(vm: KalVm) {
         val head = when (Kal46Qr.phase) { "scanned" -> "Skannet – godkjenn på mobilen"; "err" -> "Fikk ikke laget koden"; else -> "Logg inn med mobilen" }
         Tx(head, man(KType.body, FontWeight.Bold, k.ink).copy(textAlign = TextAlign.Center), maxLines = 2)
         val sub = if (Kal46Qr.phase == "scanned") "Sjekk at tallet ${Kal46Qr.match} også vises på mobilen."
-            else "Skann med Skjoldlab på mobilen: Innstillinger → Enheter og widgets → Logg inn på annen enhet. En innlogget Kalender kan også godkjenne."
+            else "Skann med en Kalender som alt er logget inn: Innstillinger → Sikkerhet → Logg inn på annen enhet."
         Tx(sub, man(KType.subheadline, FontWeight.Medium, k.mut, 18.sp).copy(textAlign = TextAlign.Center), maxLines = 4)
         if (Kal46Qr.phase == "pending") Tx("Koden fornyes om ${Kal46Qr.secondsLeft} s", mono(KType.footnote, k.mut2))
         if (Kal46Qr.phase == "err") {
@@ -452,23 +444,4 @@ private fun confirm46(ctx: android.content.Context, done: (Boolean) -> Unit) {
         override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) { done(false) }
     }
     runCatching { b.build().authenticate(android.os.CancellationSignal(), exec, cb) }.onFailure { done(false) }
-}
-
-
-@androidx.compose.runtime.Composable
-private fun FjordValg(velg: (String) -> Unit) {
-    val apen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.foundation.layout.Box {
-        androidx.compose.material3.TextButton(onClick = { apen.value = true }) {
-            androidx.compose.material3.Text("Flere valg for Skjold-konto")
-        }
-        androidx.compose.material3.DropdownMenu(expanded = apen.value, onDismissRequest = { apen.value = false }) {
-            listOf("passkey" to "Passkey", "qr" to "QR-kode", "passord" to "Passord", "reset" to "Glemt Skjold-passordet?").forEach { (id, navn) ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { androidx.compose.material3.Text(navn) },
-                    onClick = { apen.value = false; velg(id) },
-                )
-            }
-        }
-    }
 }

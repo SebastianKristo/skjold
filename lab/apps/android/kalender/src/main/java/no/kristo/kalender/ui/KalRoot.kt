@@ -111,7 +111,7 @@ import no.kristo.felles.navigasjon.Bladsveip
 val EASE = CubicBezierEasing(.2f, .8f, .2f, 1f)
 
 @Composable
-fun KalRoot(vm: KalVm, onBackToHomelab: () -> Unit) {
+fun KalRoot(vm: KalVm) {
     val dark = when (vm.th) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val k = if (dark) KDark else KLight
     val view = LocalView.current
@@ -124,7 +124,11 @@ fun KalRoot(vm: KalVm, onBackToHomelab: () -> Unit) {
         Box(Modifier.fillMaxSize().background(k.bg)) {
             // Prompt 41: innlogging uten serveradresse (Fortsett som · Logg inn med Homelab-appen · passord).
             // Prompt 43: steg 2 av 2 (oppsett) og Telefon/Delt/Full skjerm når vinduet er minst 600 dp bredt.
-            if (vm.session == null) LoginScreen41(vm) else Wide43(vm) { panel -> KalApp(vm, onBackToHomelab, panel) }
+            when (startskjerm(vm.session != null, vm.k41.phase)) {
+                Startskjerm.Kalender -> Wide43(vm) { panel -> KalApp(vm, panel) }
+                Startskjerm.Innlogging -> LoginScreen41(vm)
+                Startskjerm.Velkomst -> SkjoldVelkomst(vm)
+            }
             // Prompt 37: fagfarger synkes, og tastaturet lukkes når et hendelsesark åpnes.
             Kal37Effects(vm)
             // Prompt 51: «Nytt i denne versjonen» over alt annet (bare når det finnes noe nytt).
@@ -157,7 +161,7 @@ internal fun kalTilbakestabel(vm: KalVm): Tilbakestabel = Tilbakestabel(listOf(
 ))
 
 @Composable
-private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit, outerPanel: Boolean) {
+private fun KalApp(vm: KalVm, outerPanel: Boolean) {
     val k = LocalK.current
     val reduce = reduceMotion()
     val focus = LocalFocusManager.current
@@ -267,7 +271,7 @@ private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit, outerPanel: Boolean) 
         Sheet(detailModal && vm.nf == null, reduce) { DetailSheet(vm) }
         Sheet(vm.nf != null, reduce) { NewSheet(vm) }
         AnimatedVisibility(vm.cs, enter = if (reduce) fadeIn() else slideInHorizontally(tween(300, easing = EASE)) { -it }, exit = if (reduce) fadeOut() else slideOutHorizontally(tween(300, easing = EASE)) { -it }) {
-            Drawer(vm, onBackToHomelab)
+            Drawer(vm)
         }
         // Prompt 35: Innstillinger (fra bunnen av sidemenyen) glir inn fra høyre over alt.
         AnimatedVisibility(vm.setOn, enter = if (reduce) fadeIn() else slideInHorizontally(tween(280, easing = EASE)) { it }, exit = if (reduce) fadeOut() else slideOutHorizontally(tween(240, easing = EASE)) { it }) {

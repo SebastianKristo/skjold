@@ -17,6 +17,10 @@
         <package android:name="no.kristo.skjold.torden"/>
         <package android:name="no.kristo.skjold.notat"/>
         <package android:name="no.kristo.skjold.skriv"/>
+        <package android:name="no.kristo.skjold.butikk"/>
+        <package android:name="com.skjold.finans"/>
+        <package android:name="com.parcelpocket.mobile"/>
+        <package android:name="no.skjold.glimt"/>
     </queries>
     <application>
         <provider android:name="no.kristo.skjold.login.Domene" android:authorities="${applicationId}.skjolddomene" android:exported="true"/>

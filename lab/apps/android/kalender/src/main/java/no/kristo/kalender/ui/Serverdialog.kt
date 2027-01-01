@@ -36,13 +36,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import no.kristo.felles.android.Installasjon
+import no.kristo.felles.nett.DeltDomene
 import no.kristo.kalender.Green
 import no.kristo.kalender.Hap
 import no.kristo.kalender.Kal41
 import no.kristo.kalender.Kal47Srv
 import no.kristo.kalender.LocalK
 import no.kristo.kalender.Red
+import no.kristo.kalender.domenebok
+import no.kristo.kalender.finnSkjoldOs
 
 /* Prompt 47: Innstillinger → Server (ekstern og lokal adresse, standardverdier, Test, Tilbakestill til standard). Logikk: Serveradresser.kt. */
 
@@ -57,12 +63,13 @@ fun ServerDialog47(onClose: () -> Unit, login: Boolean = false) {
     var loc by remember { mutableStateOf(Kal41.local(ctx).firstOrNull() ?: Kal47Srv.stdLocal(ctx)) }
     var extMs by remember { mutableStateOf<Long?>(null) }
     var locMs by remember { mutableStateOf<Long?>(null) }
+    var dom by remember { mutableStateOf(Installasjon.domene) }
     var msg by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
     fun test(external: Boolean) {
         val b = Kal47Srv.normalize(if (external) ext else loc)
-        if (b == null) { if (external) extMs = 0 else locMs = 0; return }
+        if (b == null) { val ms = if (external && ext.isBlank()) null else 0L; if (external) extMs = ms else locMs = ms; return }
         if (external) extMs = -1 else locMs = -1
         scope.launch {
             val ms = Kal47Srv.ping(b, if (external) 6000 else 1500) ?: 0L
@@ -77,10 +84,10 @@ fun ServerDialog47(onClose: () -> Unit, login: Boolean = false) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Tx("Server", news(KType.title3, k.ink))
-            if (login) androidx.compose.material3.TextButton(onClick = { no.kristo.felles.android.Installasjon.velg(ctx) { ext = it; health = null } }) {
-                androidx.compose.material3.Text("Velg Skjold-domene")
-            }
-            SrvField47("EKSTERN ADRESSE", ext, { ext = it }, Kal47Srv.stdExternal(ctx), extMs) { Hap.tick(); test(true) }
+            if (login) SrvField47("SKJOLD-DOMENE", dom, { v ->
+                dom = v
+            }, "eksempel.no")
+            SrvField47("EKSTERN ADRESSE", ext, { ext = it }, Kal47Srv.stdExternal(ctx).ifBlank { Kal41.SERVER_HINT }, extMs) { Hap.tick(); test(true) }
             SrvField47("LOKAL ADRESSE", loc, { loc = it }, Kal47Srv.stdLocal(ctx).ifBlank { Kal41.LOCAL_HINT }, locMs) { Hap.tick(); test(false) }
             Tx("Hjemme (lokal adresse svarer innen 1,5 s) brukes lokal, ellers ekstern. Endringer synkes til dine andre enheter.",
                 man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 4)
@@ -100,14 +107,25 @@ fun ServerDialog47(onClose: () -> Unit, login: Boolean = false) {
                 })
                 Spacer(Modifier.weight(1f))
                 InkPill(if (busy) "Lagrer …" else "Lagre", {
-                    val e = Kal47Srv.normalize(ext)
+                    // Domenet til Skjold OS er nok. Serveradressen trengs bare for innlogging rett mot Kalender-serveren.
+                    val e = if (login && ext.isBlank()) "" else Kal47Srv.normalize(ext)
                     val l = if (loc.isBlank()) "" else Kal47Srv.normalize(loc)
                     when {
+                        login && dom.isNotBlank() && DeltDomene.delbart(dom) == null -> msg = "Skriv et domene som eksempel.no"
                         e == null -> msg = "Ekstern adresse må være en gyldig adresse (https://…)"
                         l == null -> msg = "Lokal adresse må være en gyldig adresse (http://…)"
                         else -> {
                             ext = e; loc = l; busy = true
-                            scope.launch { msg = Kal47Srv.save(ctx, e, l); busy = false; if (login) onClose() else { test(true); test(false) } }
+                            val ny = DeltDomene.delbart(dom)?.takeIf { login && it != Installasjon.domene }
+                            scope.launch {
+                                // Domenet lagres og deles først når Skjold OS har svart der.
+                                if (ny != null) {
+                                    if (finnSkjoldOs("https://$ny") == null) { msg = "Fikk ikke kontakt med Skjold. Sjekk adressen og HTTPS-sertifikatet."; busy = false; return@launch }
+                                    withContext(Dispatchers.IO) { domenebok(ctx).skriv("https://$ny") }
+                                }
+                                msg = Kal47Srv.save(ctx, e, l); busy = false
+                                if (login) onClose() else { test(true); test(false) }
+                            }
                         }
                     }
                 }, enabled = !busy)
@@ -118,7 +136,7 @@ fun ServerDialog47(onClose: () -> Unit, login: Boolean = false) {
 }
 
 @Composable
-private fun SrvField47(label: String, v: String, on: (String) -> Unit, hint: String, ms: Long?, test: () -> Unit) {
+private fun SrvField47(label: String, v: String, on: (String) -> Unit, hint: String, ms: Long? = null, test: (() -> Unit)? = null) {
     val k = LocalK.current
     val col = when { ms == null || ms < 0 -> k.mut; ms == 0L -> Red; else -> Green }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -129,7 +147,7 @@ private fun SrvField47(label: String, v: String, on: (String) -> Unit, hint: Str
             BasicTextField(v, on, Modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = mono(KType.subheadline, k.ink), singleLine = true,
                 cursorBrush = SolidColor(Red), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done, autoCorrectEnabled = false))
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (test != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(col))
             Tx(Kal47Srv.status(ms), man(KType.footnote, FontWeight.SemiBold, col), Modifier.weight(1f))
             Box(Modifier.height(36.dp).tap("Test", onClick = test).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {

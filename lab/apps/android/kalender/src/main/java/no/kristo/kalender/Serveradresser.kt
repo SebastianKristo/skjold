@@ -1,7 +1,6 @@
 package no.kristo.kalender
 
 import no.kristo.felles.nett.LokaltNett
-import no.kristo.felles.nett.ServerAdresse
 import no.kristo.felles.nett.UsikretHttp
 import no.kristo.felles.nett.openSikker
 
@@ -52,7 +51,7 @@ object Kal46Srv {
         return runCatching { Uri.parse(b).host }.getOrNull() ?: ""
     }
 
-    /** «home.kristo.no» – aldri en intern IP i teksten. */
+    /** «home.example.org» – aldri en intern IP i teksten. */
     fun display(base: String): String {
         val h = host(base)
         return when {
@@ -80,7 +79,7 @@ object Kal46Srv {
 
 /*
  * Prompt 47: Innstillinger → Server (claude-code-standard-serveradresser.md).
- * Standard: ekstern https://os.smarthjemeksperten.no (Kal41.DEFAULT_BASE). Lokal adresse har ingen fast standard (C-S4/D-B5). Serveren
+ * Ingen fast standard, verken ekstern (OS-027) eller lokal (C-S4/D-B5). Serveren
  * sender sine via PUBLIC_URL/LOCAL_URL («defaults» i GET /api/me/server). Lagres på enheten (k41_external / k41_local, som Kal41 leser)
  * og synkes til kontoen med PUT /api/me/server {external, local, device}; 404/405 (eldre server) → bare på denne enheten.
  * Klartekst-HTTP er bare tillatt på lokalt nett (prompt 86: LokaltNett.kt håndhever, res/xml/network_security_config.xml tillater).
@@ -165,32 +164,11 @@ object Kal47Srv {
     }
 }
 
-/*
- * Prompt 89 (AND89): riktig standarddomene os.smarthjemeksperten.no (Kal41.DEFAULT_BASE). Ved oppstart skrives lagrede adresser som er
- * nøyaktig den gamle, feilstavede standarden om til den nye: innloggingen (KalAuth), Innstillinger → Server (k41_external, k41_manual),
- * serverens standardverdi (k47_def_ext) og forrige server (last_server). Egendefinerte adresser røres ikke.
- * Tannhjulet på innloggingsskjermen åpner samme Server-ark som Innstillinger → Server (ui/Serverdialog.kt ServerDialog47, samme lagring).
- */
+/* Tannhjulet på innloggingsskjermen åpner samme Server-ark som Innstillinger → Server (ui/Serverdialog.kt ServerDialog47, samme lagring). */
 object Kal89 {
-    /** Nøyaktig den gamle, feilstavede standarden (:felles, ServerAdresse). */
-    fun isOld(s: String?): Boolean = ServerAdresse.erGammelStandard(s)
-
-    fun migrate(ctx: Context) {
-        runCatching {
-            val p = Kal41.plain(ctx)
-            val ed = p.edit()
-            var changed = false
-            for (k in listOf("k41_external", "k41_manual", "k47_def_ext", "last_server")) {
-                if (isOld(p.getString(k, null))) { ed.putString(k, no.kristo.felles.nett.ServerAdresse.STANDARD); changed = true }
-            }
-            if (changed) ed.apply()
-        }
-        runCatching { KalAuth.session(ctx)?.let { s -> if (isOld(s.server)) KalAuth.save(ctx, s.copy(server = no.kristo.felles.nett.ServerAdresse.STANDARD)) } }
-    }
-
-    /** «Server: os.smarthjemeksperten.no» under innloggingsknappen. */
+    /** «Server: kalender.eksempel.no» under innloggingsknappen. */
     fun hostLabel(url: String?): String =
-        url?.trim().orEmpty().ifBlank { Kal41.DEFAULT_BASE }.substringAfter("://").substringBefore('/').ifBlank { Kal41.DEFAULT_BASE.substringAfter("://") }
+        url?.trim().orEmpty().substringAfter("://").substringBefore('/').ifBlank { "ikke valgt" }
 
     /** «Test tilkobling» i tannhjul-arket: GET /api/health → (true, «Tilkoblet») eller (false, feilmelding). */
     suspend fun health(base: String?): Pair<Boolean, String> = withContext(Dispatchers.IO) {
@@ -201,7 +179,7 @@ object Kal89 {
             c.connectTimeout = 5000; c.readTimeout = 5000
             try {
                 val code = c.responseCode
-                if (code in 200..299) (true to "Tilkoblet · $host") else (false to "Svarer ikke som Skjoldlab (HTTP $code)")
+                if (code in 200..299) (true to "Tilkoblet · $host") else (false to "Svarer ikke som Skjold OS (HTTP $code)")
             } finally { c.disconnect() }
         } catch (e: UsikretHttp) { false to LokaltNett.MSG } catch (_: Exception) { false to "Fikk ikke kontakt med $host" }
     }

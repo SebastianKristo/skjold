@@ -31,7 +31,7 @@ import java.net.URI
 
 internal data class Service(val id: String, val icon: Int, val scheme: String? = null) {
     val name = id.replaceFirstChar { it.uppercaseChar() }
-    val packageName = if (id == "lab") "no.kristo.finanshub" else "no.kristo.skjold.$id"
+    val packageName = "no.kristo.skjold.$id"
 }
 
 internal val services = listOf(
@@ -46,7 +46,7 @@ internal val services = listOf(
     Service("torden", R.drawable.kal_service_torden),
     Service("stack", R.drawable.kal_service_stack),
     Service("backup", R.drawable.kal_service_backup),
-    Service("lab", R.drawable.kal_service_lab, "homelab"),
+    Service("lab", R.drawable.kal_service_lab),
     Service("kalender", R.drawable.kal_service_kalender),
     Service("huske", R.drawable.kal_service_huske, "huske"),
     Service("cloud", R.drawable.kal_service_cloud),

@@ -73,7 +73,7 @@ fun AppViewModel.saveServer41(local: String, external: String, auto: Boolean) {
     }
 }
 
-val DEFAULT_EXTERNAL47: String get() = no.kristo.felles.android.Installasjon.server // prompt 89: riktig stavemåte (Regel89.EXTERNAL)
+val DEFAULT_EXTERNAL47: String get() = no.kristo.felles.android.Installasjon.server
 // Standard ekstern adresse. Må stå etter DEFAULT_EXTERNAL47: en const val kan ikke vise til en senere const i samme fil.
 val DEFAULT_SERVER41: String get() = DEFAULT_EXTERNAL47
 
@@ -94,7 +94,10 @@ data class SrvStatus47(val ok: Boolean?, val ms: Long = 0, val note: String? = n
 
 class P47State {
     /** Standardverdier fra serveren (/api/config/servers), ellers konstantene over. */
-    var defExternal by mutableStateOf(DEFAULT_EXTERNAL47)
+    private var fraServer by mutableStateOf<String?>(null)
+    var defExternal: String
+        get() = fraServer ?: DEFAULT_EXTERNAL47
+        set(v) { fraServer = v }
     var defLocal by mutableStateOf("")
     internal var configFor: String? = null
     /** "local" | "external" → status. */

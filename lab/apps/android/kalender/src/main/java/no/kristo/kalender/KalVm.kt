@@ -69,8 +69,6 @@ class KalVm(app: Application) : AndroidViewModel(app) {
     var lTotp by mutableStateOf(false)
     var lBusy by mutableStateOf(false)
     var lErr by mutableStateOf<String?>(null)
-    var hlBusy by mutableStateOf(false)
-    val homelab: Boolean get() = KalAuth.homelabInstalled(ctx)
 
     /* ---------- Data ---------- */
     var data by mutableStateOf(KalStore.current(app))
@@ -98,7 +96,6 @@ class KalVm(app: Application) : AndroidViewModel(app) {
     var cf by mutableStateOf(false)
     var focusComposer by mutableIntStateOf(0)
     var toast by mutableStateOf<KToast?>(null)
-    var back by mutableStateOf(false)
     var newCal by mutableStateOf(false)
 
     /* ---------- Prompt 35: Innstillinger, kalendere og zoom ---------- */
@@ -218,25 +215,15 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** «Logg inn med Homelab-appen». auto = ved oppstart (ingen feilmelding hvis Homelab mangler). */
-    fun loginHomelab(auto: Boolean = false) {
-        if (hlBusy || session != null) return
-        if (auto && (!homelab || KalPrefs.asked(ctx, "homelab_auto"))) return
-        if (auto) KalPrefs.setAsked(ctx, "homelab_auto")
-        hlBusy = true
-        viewModelScope.launch {
-            val (s, err) = KalAuth.fromHomelab(ctx)
-            hlBusy = false
-            if (s != null) signedIn(s) else if (!auto) lErr = err
-        }
-    }
 
     /** Prompt 41: brukes av K41State etter Fortsett som / Homelab-appen / passord. */
     fun signedIn41(s: KalSession) = signedIn(s)
 
     private fun signedIn(s: KalSession) {
         val prev = KalStore.current(ctx)
-        if (prev.acct != null && prev.acct != s.acct) KalStore.clear(ctx)
+        if (prev.acct != null && prev.acct != s.acct) {
+            if (sammeSkjoldKonto(prev.acct, s)) KalStore.save(ctx, prev.copy(acct = s.acct)) else KalStore.clear(ctx)
+        }
         KalAuth.save(ctx, s)
         session = s
         lPass = ""; lCode = ""; lTotp = false; lErr = null
@@ -255,7 +242,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         session = null
         cs = false
         // Tokenet fra Homelab trekkes tilbake på serveren (vises ellers i Innstillinger → Enheter til det slettes der).
-        if (s != null) viewModelScope.launch { runCatching { s.api.post("/finans/api/auth/logout") } }
+        if (s != null) viewModelScope.launch { skjoldTrekkTilbake(ctx, s); runCatching { s.api.post("/finans/api/auth/logout") } }
         viewModelScope.launch { KalSync.redraw(ctx); runCatching { KalNotify.reschedule(ctx) } }
     }
 
@@ -277,7 +264,10 @@ class KalVm(app: Application) : AndroidViewModel(app) {
             KalAuth.session(ctx)?.let { ns -> if (session != null && (ns.token != session?.token || ns.server != session?.server)) session = ns }
             if (err == null) viewModelScope.launch { Kal44.log(ctx, "cal.syncDone", mapOf("ms" to KalRepo.lastSyncMs44.toString())) }
             reloadPrefs35()
-            if (err?.contains("utløpt") == true) { KalAuth.clear(ctx); session = null; lErr = err }
+            if (err?.contains("utløpt") == true) {
+                // En paret app kobles til på nytt med det lagrede domenet. Det er ikke en feil, og kalenderen blir liggende.
+                KalAuth.clear(ctx); session = null; lErr = err.takeIf { s.via != "skjold-os" }
+            }
             changed()
             if (err == null) k39.announce() // Prompt 39: «Vi ryddet kalenderne: 12 → 4» (én gang, med Angre)
         }
@@ -402,6 +392,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 savedId = KalRepo.create(ctx, s, e).id
+                remO = KalPrefs.remOverrides(ctx)
                 e.x44?.att?.takeIf { it.isNotEmpty() && savedId != tmpId }?.let { Kal44.invite(s, savedId, it) }
                 changed()
             } catch (x: KalApiException) {
@@ -417,6 +408,8 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         val e = find(id) ?: return
         viewModelScope.launch { runCatching { KalRepo.delete(ctx, s, e) }; changed() }
     }
+
+    fun canDelete(e: KEv) = e.editable || e.pending || SkjoldGoogle.kanSlettes(e, data.cals)
 
     fun delete(e: KEv) {
         val s = session ?: return
@@ -455,7 +448,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
 
     /** Personlig, eller første skrivbare kalender fra serveren. */
     /** Prompt 46: standardkalenderen (Innstillinger → Standardkalender), ellers Google, ellers Personlig, ellers første skrivbare. */
-    fun writableDefault(): String = Kal46Prefs.pick(cals, Kal46Prefs.defCal(ctx))
+    fun writableDefault(): String = Kal46Prefs.valgt(ctx, cals)
 
     fun closeNew() { Hap.dismiss(); nf = null }
 
@@ -469,6 +462,8 @@ class KalVm(app: Application) : AndroidViewModel(app) {
     val swRecent44: Boolean get() = System.currentTimeMillis() - swAt44 < 450
     /** Konflikt etter Lagre: «Endret et annet sted. Behold din eller deres?» (hendelses-id). */
     var conflict44 by mutableStateOf<String?>(null)
+    /** Google fra Skjold OS: versjonen brukeren lagret. En henting i mellomtiden kan ha byttet den ut i kalenderen. */
+    private var min44: KEv? = null
     /** Spør om gjentakende: «Bare denne / Denne og fremtidige / Alle». */
     var askScope44 by mutableStateOf(false)
     private val before44 = HashMap<String, KEv>()
@@ -504,8 +499,10 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         if (scope == null && old.x44?.rec == true) { askScope44 = true; return }
         askScope44 = false
         val S = f.s; val E = maxOf(S + 15, f.e)
-        val x = (old.x44 ?: KX44()).copy(att = f.att)
-        val ne = old.copy(t = f.t.trim(), loc = f.loc.trim().ifBlank { null }, address = if (f.lat != null) f.loc.trim() else null, lat = f.lat, lon = f.lon,
+        // Skjold OS sender ikke deltakere til Google.
+        val att = if (SkjoldGoogle.er(old)) emptyList() else f.att
+        val x = (old.x44 ?: KX44()).copy(att = att)
+        val ne = old.copy(days = if (f.all) old.days else 1, t = f.t.trim(), loc = f.loc.trim().ifBlank { null }, address = if (f.lat != null) f.loc.trim() else null, lat = f.lat, lon = f.lon,
             d = f.d, s = if (f.all) null else S, e = if (f.all) null else E, cal = f.cal, rem = if (f.all) null else f.rem, x44 = x)
         before44[id] = old
         replace44(ne)
@@ -513,7 +510,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         a = f.d
         det = id
         Hap.done()
-        val newAtt = f.att.filter { it !in (old.x44?.att ?: emptyList()) }
+        val newAtt = att.filter { it !in (old.x44?.att ?: emptyList()) }
         showToast("Lagret «${ne.t}»" + if (newAtt.isEmpty()) "" else " · invitasjon sendt til ${newAtt.size}") { undoEdit44(id) }
         if (ne.pending) return
         val s = session ?: return
@@ -528,6 +525,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun patch44(s: KalSession, e: KEv, scope: String?, force: Boolean, invite: List<KAtt44>) {
         val d = KalStore.current(ctx)
+        if (SkjoldGoogle.er(e)) { google44(s, e, force); return }
         try {
             val raw = s.api.patch("/api/kalender/events/" + URLEncoder.encode(e.id, "UTF-8"), Kal44.patchBody(e, KalRepo.writeCal(d, e.cal), scope, force))
             runCatching { JSONObject(raw).optJSONObject("event")?.let { parseServerEvent(it, d.cals.associateBy { c -> c.id }) } }.getOrNull()?.let { m ->
@@ -543,14 +541,29 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Rediger i en Google-kalender fra Skjold OS. Kommer endringen ikke fram, vises avtalen slik den var. */
+    private suspend fun google44(s: KalSession, e: KEv, force: Boolean) {
+        try {
+            replace44(SkjoldGoogle.lagre(ctx, s, e, force))
+        } catch (x: KalApiException) {
+            if (x.status == 409) { min44 = e; conflict44 = e.id; return }
+            before44.remove(e.id)?.let(::replace44)
+            Hap.error()
+            showToast((x.message ?: "Kunne ikke lagre") + " Endringen er ikke lagret.")
+        }
+        remO = KalPrefs.remOverrides(ctx)
+    }
+
     /** «Behold din» lagrer på nytt uten versjonssjekk, «Bruk deres» henter på nytt. */
     fun resolveConflict44(keepMine: Boolean) {
         val id = conflict44 ?: return
         conflict44 = null
+        val min = min44?.takeIf { it.id == id }
+        min44 = null
         Hap.tick()
         if (!keepMine) { refresh(); return }
         val s = session ?: return
-        val e = find(id) ?: return
+        val e = min?.also(::replace44) ?: find(id) ?: return
         viewModelScope.launch { patch44(s, e, null, force = true, invite = emptyList()) }
     }
 
@@ -566,14 +579,15 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         val f = nf ?: return
         if (f.t.isBlank()) return
         val S = f.s; val E = maxOf(S + 15, f.e)
+        val att = if (SkjoldGoogle.erKal(f.cal)) emptyList() else f.att
         val e = KEv("u" + System.currentTimeMillis(), f.t.trim(), f.cal, f.d, if (f.all) null else S, if (f.all) null else E,
             loc = f.loc.trim().ifBlank { null }, rem = if (f.all) null else f.rem,
             // Prompt 44: koordinater fra adresseforslaget og deltakere (invitasjonen sendes når hendelsen er lagret).
-            address = if (f.lat != null) f.loc.trim() else null, lat = f.lat, lon = f.lon, x44 = if (f.att.isEmpty()) null else KX44(att = f.att),
+            address = if (f.lat != null) f.loc.trim() else null, lat = f.lat, lon = f.lon, x44 = if (att.isEmpty()) null else KX44(att = att),
             note = f.note.trim().ifBlank { null })
         nf = null
         a = f.d
-        add(e, "La til «${e.t}» · " + dl(f.d) + (if (f.all) "" else " " + hm(S)) + (if (f.att.isEmpty()) "" else " · invitasjon sendt til ${f.att.size}"))
+        add(e, "La til «${e.t}» · " + dl(f.d) + (if (f.all) "" else " " + hm(S)) + (if (att.isEmpty()) "" else " · invitasjon sendt til ${att.size}"))
     }
 
     /* ---------- Skrivefeltet (Glimt) ---------- */
@@ -710,11 +724,11 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         val local = KalAsk(visible, calMap, if (swx) data.wx else emptyMap(), drem, all, sun).ask(qq)
         glJob = viewModelScope.launch {
             // Prompt 70: nye avtaler går til serveren (standardkalenderen + kort C) når vi er logget inn; uten svar lokalt som før.
-            if (local?.create != null && session != null && glServer(m, qq, fallback = true)) return@launch
+            if (local?.create != null && session != null && !SkjoldGoogle.erKal(glKal(local.create.cal)) && glServer(m, qq, fallback = true)) return@launch
             if (local != null) {
                 m.steps = local.steps
                 local.create?.let { ev0 ->
-                    val ev = ev0.copy(cal = resolveCal(ev0.cal))
+                    val ev = ev0.copy(cal = glKal(ev0.cal))
                     val s = session
                     if (s != null) runCatching { KalRepo.create(ctx, s, ev) }.onSuccess { saved -> m.undoId = saved.id; m.cards = listOf(saved); changed() }
                         .onFailure { m.cards = listOf(ev) }
@@ -725,6 +739,9 @@ class KalVm(app: Application) : AndroidViewModel(app) {
             } else glServer(m, qq)
         }
     }
+
+    /** Kalenderen for en ny avtale fra Glimt: standardkalenderen når spørsmålet ikke nevnte en annen. */
+    private fun glKal(k: String): String = writableDefault().takeIf { k == "p" && SkjoldGoogle.erKal(it) } ?: resolveCal(k)
 
     private suspend fun tickSteps(m: KGMsg) {
         delay(380)
@@ -838,13 +855,11 @@ class KalVm(app: Application) : AndroidViewModel(app) {
     /** Prompt 34: «Prøv igjen» på et feilet Glimt-svar. */
     fun glRetry(m: KGMsg) { if (m.q.isNotBlank()) glSend(m.q) }
 
-    /** Prompt 34: «Åpne AI-kontroll» – i Homelab-appen (finanshub://ai), ellers Homelab på web. */
+    /** «Åpne AI-kontroll»: på serveren, i nettleseren. */
     fun openAiCtl() {
         Hap.tick()
         val c = ctx
-        val i = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("finanshub://ai/ov")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        val ok = KalAuth.homelabInstalled(c) && runCatching { c.startActivity(i) }.isSuccess
-        if (!ok) session?.server?.let { s -> runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(s.trimEnd('/') + "/")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        session?.server?.let { s -> runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(s.trimEnd('/') + "/")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     }
 
     private fun hmIn(s: String): Int? = Regex("^(\\d{1,2})[:.](\\d{2})").find(s.trim())?.let { it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt() }
@@ -871,7 +886,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         hid = if (on) hid - c.id else hid + c.id
         KalPrefs.setHidden(ctx, hid)
         // Prompt 44: Media-kalenderen henter utgivelsene bare når den er på (samme bryter som «Vis i Kalender» i Media).
-        session?.let { s -> viewModelScope.launch { KalRepo.setVisible(s, data, c, on); if (c.id == "media" && on) refresh() } }
+        session?.let { s -> viewModelScope.launch { KalRepo.setVisible(s, data, c, on); if ((c.id == "media" || SkjoldGoogle.er(c)) && on) refresh() } }
         changed()
     }
 
@@ -917,14 +932,12 @@ class KalVm(app: Application) : AndroidViewModel(app) {
     fun openSettings(account: Boolean = false) { Hap.tick(); settingsAccount = account; setOn = true }
     fun closeSettings() { Hap.dismiss(); setOn = false }
 
-    /** «Glimt» i Innstillinger: Glimt-innstillingene i Homelab (samme som Homelab → Innstillinger → Glimt). */
+    /** «Glimt» i Innstillinger: Glimt-innstillingene på serveren, i nettleseren. */
     fun openGlimtSettings() {
         Hap.tick()
         val c = ctx
-        val i = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("finanshub://settings/glimt")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        val ok = KalAuth.homelabInstalled(c) && runCatching { c.startActivity(i) }.isSuccess
-        if (!ok) session?.server?.let { s -> runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(s.trimEnd('/') + "/#innstillinger/glimt")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-            ?: showToast("Glimt-innstillingene ligger i Skjoldlab → Innstillinger → Glimt og AI → Glimt")
+        session?.server?.let { s -> runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(s.trimEnd('/') + "/#innstillinger/glimt")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            ?: showToast("Glimt-innstillingene ligger på serveren: Innstillinger → Glimt og AI → Glimt")
     }
 
     /** «Kontoer og synk»: sidemenyen med «Legg til kalender → Konto» åpen. */
@@ -1004,7 +1017,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
                         refresh()
                     } catch (e: KalApiException) {
                         ac = ac?.copy(busy = false)
-                        showToast(if (e.status == 404 || e.status == 405) "Serveren støtter ikke iCal-abonnement ennå. Oppdater Skjoldlab." else (e.message ?: "Fikk ikke abonnert"))
+                        showToast(if (e.status == 404 || e.status == 405) "Serveren støtter ikke iCal-abonnement ennå. Oppdater Skjold OS." else (e.message ?: "Fikk ikke abonnert"))
                     }
                 }
             }
@@ -1027,13 +1040,12 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Konto (Google, iCloud, Outlook): innloggingen skjer i Homelab (Innstillinger → Kalendere). */
+    /** Konto (Google, iCloud, Outlook): innloggingen skjer på serveren, i nettleseren. */
     fun openAccount(n: String) {
         Hap.tick()
         val c = ctx
-        val i = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("finanshub://settings/kalendere")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        val ok = KalAuth.homelabInstalled(c) && runCatching { c.startActivity(i) }.isSuccess
-        showToast(if (ok) "$n: logg inn i Skjoldlab, så velger du kalenderne der" else "$n kobles til i Skjoldlab → Innstillinger → Tilkoblinger → Kalender og gjøremål")
+        val ok = session?.server?.let { s -> runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(s.trimEnd('/') + "/#innstillinger/tilkoblinger")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess } == true
+        showToast(if (ok) "$n: logg inn på serveren, så velger du kalenderne her" else "$n kobles til på serveren: Innstillinger → Tilkoblinger → Kalender og gjøremål")
     }
 
     fun createCalendar(name: String, color: Long) {
@@ -1041,7 +1053,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         newCal = false
         viewModelScope.launch {
             try { KalRepo.createCalendar(s, name.trim(), color); showToast("La til kalenderen «${name.trim()}»"); refresh() } catch (e: KalApiException) {
-                showToast(if (e.status == 404) "Serveren støtter ikke egne kalendere ennå. Oppdater Skjoldlab." else (e.message ?: "Fikk ikke lagt til kalenderen"))
+                showToast(if (e.status == 404) "Serveren støtter ikke egne kalendere ennå. Oppdater Skjold OS." else (e.message ?: "Fikk ikke lagt til kalenderen"))
             }
         }
     }
@@ -1062,12 +1074,11 @@ class KalVm(app: Application) : AndroidViewModel(app) {
 
     /**
      * kalender:// (i dag) · kalender://dag/2026-10-21 · kalender://hendelse?id=…&date=…&t=…&s=…&e=… · kalender://liste ·
-     * kalender://ny?text=… · https://kalender.kristo.no/d/2026-10-21. ?src=homelab (eller åpnet fra Homelab) viser «◀ Homelab».
+     * kalender://ny?text=… · https://kalender.example.org/d/2026-10-21.
      */
-    fun applyLink(uri: Uri, fromHomelab: Boolean) {
+    fun applyLink(uri: Uri) {
         // Prompt 41: kalender://auth?code=…&state=… fra Homelab (PKCE).
         if (uri.scheme == "kalender" && (uri.host ?: "").lowercase() == "auth") { k41.handleRedirect(uri); return }
-        if (fromHomelab || uri.getQueryParameter("src") == "homelab" || uri.getQueryParameter("from") == "homelab") back = true
         so = false; cs = false; nf = null; det = null
         val host = (uri.host ?: "").lowercase()
         val path = uri.pathSegments
@@ -1099,7 +1110,7 @@ class KalVm(app: Application) : AndroidViewModel(app) {
                 if (f != null) det = f.id
                 else if (t != null && d != null) {
                     // Finner den ikke noe, viser arket data fra lenken.
-                    val x = KEv("x" + (id ?: System.currentTimeMillis().toString()), t, "s", d, s, e ?: s?.let { it + 60 }, loc = "Fra Skjoldlab", editable = false, pending = true)
+                    val x = KEv("x" + (id ?: System.currentTimeMillis().toString()), t, "s", d, s, e ?: s?.let { it + 60 }, loc = "Fra Skjold OS", editable = false, pending = true)
                     ext = x; det = x.id
                 } else if (id != null) pendingId = id
             }

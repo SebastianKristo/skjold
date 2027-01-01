@@ -27,6 +27,9 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersionName
+        // Verten for nettlenker som åpner appen. Settes ved bygging (-PkalenderLenkevert=…); kilden navngir ingen.
+        // Uten den brukes en vert som aldri finnes, så appen ikke fanger andres lenker.
+        manifestPlaceholders["lenkevert"] = providers.gradleProperty("kalenderLenkevert").orNull?.takeIf { it.isNotBlank() } ?: "lenke.invalid"
     }
 
     signingConfigs {

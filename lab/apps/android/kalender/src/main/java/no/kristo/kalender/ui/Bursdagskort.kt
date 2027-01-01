@@ -130,9 +130,6 @@ fun BdCard41(vm: KalVm, e: KEv, color: Color) {
                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .2f)).tap("Gaveidé") { s.gift(name, e.d) }, contentAlignment = Alignment.Center) {
                     Tx("Gaveidé", man(KType.subheadline, FontWeight.Bold, Color.White))
                 }
-                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .2f)).tap("Bursdager") { s.openBirthdays(name, p) }, contentAlignment = Alignment.Center) {
-                    Tx("Bursdager ›", man(KType.subheadline, FontWeight.Bold, Color.White))
-                }
             }
             if (isToday) Jenka41()
         }

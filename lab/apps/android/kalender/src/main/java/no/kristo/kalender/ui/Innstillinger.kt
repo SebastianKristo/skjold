@@ -87,6 +87,7 @@ import no.kristo.kalender.Kal46Prefs
 import no.kristo.kalender.Kal46Qr
 import no.kristo.kalender.Kal46Rask
 import no.kristo.kalender.setPref46
+import no.kristo.kalender.SkjoldGoogle
 
 /* Innstillinger-siden nederst i sidemenyen (prompt 35, KALAND35) og STANDARDKALENDER (prompt 46).
  * Fasit: Kalender App.dc.html → setOn/genRows/optRows/notRows/linkRows. */
@@ -177,13 +178,13 @@ fun SettingsPage35(vm: KalVm) {
             val s = vm.session
             if (s != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Tx(s.name.ifBlank { s.username }, man(KType.callout, FontWeight.Bold, k.ink))
-                Tx(s.server.substringAfter("://") + if (s.via == "homelab") " · via Skjoldlab-appen" else "", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 2)
+                Tx(s.server.substringAfter("://"), man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 2)
                 vm.syncErr?.let { Tx(it, man(KType.footnote, FontWeight.Medium, k.acc), maxLines = 3) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LinePill(if (vm.syncing) "Henter …" else "Oppdater", { Hap.tick(); vm.refresh() })
             }
-            Tx("Kalender 1.0 · synket med Skjoldlab " + syncAgo35(vm.data.at), man(KType.footnote, FontWeight.Medium, k.mut2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(top = 8.dp))
+            Tx("Kalender · synket med Skjold OS " + syncAgo35(vm.data.at), man(KType.footnote, FontWeight.Medium, k.mut2).copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         group("Fagfarger", "studie skole") {
             FagSettings37(vm)
@@ -199,7 +200,7 @@ fun SettingsPage35(vm: KalVm) {
             Label("SIKKERHET", Modifier.padding(top = 4.dp))
             Sec51Section(vm)
                 LinkRow35("Server", no.kristo.kalender.Kal41.summary(vm.getApplication())) { Hap.tick(); srv47 = true }
-                LinkRow35("Logg ut", "Logg inn igjen med Skjoldlab-appen") { Hap.tick(); vm.setOn = false; vm.logout() }
+                LinkRow35("Logg ut", "Du kan logge inn igjen når som helst") { Hap.tick(); vm.setOn = false; vm.logout() }
                 // Prompt 46: godkjenn QR-koden en annen enhet viser (fingeravtrykk/PIN først).
                 ScanRow46(vm)
         }
@@ -322,13 +323,17 @@ private fun LinkRow35(n: String, sub: String, onClick: () -> Unit) {
 fun DefCal46(vm: KalVm) {
     val k = LocalK.current
     val ctx = vm.getApplication<android.app.Application>()
-    var pref by remember { mutableStateOf(Kal46Prefs.defCal(ctx)) }
+    var pref by remember { mutableStateOf(Kal46Prefs.valgt(ctx, vm.cals)) }
     val cur = Kal46Prefs.pick(vm.cals, pref)
     Label("STANDARDKALENDER", Modifier.padding(top = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         vm.cals.filter { Kal46Prefs.usable(it) }.forEach { c ->
             Chip(c.n, cur == c.id, {
                 Hap.tick()
+                // En Google-kalender fra Skjold OS lagres bare på telefonen.
+                val google = SkjoldGoogle.er(c)
+                Kal46Prefs.setGoogleCal(ctx, if (google) c.id else "")
+                if (google) { pref = c.id; return@Chip }
                 val sid = Kal46Prefs.serverId(vm.cals, c.id)
                 Kal46Prefs.setDefCal(ctx, sid)
                 pref = sid

@@ -28,7 +28,6 @@ class MainActivity : FragmentActivity() {
         runCatching { Crash51.install(this) } // prompt 51: krasj → fil, sendes ved neste oppstart (Krasjrapporter.kt)
         runCatching { Theme51.init(this) } // prompt 51 (ANDFEAT51): tema per bruker / automatisk tema
         super.onCreate(savedInstanceState)
-        no.kristo.felles.android.Installasjon.les(applicationContext)
         enableEdgeToEdge()
         preferHighRefresh39() // prompt 39: myke sveip på 90/120 Hz-skjermer
         runCatching { Sound39.migrate(this) } // prompt 39: gamle, høye varselkanaler byttes med de myke
@@ -87,6 +86,7 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         vm.onForeground()
+        vm.lesDomene()
         if (!no.kristo.finanshub.family.FamilyPrefs.background(this)) runCatching { no.kristo.finanshub.family.FamilyService.sync(this) }
     }
 
