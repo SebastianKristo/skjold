@@ -189,6 +189,9 @@
       "beskrivelse": "Homelab-appen: økonomi, huset og tjenestene.",
       "utgivelse": "lab-android-latest",
       "fil": "Skjoldlab.apk",
+      "endringer": {
+        "3683122": "Skjold-domenet skrives én gang på telefonen og deles mellom Skjold-appene. Appen har ikke lenger en innebygd serveradresse."
+      },
       "ikon": "skjoldlab.png",
       "bilder": [
         "lab/test/visual/ref/familie-390-glass.png",
@@ -203,6 +206,9 @@
       "beskrivelse": "Kalenderen for hjemmet.",
       "utgivelse": "lab-android-latest",
       "fil": "SkjoldKalender.apk",
+      "endringer": {
+        "3683122": "Ny velkomst og innlogging med «Logg inn med Skjold». Google Kalender fra Skjold OS: lag, endre og slett avtaler der du har skriverett. Skjold-domenet skrives én gang på telefonen. Demoen og innlogging gjennom Skjoldlab-appen er fjernet. Er du logget inn fra før, forblir du det."
+      },
       "ikon": "kalender.png"
     },
     {
