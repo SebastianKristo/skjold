@@ -22,6 +22,11 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'jevnere-ark', versjon: '0.3.95', illustrasjon: 'merke',
+    tittel: 'Jevnere menyer og ark',
+    tekst: 'Ark glir opp fra bunnen, menyer hopper ikke på plass, og spilleren hakker ikke når du drar den.',
+  },
+  {
     id: 'sok-forslag', versjon: '0.3.94', illustrasjon: 'merke', plattformer: ['ios', 'android'],
     tittel: 'Søk som svarer mens du skriver',
     tekst: 'Søket viser forslag, artister, album og sanger for hver bokstav. Trykk på en sang for å spille den med en gang.',

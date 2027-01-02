@@ -70,7 +70,7 @@ export function TaOver({ enhet, tittel, artist, tid, coverId, omslag, farge }: {
     {vis && <Modal transparent animationType="slide" onRequestClose={lukk}>
       <View style={s.bakgrunn}>
         <Pressable style={StyleSheet.absoluteFill} onPress={lukk} accessible={false} />
-        <DraArk lukk={lukk} last={venter}
+        <DraArk glirInn={false} lukk={lukk} last={venter}
           style={[s.ark, { height: 'auto', maxHeight: '88%', paddingBottom: Math.max(24, insets.bottom + 10) }]}>
           <View style={rad}>
             {omslag ? <Image source={{ uri: omslag }} style={s.cover} /> : coverId ?

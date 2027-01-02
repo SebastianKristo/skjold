@@ -45,7 +45,7 @@ export function SveipbarMini({ children, style, spor }: { children: (avbryt: (()
       fjerner.current = true;
       settKanTrykke(false);
       const spor = player.current;
-      Animated.timing(x, { toValue: -bredde.current - FJERN_BREDDE, duration: reduceMotion() ? 0 : 165, useNativeDriver: true })
+      Animated.timing(x, { toValue: -bredde.current - FJERN_BREDDE, duration: reduceMotion() ? 0 : 154, useNativeDriver: true })
         .start(({ finished }) => {
           if (!finished) return;
           fjerner.current = false;
