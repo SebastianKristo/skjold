@@ -1,8 +1,12 @@
+import UniformTypeIdentifiers
 import SwiftUI
 
 /// Custom caption renderer for side-loaded WebVTT (AVPlayer cannot side-load VTT into non-HLS assets),
 /// plus transient status / error messages. Never intercepts touches.
 struct SubtitleOverlayView: View {
+    #if os(macOS)
+    private let captionStyle = MacCaptionStyle.saved
+    #endif
     let controller: PlayerController
 
     var body: some View {
@@ -30,6 +34,10 @@ struct SubtitleOverlayView: View {
                 VStack {
                     Spacer()
                     if let text = controller.currentSubtitleText {
+                        #if os(macOS)
+                        captionStyle.caption(text, base: fontSize)
+                            .frame(maxWidth: geo.size.width * 0.86)
+                        #else
                         Text(text)
                             .font(.system(size: fontSize, weight: .medium))
                             .foregroundStyle(.white)
@@ -41,6 +49,7 @@ struct SubtitleOverlayView: View {
                             .shadow(color: .black.opacity(0.4), radius: 2)
                             .frame(maxWidth: geo.size.width * 0.86)
                             .accessibilityLabel(text)
+                        #endif
                     }
                 }
                 .padding(.bottom, geo.size.height * Self.bottomInset)
@@ -198,8 +207,20 @@ struct PlayerOptionsView: View {
 struct SubtitleSearchView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let controller: PlayerController
+    let itemId: String
+    let onTrack: (SubtitleTrack) -> Void
 
+    init(controller: PlayerController) {
+        itemId = controller.itemId
+        onTrack = { controller.applyNewTrack($0) }
+    }
+
+    init(itemId: String, onTrack: @escaping (SubtitleTrack) -> Void) {
+        self.itemId = itemId
+        self.onTrack = onTrack
+    }
+
+    @State private var importingText = false
     @State private var languages = ""
     @State private var results: [SubtitleSearchResult] = []
     @State private var isSearching = false
@@ -209,6 +230,12 @@ struct SubtitleSearchView: View {
     var body: some View {
         List {
             Section {
+                #if !os(tvOS)
+                if model.isAdmin && !model.isDemo {
+                    Button("Last opp undertekst …") { importingText = true }
+                    Text("SRT, VTT, ASS eller SSA · maks 5 MB. Første språk under brukes for filen.").font(.caption)
+                }
+                #endif
                 TextField("Språk", text: $languages, prompt: Text("nor,eng"))
                     .autocorrectionDisabled()
                     .onSubmit { Task { await search() } }
@@ -226,6 +253,9 @@ struct SubtitleSearchView: View {
             }
             if let errorMessage {
                 Section { Text(errorMessage).foregroundStyle(.red) }
+            }
+            if !model.isAdmin {
+                Text("En administrator må laste ned eller laste opp undertekster.").font(.caption)
             }
             if !results.isEmpty {
                 Section("Treff") {
@@ -249,11 +279,35 @@ struct SubtitleSearchView: View {
                             .contentShape(Rectangle())
                         }
                         .skjoldPlainButton()
-                        .disabled(downloadingId != nil)
+                        .disabled(downloadingId != nil || !model.isAdmin || model.isDemo)
                     }
                 }
             }
         }
+        #if !os(tvOS)
+        .fileImporter(isPresented: $importingText, allowedContentTypes: [.data]) { result in
+            Task { @MainActor in
+                do {
+                    let url = try result.get()
+                    guard ["srt","vtt","ass","ssa"].contains(url.pathExtension.lowercased()) else {
+                        errorMessage = "Velg SRT, VTT, ASS eller SSA."; return
+                    }
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let handle = try FileHandle(forReadingFrom: url)
+                    defer { try? handle.close() }
+                    let bytes = try handle.read(upToCount: 5_000_001) ?? Data()
+                    guard !bytes.isEmpty, bytes.count <= 5_000_000,
+                          let text = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .isoLatin1)
+                    else { errorMessage = "Velg en tekstfil på inntil 5 MB."; return }
+                    let language = languages.split(separator: ",").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? "nor"
+                    let track = try await model.api.uploadSubtitle(itemId, fileName: url.lastPathComponent, language: language, content: text)
+                    onTrack(track)
+                    dismiss()
+                } catch { errorMessage = error.localizedDescription }
+            }
+        }
+        #endif
         .navigationTitle("Søk etter undertekster")
         .inlineNavigationTitle()
         .task {
@@ -272,12 +326,14 @@ struct SubtitleSearchView: View {
     }
 
     private func search() async {
-        let list = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !isSearching else { return }
+        let list = languages.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        results = []
         isSearching = true
         errorMessage = nil
         defer { isSearching = false }
         do {
-            results = try await controller.searchSubtitles(languages: list)
+            results = try await model.api.searchSubtitles(itemId, languages: list)
             if results.isEmpty { errorMessage = "Fant ingen undertekster." }
         } catch {
             errorMessage = error.localizedDescription
@@ -288,7 +344,8 @@ struct SubtitleSearchView: View {
         downloadingId = result.id
         defer { downloadingId = nil }
         do {
-            try await controller.downloadSubtitle(result)
+            let track = try await model.api.downloadSubtitle(itemId, result: result)
+            onTrack(track)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

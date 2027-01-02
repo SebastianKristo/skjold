@@ -335,6 +335,8 @@ struct MacPlayerScreen: View {
     @State private var queueOpen = false
     @State private var moreOpen = false
     @State private var showSearch = false
+    @State private var showSound = false
+    @State private var showReport = false
     @State private var scrubbing = false
     @State private var volume: Double = 1
     @State private var muted = false
@@ -378,6 +380,12 @@ struct MacPlayerScreen: View {
         .animation(.spring(duration: 0.3), value: queueOpen)
         .environment(\.colorScheme, .dark)
         .tint(Theme.accent)
+        .sheet(isPresented: $showSound) {
+            MacSoundSheet(player: controller.player, sound: controller.sound)
+        }
+        .sheet(isPresented: $showReport) {
+            MacMediaReport(item: controller.itemId).environment(model)
+        }
         .sheet(isPresented: $showSearch) {
             NavigationStack { SubtitleSearchView(controller: controller) }
                 .frame(minWidth: 480, minHeight: 540)
@@ -689,9 +697,11 @@ struct MacPlayerScreen: View {
             }
             barButton("ellipsis", label: "Mer", size: 15, rotated: true) { moreOpen.toggle() }
                 .popover(isPresented: $moreOpen, arrowEdge: .top) {
-                    MacPlayerMoreMenu(controller: controller, pip: pip) { action in
+                    MacPlayerMoreMenu(controller: controller, pip: pip, canReport: !model.isDemo && model.user?.isKid != true) { action in
                         moreOpen = false
                         if action == .search { showSearch = true }
+                        if action == .sound { showSound = true }
+                        if action == .report { showReport = true }
                     }
                     .presentationBackground(WebUI.surfacePop)
                 }
@@ -1386,12 +1396,13 @@ struct MacPlaybackSettingsPanel: View {
 
 // MARK: - «Mer»
 
-enum MacPlayerMoreAction { case close, search }
+enum MacPlayerMoreAction { case close, search, report, sound }
 
 /// The ⋮ menu: AirPlay, Bilde i bilde, Søk etter undertekster, Lagre forskyvning and Avspillingsinfo.
 struct MacPlayerMoreMenu: View {
     let controller: PlayerController
     let pip: MacPictureInPicture
+    let canReport: Bool
     let onAction: (MacPlayerMoreAction) -> Void
 
     var body: some View {
@@ -1412,8 +1423,27 @@ struct MacPlayerMoreMenu: View {
                 }
             }
             Divider().padding(.vertical, 4)
+            item("waveform", "Lydvalg") { onAction(.sound) }
             if !controller.isOffline {
+                if canReport {
+                    item("exclamationmark.bubble", "Rapporter feil") {
+                        controller.player.pause()
+                        onAction(.report)
+                    }
+                }
                 item("magnifyingglass", "Søk etter undertekster …") { onAction(.search) }
+            }
+            let chapters = controller.mediaChapters
+            if !chapters.isEmpty {
+                Menu("Kapitler") {
+                    ForEach(chapters.indices, id: \.self) { index in
+                        let chapter = chapters[index]
+                        Button(chapter.title ?? "Kapittel \(index + 1)") {
+                            controller.seek(to: chapter.start)
+                            onAction(.close)
+                        }
+                    }
+                }
             }
             if controller.selectedSubtitle?.textBased == true, !controller.isOffline, controller.subtitleOffset != 0 {
                 item("square.and.arrow.down", "Lagre forskyvning på serveren") {

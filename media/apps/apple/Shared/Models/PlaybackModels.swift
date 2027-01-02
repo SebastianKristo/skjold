@@ -1,6 +1,9 @@
 import Foundation
 import AVFoundation
 import VideoToolbox
+#if os(macOS)
+import AppKit
+#endif
 
 struct DeviceProfile: Encodable, Sendable {
     var name: String
@@ -59,7 +62,13 @@ struct DeviceProfile: Encodable, Sendable {
         #else
         let maxHeight: Int? = nil
         #endif
+        #if os(macOS)
+        // Snapshot the playback window's display when starting a source. Never replan mid-seek.
+        let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
+        let hdr = AVPlayer.eligibleForHDRPlayback && hevc && (screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) > 1
+        #else
         let hdr = AVPlayer.eligibleForHDRPlayback && hevc
+        #endif
         return DeviceProfile(
             name: name,
             containers: ["mp4", "m4v", "mov"],

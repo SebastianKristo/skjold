@@ -104,6 +104,9 @@ final class PlayerController {
 
     let model: AppModel
     let player = AVPlayer()
+    #if os(macOS)
+    let sound = MacSound()
+    #endif
     private let request: PlayRequest
     @ObservationIgnored private(set) var itemId: String
     @ObservationIgnored private var detail: ItemDetail?
@@ -262,6 +265,9 @@ final class PlayerController {
         backgroundObserver = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        #if os(macOS)
+        sound.configure(player, hls: false)
+        #endif
         #if os(tvOS)
         displayMatcher.reset()
         #endif
@@ -398,6 +404,12 @@ final class PlayerController {
     }
 
     /// The version picked on the detail page (only for the item that was asked for), else the first one.
+    var mediaChapters: [MediaChapter] {
+        guard let detail else { return [] }
+        let source = detail.mediaSources.first { $0.id == info?.mediaSourceId } ?? chosenSource(in: detail)
+        return source?.chapters.filter { $0.start.isFinite && $0.start >= 0 } ?? []
+    }
+
     private func chosenSource(in detail: ItemDetail) -> MediaSource? {
         if itemId == request.itemId, let wanted = request.mediaSourceId,
            let match = detail.mediaSources.first(where: { $0.id == wanted }) {
@@ -583,6 +595,9 @@ final class PlayerController {
             MainActor.assumeIsolated { self?.handlePlaybackFailure(error, item: failed) }
         }
         player.replaceCurrentItem(with: item)
+        #if os(macOS)
+        sound.configure(player, hls: info?.isHls == true || asset.url.pathExtension.lowercased() == "m3u8")
+        #endif
         armStartWatchdog(for: item)
 
         if timeObserver == nil {
@@ -673,7 +688,20 @@ final class PlayerController {
         notifyIfChanged()
     }
 
+    #if os(macOS)
+    var channelSchedule: [String]? = nil
+    #endif
     private func itemDidEnd() {
+        #if os(macOS)
+        if var schedule = channelSchedule {
+            guard !schedule.isEmpty else { report(event:"stop",paused:true); onRequestDismiss?();return }
+            let id = schedule.removeFirst()
+            schedule.append(id)
+            channelSchedule = schedule
+            moveToEpisode(id)
+            return
+        }
+        #endif
         report(event: "stop", paused: true)
         if partySync?.follower == true, nextCandidate != nil {
             // «Se sammen»: the host moves the room on; this player follows.
@@ -768,6 +796,9 @@ final class PlayerController {
     }
 
     private func updateNextEpisode(_ time: Double, elapsed: Double) {
+        #if os(macOS)
+        if channelSchedule != nil {clearNextOffer(); return}
+        #endif
         guard let next = nextCandidate, duration > 0, partySync?.follower != true else {
             clearNextOffer()
             return
@@ -940,6 +971,7 @@ final class PlayerController {
         let target = duration > 1 ? min(max(0, seconds), duration - 0.5) : max(0, seconds)
         seekTarget = target
         currentTime = target
+        updateSubtitleText()
         guard let item = player.currentItem, item.status == .readyToPlay else {
             // Still loading (start, quality / audio switch): seek there when ready instead of to the start position
             pendingSeek = target
@@ -983,6 +1015,9 @@ final class PlayerController {
                 self.seekInFlight = false
                 self.inFlightTarget = nil
                 self.seekTarget = nil
+                let landed = self.player.currentTime().seconds
+                if landed.isFinite { self.currentTime = max(0, landed) }
+                self.updateSubtitleText()
                 if let started = self.seekStartedAt {
                     self.lastSeekDuration = min(5, max(0.1, Date().timeIntervalSince(started)))
                     self.seekStartedAt = nil
@@ -1095,7 +1130,12 @@ final class PlayerController {
         closePostPlayState()
         if hosting { partySync?.hostMoved(to: id) }
         loadTask = Task { [weak self] in
-            await self?.begin(itemId: id, startPosition: hosting ? 0 : nil)
+            #if os(macOS)
+            let fromStart = hosting || self?.channelSchedule != nil
+            #else
+            let fromStart = hosting
+            #endif
+            await self?.begin(itemId: id, startPosition: fromStart ? 0 : nil)
         }
     }
 
@@ -1402,6 +1442,10 @@ final class PlayerController {
     /// Downloads a subtitle found online and selects it.
     func downloadSubtitle(_ result: SubtitleSearchResult) async throws {
         let track = try await model.api.downloadSubtitle(itemId, result: result)
+        applyNewTrack(track)
+    }
+
+    func applyNewTrack(_ track: SubtitleTrack) {
         subtitleTracks.removeAll { $0.id == track.id }
         subtitleTracks.append(track)
         selectSubtitle(track)

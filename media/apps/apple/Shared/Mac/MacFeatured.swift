@@ -26,12 +26,19 @@ struct MacFeatured: View {
     }
 
     var body: some View {
+        feature
+            .padding(.horizontal, WebUI.gutter)
+            .padding(.top, WebUI.shellGap)
+    }
+
+    @ViewBuilder private var feature: some View {
+        let heading = header.padding(.top, 18)
         let all = slides
         let detail = all.first { $0.id == selected } ?? all.first
         if let detail {
             let running = all.count > 1 && !paused && !hovering && !focused && !reduceMotion && phase == .active
             VStack(alignment: .leading, spacing: 0) {
-                header.padding(.top, 18)
+                heading
                 ZStack(alignment: .leading) {
                     ForEach(all) { entry in
                         let active = entry.id == detail.id
@@ -80,6 +87,7 @@ struct MacFeatured: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 15))
+            .padding(.bottom, 20)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: detail.id)
             .onHover { hovering = $0 }
             .task(id: running ? detail.id : nil) {
@@ -90,7 +98,7 @@ struct MacFeatured: View {
                 }
             }
         } else {
-            header.padding(.top, 8)
+            heading
         }
     }
 

@@ -150,7 +150,7 @@ struct PlayerSheetCard: View {
                 offsetRow
             }
             if !controller.isOffline {
-                navRow("Finn undertekster", value: nil, chevron: false) { showSearch = true }
+                navRow(model.isAdmin ? "Søk eller last opp undertekster" : "Søk etter undertekster", value: nil, chevron: false) { showSearch = true }
             }
 
         case .audio:

@@ -244,14 +244,19 @@ targets:
         PRODUCT_NAME: Skjold
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
+        MEDIA_PASSKEY_DOMAIN: media.skjold-lab.com
     entitlements:
       path: Generated/SkjoldMac.entitlements
       properties:
+        com.apple.developer.associated-domains: ["webcredentials:$(MEDIA_PASSKEY_DOMAIN)"]
         com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
         com.apple.security.network.client: true
     info:
       path: Generated/macOS-Info.plist
       properties:
+        MediaPasskeyDomain: $(MEDIA_PASSKEY_DOMAIN)
+        NSAudioCaptureUsageDescription: Media behandler spillerens egen HLS-lyd for nattmodus, taleforsterkning og forsinkelse. Ingen lyd lagres.
         # Kort navn under ikonet. PRODUCT_NAME (Skjold.app) og navnet i App Store er uendret.
         CFBundleDisplayName: Media
         # Navnet i menylinja på Mac. Filnavnet Skjold.app (PRODUCT_NAME) er uendret.

@@ -11,6 +11,8 @@ import AppKit
 struct MacWebShell: View {
     @Environment(AppModel.self) private var model
     @State private var router = MacRouter()
+    @State private var style = MacServerStyle()
+    @State private var styleRevision = 0
     @State private var data = MacShellData()
     @State private var search = MacSearchState()
     /// Hvilke biblioteker som er festet i sidepanelet, og rekkefølgen (lagres per bruker, som på web).
@@ -54,7 +56,13 @@ struct MacWebShell: View {
         })
         .ignoresSafeArea()
         // «Kompakt visning» finnes ikke lenger på Mac (knappen er fullskjerm); var den på, kommer sidepanelet tilbake
-        .task { if minimized { minimized = false } }
+        .task {
+            if minimized { minimized = false }
+            if let page = model.macSettingsAfterSetup {
+                model.macSettingsAfterSetup=nil
+                if model.isAdmin {router.openSettings(page)}
+            }
+        }
         .animation(.easeOut(duration: 0.2), value: collapsed)
         .animation(.easeOut(duration: 0.22), value: showsSidebar)
         .overlayPreferenceValue(MacSearchAnchorKey.self) { anchor in
@@ -76,6 +84,27 @@ struct MacWebShell: View {
                 .environment(model)
                 .environment(router)
         }
+        .sheet(item: $router.mediaDestination) { target in
+            MacNativeTools(target:target).environment(model).environment(router)
+        }
+        .onChange(of:model.user?.id) { _,_ in
+            router.mediaDestination = nil
+            router.remote.reset()
+        }
+        .onChange(of:model.token) { _,_ in
+            router.mediaDestination = nil
+            router.remote.reset()
+        }
+        .task(id:router.remote.enabled) {
+            if router.remote.enabled { await router.remote.run(model,router:router) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for:.mediaStyleSaved)) { _ in styleRevision += 1 }
+        .task(id:"\(model.api.baseURL)-\(styleRevision)-\(model.user?.id ?? "")") {
+            style = MacServerStyle()
+            if !model.isDemo, let result: MacServerStyle = try? await model.api.get("/api/media-style"), !Task.isCancelled { style = result }
+        }
+        .environment(\.serverStyle, style)
+        .tint(style.tint)
         .environment(router)
         .environment(data)
         .environment(search)
@@ -115,6 +144,14 @@ struct MacWebShell: View {
             }
         }
         // Felles kode som ber om en fane (PartySession.show(), «Nedlastinger»-knappen) åpner tilsvarende side.
+        .onChange(of: model.macRequestedSettings, initial: true) { _, page in
+            guard let page, model.macRequestedSettings == page else { return }
+            model.macRequestedSettings = nil
+            guard !page.isAdmin || model.isAdmin else { return }
+            router.openSettings(page)
+            shellWindow?.deminiaturize(nil)
+            shellWindow?.makeKeyAndOrderFront(nil)
+        }
         .onChange(of: model.selectedTab) { _, tab in
             guard tab != .home else { return }
             switch tab {
@@ -123,7 +160,7 @@ struct MacWebShell: View {
             case .calendar: router.go(.calendar)
             case .discover: router.go(.discover)
             case .search: router.go(.search(router.searchText))
-            case .settings: router.go(.settings(.konto))
+            case .settings: router.go(.settings(.oversikt))
             case .movies: router.go(.library(data.library(for: .movie), tab: .recommended, filters: .none))
             case .shows: router.go(.library(data.library(for: .show), tab: .recommended, filters: .none))
             default: break
@@ -285,8 +322,14 @@ struct MacTopBar: View {
                         .help("Demo med eksempelinnhold – avslutt i Innstillinger")
                 }
             }
-            MacTopSearch()
-                .frame(minWidth: 160, maxWidth: 760)
+            Group {
+                if router.current.isSettings {
+                    MacSettingsSearch()
+                } else {
+                    MacTopSearch()
+                }
+            }
+                .frame(minWidth: 160, maxWidth: router.current.isSettings ? 540 : 760)
                 .padding(.leading, 12)
                 .padding(.trailing, 16)
             Spacer(minLength: 0)
@@ -349,14 +392,16 @@ struct MacTopBar: View {
 
 /// Ordmerket i toppfeltet: «Vifte»-logoen og SKJOLD i Sora SemiBold med 0,16 em sperring (`.wordmark` på web).
 struct MacWordmark: View {
+    @Environment(\.serverStyle) private var style
     var body: some View {
         HStack(spacing: 10) {
-            MediaLogo(height: 22)
-            Text(verbatim: "SKJOLD")
+            if let logo = style.logo { Image(nsImage:logo).resizable().scaledToFit().frame(width:26,height:26) }
+            else { MediaLogo(height:22) }
+            Text(verbatim: style.wordmark.flatMap { $0.isEmpty ? nil : $0 } ?? "SKJOLD")
                 .font(.custom("Sora-SemiBold", fixedSize: 20))
                 .tracking(3.2)
                 .foregroundStyle(Brand.light)
-                .fixedSize()
+                .lineLimit(1).fixedSize().frame(maxWidth:180,alignment:.leading).clipped()
         }
     }
 }
@@ -425,6 +470,7 @@ struct MacSidebar: View {
                 moreButton
                 if moreOpen || onMore {
                     VStack(spacing: 2) {
+                        if !rail && !model.isDemo && model.user?.isKid == false { MacMediaMenu() }
                         // Biblioteker som er tatt ut av sidepanelet
                         ForEach(unpinned, id: \.id) { library in
                             MacSidebarLibraryRow(library: library, rail: rail, active: isLibrary(MacLibraryRef(library)),

@@ -205,15 +205,18 @@ struct MacSubtitlesSheet: View {
                 if tracks.isEmpty {
                     Text("Ingen undertekster ennå.").foregroundStyle(WebUI.text2)
                 }
-                ForEach(tracks) { track in
+                ScrollView { LazyVStack { ForEach(tracks) { track in
                     HStack {
                         Image(systemName: "captions.bubble").foregroundStyle(WebUI.text2)
                         Text(track.displayName)
                         Spacer()
                         Text(track.format.uppercased()).font(.webMono(WebUI.fsLabel)).foregroundStyle(WebUI.text3)
+                        if let source, !model.isDemo, track.textBased || (model.isAdmin && track.source == .embedded) {
+                            MacSubtitleActions(item:detail.id,source:source.id,track:track,message:$message,onChanged:onChanged)
+                        }
                     }
                     .padding(.vertical, 4)
-                }
+                } } }.frame(height:min(145,CGFloat(tracks.count)*38))
             }
             Divider()
             VStack(alignment: .leading, spacing: 10) {

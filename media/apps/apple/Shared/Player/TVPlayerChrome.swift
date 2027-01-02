@@ -108,6 +108,28 @@ enum TVPlayerMenuBuilder {
             })
         }
         var children: [UIMenuElement] = [UIMenu(title: "", options: [.displayInline, .singleSelection], children: items)]
+        if !controller.isOffline && !controller.model.isDemo {
+            let search = UIDeferredMenuElement.uncached { [weak controller] complete in
+                Task { @MainActor in
+                    guard let controller else { complete([]); return }
+                    do {
+                        let primary = controller.model.preferences.subtitleLanguage ?? "nor"
+                        let hits = try await controller.searchSubtitles(languages: primary == "eng" ? ["eng"] : [primary, "eng"])
+                        var actions: [UIMenuElement] = hits.map { hit in
+                            UIAction(title: Lang.name(hit.language) + " · " + (hit.release ?? hit.fileName ?? hit.provider)) { _ in
+                                Task { @MainActor in
+                                    do { try await controller.downloadSubtitle(hit) }
+                                    catch { controller.flash(error.localizedDescription) }
+                                }
+                            }
+                        }
+                        if actions.isEmpty { actions.append(UIAction(title: "Ingen treff. Last opp fra mobil eller nett.", attributes: .disabled) { _ in }) }
+                        complete(actions)
+                    } catch { complete([UIAction(title: error.localizedDescription, attributes: .disabled) { _ in }]) }
+                }
+            }
+            children.append(UIMenu(title: "Søk etter undertekster", children: [search]))
+        }
         if controller.selectedSubtitle?.textBased == true {
             children.append(offsetMenu(controller))
         }

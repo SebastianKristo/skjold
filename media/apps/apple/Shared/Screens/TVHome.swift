@@ -388,6 +388,7 @@ struct TVBrowseGrid: View {
     @State private var items: [ItemSummary] = []
     @State private var total = 0
     @State private var sort: ItemSort = .title
+    @State private var missingText = false
     @State private var unplayedOnly = false
     @State private var isLoading = false
     @State private var loaded = false
@@ -401,6 +402,7 @@ struct TVBrowseGrid: View {
 
     private struct LoadKey: Hashable {
         var sort: ItemSort
+        var missing: Bool
         var unplayed: Bool
         var version: Int
     }
@@ -440,7 +442,7 @@ struct TVBrowseGrid: View {
         }
         .scrollClipDisabled()
         .background(Brand.background.ignoresSafeArea())
-        .task(id: LoadKey(sort: sort, unplayed: unplayedOnly, version: model.libraryVersion)) { await reload() }
+        .task(id: LoadKey(sort: sort, missing: missingText, unplayed: unplayedOnly, version: model.libraryVersion)) { await reload() }
     }
 
     private var filterBar: some View {
@@ -450,6 +452,8 @@ struct TVBrowseGrid: View {
                     .buttonStyle(TVPillButtonStyle(isSelected: sort == option, fontSize: 22))
             }
             Rectangle().fill(Color.white.opacity(0.2)).frame(width: 1, height: 34).padding(.horizontal, 10)
+            Button { missingText.toggle() } label: { Text("Mangler norsk tekst") }
+                .buttonStyle(TVPillButtonStyle(isSelected: missingText, fontSize: 22))
             Button { unplayedOnly.toggle() } label: { Label("Usett", systemImage: "eye.slash") }
                 .buttonStyle(TVPillButtonStyle(isSelected: unplayedOnly, fontSize: 22))
             Spacer(minLength: 0)
@@ -463,6 +467,7 @@ struct TVBrowseGrid: View {
         q.types = kind.map { [$0.itemType] } ?? ["movie", "show"]
         q.sort = sort
         q.ascending = sort.defaultAscending
+        q.missingText = missingText
         q.unplayedOnly = unplayedOnly
         q.limit = 70
         q.offset = offset

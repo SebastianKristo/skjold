@@ -816,6 +816,7 @@ private struct MSBSubtitleFilesDrawer: View {
     @State private var files: [MSBSubtitleFile]?
     @State private var error: String?
     @State private var filter = "all"
+    @State private var editTrack: MSBSubtitleFile?
     @State private var deleting: MSBSubtitleFile?
 
     private static let sources: [String: String] = [
@@ -847,6 +848,9 @@ private struct MSBSubtitleFilesDrawer: View {
                 }
             }
         }
+        .sheet(item:$editTrack){file in
+            MacCueEditor(trackID:file.id,title:file.itemTitle ?? "Undertekst"){Task{await load()}}
+        }
         .task { await load() }
         .sheet(item: $deleting) { x in
             MSBConfirmDialog(title: "Slette undertekstfilen?", message: "Slette undertekstfilen?", confirmTitle: "Slett", danger: true,
@@ -876,12 +880,7 @@ private struct MSBSubtitleFilesDrawer: View {
                 }
             }
         } control: {
-            // Mac-appen har ikke egen undertekstredigerer ennå: Rediger åpner webklienten.
-            Button("Rediger") {
-                if let url = model.api.url("/subtitles/\(APIClient.pathComponent(x.id))/edit") { openURL(url) }
-            }
-            .buttonStyle(.webSmall)
-            .help("Åpnes i nettleseren")
+            Button("Rediger") {editTrack=x}.buttonStyle(.webSmall)
             if (x.edited || offset) && (x.source == "embedded" || x.source == "external") {
                 Button("Tilbakestill") { remove(x, revert: true) }.buttonStyle(.webSmallGhost)
             } else {

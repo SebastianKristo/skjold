@@ -375,7 +375,7 @@ final class MacMenuPresenter {
     /// Et valg: menyen lukkes først, så kjøres valget.
     func choose(_ action: @escaping () -> Void) {
         close()
-        DispatchQueue.main.async(execute: action)
+        DispatchQueue.main.async { action() }
     }
 
     func isSubmenuOpen(from view: NSView?) -> Bool {
@@ -428,14 +428,14 @@ final class MacMenuPresenter {
     private func installMonitors() {
         // Klikk utenfor menyen lukker den og brukes ikke videre (som systemmenyen, så knappen ikke åpner den igjen)
         let click = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
-            MainActor.assumeIsolated { MacMenuPresenter.shared.handleClick(event) }
+            MainActor.assumeIsolated { MacMenuPresenter.shared.handleClick(event) != nil } ? event : nil
         }
         let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            MainActor.assumeIsolated { MacMenuPresenter.shared.handleKey(event) }
+            MainActor.assumeIsolated { MacMenuPresenter.shared.handleKey(event) != nil } ? event : nil
         }
         // Ruller siden under menyen, lukkes den (den står fast mens innholdet flytter seg)
         let scroll = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            MainActor.assumeIsolated { MacMenuPresenter.shared.handleScroll(event) }
+            MainActor.assumeIsolated { MacMenuPresenter.shared.handleScroll(event) != nil } ? event : nil
         }
         monitors = [click, keys, scroll].compactMap { $0 }
         resignObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in

@@ -1,22 +1,21 @@
 #if os(macOS)
 import SwiftUI
 
-// Innstillingene i hovedvinduet, bygget som /settings på web (web/src/pages/settings/SettingsPage.tsx, nav.ts,
-// settings.css): et smalt sidepanel uten flate med søk øverst og gruppene «<brukernavn>», «Denne Macen»,
-// «● <servernavn> ▾» (med underoverskriftene) og «Status», og én side om gangen til høyre med ikon, tittel og én setning,
-// seksjoner med kort og rader, brytere, nedtrekk og lagrelinjen nederst. Serversidene som ikke er laget her ennå,
-// åpnes i nettleseren fra samme meny.
+// Felles navigasjon og innstillinger i hovedvinduet.
 
 struct MacSettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
     let page: MacSettingsPage
+    @AppStorage("settings.palette") private var palette = "dark"
     @State private var saveBar = MacSaveBarHost()
 
     var body: some View {
-        HStack(alignment: .top, spacing: 48) {
+        HStack(alignment: .top, spacing: 36) {
             MacSettingsSidebar(current: page)
-                .frame(width: 272)
+                .frame(width: 270)
+                .padding(.trailing, 16)
+                .overlay(alignment: .trailing) { Divider() }
             ZStack(alignment: .bottom) {
                 ScrollView {
                     content
@@ -35,7 +34,10 @@ struct MacSettingsScreen: View {
                     .animation(.easeOut(duration: 0.2), value: saveBar.form?.isDirty ?? false)
             }
         }
-        .padding(.leading, WebUI.gutter)
+        .padding(.leading, 18)
+        .foregroundStyle(WebUI.text)
+        .background(WebUI.bg)
+        .environment(\.colorScheme, palette == "light" ? .light : palette == "system" && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua ? .light : .dark)
         .environment(saveBar)
         .task(id: page) {
             // Serversidene er bare for administratorer (som på web: tilbake til Konto).
@@ -46,11 +48,14 @@ struct MacSettingsScreen: View {
     @ViewBuilder
     private var content: some View {
         switch page {
+        case .oversikt: SettingsHome()
         case .konto: MacAccountPage()
         case _ where model.isDemo && page.group != .mac:
             MacSettingsPageLayout(page: page) {
                 DemoUnavailableView(title: page.title, systemImage: page.symbol).frame(minHeight: 360)
             }
+        case .meldinger, .boker, .epost, .tjenester:
+            MacMediaTools(page: page).id(model.user?.id)
         case .innlogging: MacSignInPage()
         case .enheter: MacDevicesPage()
         case .profiler: MacProfilesPage()
@@ -86,18 +91,55 @@ struct MacSettingsScreen: View {
 
 // MARK: - Sidepanelet (.set-side)
 
+struct MacSettingsSearch: View {
+    @Environment(MacRouter.self) private var router
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        @Bindable var router = router
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+            TextField("Søk i innstillinger", text: $router.settingsSearchText)
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .onSubmit { router.settingsSubmit += 1 }
+                .onExitCommand { router.settingsSearchText = ""; focused = false }
+            if router.settingsSearchText.isEmpty {
+                Text("⌘ K").font(.webMono(WebUI.fsCaption))
+            } else {
+                Button { router.settingsSearchText = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .skjoldPlainButton().accessibilityLabel("Tøm søket")
+            }
+        }
+        .font(.web(WebUI.fsBody))
+        .foregroundStyle(WebUI.text2)
+        .padding(.horizontal, 16).frame(height: 40)
+        .background(Color.black.opacity(0.42), in: Capsule())
+        .overlay(Capsule().strokeBorder(focused ? WebUI.accent : WebUI.line))
+        .background {
+            Button("Søk i innstillinger") { focused = true }
+                .keyboardShortcut("k", modifiers: .command).opacity(0)
+                .frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+        .onDisappear { router.settingsSearchText = "" }
+    }
+}
+
 private struct MacSettingsSidebar: View {
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
     let current: MacSettingsPage
-    @State private var query = ""
-    @AppStorage("skjold.settings.serverOpen") private var serverOpen = true
-    @FocusState private var searchFocused: Bool
+    private var query: String { router.settingsSearchText }
+    @AppStorage("skjold.settings.serverOpen") private var serverOpen = false
+    @State private var statusOpen = false
+
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                searchField.padding(.bottom, 12)
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                MacSettingsLink(page: .oversikt, active: current == .oversikt) { go(.oversikt) }
+                    .id("settings-start").padding(.bottom, 18)
                 if query.trimmingCharacters(in: .whitespaces).isEmpty {
                     groups
                 } else {
@@ -106,42 +148,29 @@ private struct MacSettingsSidebar: View {
             }
             .padding(.top, 28)
             .padding(.bottom, 24)
+            }
+            .onChange(of: query) { _, text in
+                if !text.isEmpty { proxy.scrollTo("settings-start", anchor: .top) }
+            }
+            .task(id: current) {
+                await Task.yield()
+                if !Task.isCancelled { proxy.scrollTo(current) }
+            }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .onChange(of: current) { _, page in
+        .onChange(of: router.settingsSubmit) { _, _ in
+            if let first = hits.first { go(first.page) }
+        }
+        .onChange(of: current, initial: true) { _, page in
+            if page.group == .status { statusOpen = true }
             if page.group == .server && !serverOpen { serverOpen = true }
         }
-    }
-
-    // MARK: Søk
-
-    private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(WebUI.text3)
-            TextField("Søk i innstillinger", text: $query, prompt: Text("Søk i innstillinger").foregroundStyle(WebUI.text3))
-                .textFieldStyle(.plain)
-                .font(.web(WebUI.fsSmall))
-                .focused($searchFocused)
-                .onSubmit {
-                    if let first = hits.first { go(first.page) }
-                }
-                .onExitCommand { query = "" }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 36)
-        .background(RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous).fill(WebUI.surface2))
-        .overlay(RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous)
-            .strokeBorder(searchFocused ? WebUI.accentBase : WebUI.line, lineWidth: 1))
-        .background(RoundedRectangle(cornerRadius: WebUI.rMD + 3, style: .continuous)
-            .stroke(searchFocused ? WebUI.accentBase.opacity(0.14) : .clear, lineWidth: 3)
-            .padding(-2))
     }
 
     private var visiblePages: [MacSettingsPage] {
         MacSettingsPage.allCases.filter { page in
             if page.isAdmin && !model.isAdmin { return false }
+            if model.user?.isKid == true && [.meldinger,.boker,.epost,.tjenester].contains(page) { return false }
             if model.isDemo && page.group == .user && page != .konto { return false }
             if page == .profiler && !model.profilesEnabled && !model.isAdmin { return false }
             return true
@@ -187,7 +216,7 @@ private struct MacSettingsSidebar: View {
     }
 
     private func go(_ page: MacSettingsPage) {
-        query = ""
+        router.settingsSearchText = ""
         router.replace(.settings(page))
     }
 
@@ -196,36 +225,28 @@ private struct MacSettingsSidebar: View {
     @ViewBuilder
     private var groups: some View {
         let pages = visiblePages
-        // «<brukernavn>»
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                CurrentProfileAvatar(size: 28)
-                Text(model.user?.displayName ?? "Konto")
-                    .font(.web(WebUI.fsBody, .semibold))
-                    .foregroundStyle(WebUI.text)
-                    .lineLimit(1)
-            }
-            .padding(.leading, 12)
-            .frame(minHeight: 32)
-            .padding(.bottom, 8)
-            links(pages.filter { $0.group == .user })
+            groupHead("Denne Macen")
+            links([.avspilling, .undertekster, .generelt, .nedlastinger].filter { pages.contains($0) })
         }
         .padding(.bottom, 18)
 
+        // «<brukernavn>»
         VStack(alignment: .leading, spacing: 2) {
-            groupHead("Denne Macen")
-            links(pages.filter { $0.group == .mac })
+            groupHead("Min profil")
+            links([.konto, .profiler, .innlogging, .enheter, .epost, .meldinger, .boker].filter { pages.contains($0) })
         }
         .padding(.bottom, 18)
 
         if model.isAdmin && !model.isDemo {
             VStack(alignment: .leading, spacing: 2) {
+                groupHead("Administrasjon")
                 Button {
                     withAnimation(.easeOut(duration: 0.18)) { serverOpen.toggle() }
                 } label: {
                     HStack(spacing: 8) {
                         MacDot(tone: model.serverInfo == nil ? .none : .green)
-                        Text(model.serverInfo?.name ?? "Server")
+                        Text("Server")
                             .font(.web(WebUI.fsControl, .semibold))
                             .foregroundStyle(WebUI.text)
                             .lineLimit(1)
@@ -262,8 +283,17 @@ private struct MacSettingsSidebar: View {
             .padding(.bottom, 18)
 
             VStack(alignment: .leading, spacing: 2) {
-                groupHead("Status")
-                links(pages.filter { $0.group == .status })
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) { statusOpen.toggle() }
+                } label: {
+                    HStack {
+                        Image(systemName: "waveform.path.ecg")
+                        Text("Status").font(.web(WebUI.fsControl, .semibold))
+                        Spacer()
+                        Image(systemName: statusOpen ? "chevron.down" : "chevron.right").font(.caption)
+                    }.padding(.horizontal, 12).frame(minHeight: 34).contentShape(Rectangle())
+                }.skjoldPlainButton().accessibilityValue(statusOpen ? "Åpen" : "Lukket")
+                if statusOpen { links(pages.filter { $0.group == .status }) }
             }
         }
     }
@@ -298,11 +328,11 @@ private struct MacSettingsLink: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                MacSettingsTile(page: page, size: 26)
+                Image(systemName: page.symbol).font(.system(size: 17)).frame(width: 22).foregroundStyle(active ? Color.settingsTint : WebUI.text2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(page.title)
                         .font(.web(WebUI.fsBody, active ? .semibold : .regular))
-                        .foregroundStyle(active ? WebUI.accent : WebUI.text)
+                        .foregroundStyle(active ? Color.settingsTint : WebUI.text)
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle).font(.web(WebUI.fsCaption)).foregroundStyle(WebUI.text3).lineLimit(1)
@@ -313,10 +343,7 @@ private struct MacSettingsLink: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous).fill(active || hovering ? WebUI.fill : .clear))
-            .overlay(alignment: .leading) {
-                if active { Rectangle().fill(WebUI.accent).frame(width: 3) }
-            }
+            .background(RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous).fill(active ? Color.settingsTint.opacity(0.12) : hovering ? WebUI.fill : .clear))
             .clipShape(RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -326,44 +353,30 @@ private struct MacSettingsLink: View {
     }
 }
 
-/// `.ptile`: ikonet bærer fargen (ingen farget boks). Stor (sidehodet) får en svak flate med tynn kant.
-struct MacSettingsTile: View {
-    let page: MacSettingsPage
-    var size: CGFloat = 26
+// MARK: - Felles sidemal
 
-    var body: some View {
-        Image(systemName: page.symbol)
-            .font(.system(size: size > 30 ? size * 0.5 : size * 0.62, weight: .medium))
-            .foregroundStyle(Color(macHex: page.tint))
-            .frame(width: size, height: size)
-            .background {
-                if size > 30 {
-                    RoundedRectangle(cornerRadius: WebUI.rLG, style: .continuous)
-                        .fill(Color.white.opacity(0.05))
-                        .overlay(RoundedRectangle(cornerRadius: WebUI.rLG, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                }
-            }
-            .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Sidemalen (Page, Section, Row)
-
-/// `Page`: ikon (52), tittel og én setning, valgfrie handlinger til høyre, og seksjonene under.
 struct MacSettingsPageLayout<Actions: View, Content: View>: View {
     let page: MacSettingsPage
     var summary: String? = nil
     @ViewBuilder var actions: Actions
     @ViewBuilder var content: Content
 
+    private var scope: String {
+        switch page.group {
+        case .user: "Min profil"
+        case .mac: "Denne Macen"
+        case .server: page.section ?? "Server"
+        case .status: "Serverstatus"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
             HStack(alignment: .center, spacing: 20) {
-                MacSettingsTile(page: page, size: 52)
                 VStack(alignment: .leading, spacing: 8) {
+                    Text("Innstillinger › " + scope).font(.web(14)).foregroundStyle(WebUI.text2)
                     Text(page.title)
-                        .font(.web(WebUI.fsTitle, .bold))
+                        .font(.custom("Georgia", size: 38))
                         .tracking(-0.5)
                     Text(summary ?? page.summary)
                         .font(.web(WebUI.fsBody))
@@ -374,7 +387,10 @@ struct MacSettingsPageLayout<Actions: View, Content: View>: View {
                 }
                 Spacer(minLength: 16)
                 HStack(spacing: 8) { actions }
+                SettingsGraphic(page: page).frame(width: 110, height: 110)
             }
+            .padding(22)
+            .background(SettingsTint(page: page))
             VStack(alignment: .leading, spacing: 32) {
                 content
             }
@@ -403,7 +419,7 @@ struct MacSettingsGroup<Content: View>: View {
                 HStack(alignment: .lastTextBaseline, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
                         if let title {
-                            Text(title).font(.web(WebUI.fsSmall, .semibold)).tracking(0.3).foregroundStyle(WebUI.text2)
+                            Text(title).font(.web(17, .semibold)).foregroundStyle(WebUI.text)
                         }
                         if let description {
                             Text(description)
@@ -706,6 +722,7 @@ final class MacPlaybackForm: MacDraftForm {
         var audioLanguage: String?
         var subtitleMode: SubtitleMode = .auto
         var subtitleLanguage: String?
+        var captionStyle = MacCaptionStyle.saved
         // Bare denne Macen
         var themeMusic = true
         var themeVolume = "medium"
@@ -793,6 +810,9 @@ final class MacPlaybackForm: MacDraftForm {
             }
             UserDefaults.standard.set(v.themeMusic, forKey: MacThemeMusic.enabledKey)
             UserDefaults.standard.set(v.themeVolume, forKey: MacThemeMusic.volumeKey)
+            if v.captionStyle != b.captionStyle {
+                UserDefaults.standard.set(try JSONEncoder().encode(v.captionStyle), forKey: MacCaptionStyle.key)
+            }
             base = v
             router.show("Endringene er lagret", tone: .success)
         } catch {
@@ -900,37 +920,50 @@ private struct MacPlaybackPage: View {
 private struct MacSubtitlesPage: View {
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
-    @Environment(\.openURL) private var openURL
+    @State private var width: CGFloat = 0
     @State private var form: MacPlaybackForm?
 
     private static let modes: [(value: SubtitleMode, label: String)] = [
         (.auto, "Når lyden er på et annet språk"), (.always, "Alltid"), (.forcedOnly, "Bare tvungne"), (.off, "Av"),
     ]
 
+    private func styleRow(_ label: String, _ value: Binding<String>, _ choices: [String]) -> some View {
+        MacSettingsRow(title: label) {
+            WebSelect(label: label, value: value, options: choices.map { (value: $0, label: $0) }, minWidth: 180)
+        }
+    }
+
     var body: some View {
         MacSettingsPageLayout(page: .undertekster) {
             if let form, form.loaded {
                 let languages = [(value: String?.none, label: "Ingen")] + Lang.common.map { (value: Optional($0.code), label: $0.name) }
-                MacSettingsGroup(title: "Språk") {
-                    MacSettingsRow(title: "Vis undertekster", detail: "Når undertekster slås på av seg selv.", account: true) {
-                        WebSelect(label: "Vis undertekster", value: form.binding(\.subtitleMode), options: Self.modes, minWidth: 280)
-                    }
-                    MacSettingsRow(title: "Undertekstspråk", detail: "Språket som velges først.", account: true) {
-                        WebSelect(label: "Undertekstspråk", value: form.binding(\.subtitleLanguage), options: languages)
-                    }
-                }
-                .macDraftForm(form)
-                MacSettingsGroup(title: "Utseende") {
-                    MacSettingsRow(title: "Størrelse, farge og bakgrunn",
-                                   detail: "Spilleren på Macen bruker tekstingsstilen i macOS (Tilgjengelighet › Teksting).") {
-                        Button("Åpne Systeminnstillinger") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Captioning") {
-                                openURL(url)
+                let style = form.binding(\.captionStyle)
+                let layout = width >= 960 ? AnyLayout(HStackLayout(alignment: .top, spacing: 28)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+                layout {
+                    MacCaptionStudio(style: style, language: form.values.subtitleLanguage)
+                        .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 24) {
+                        MacSettingsGroup(title: "Språk") {
+                            MacSettingsRow(title: "Vis undertekster") {
+                                WebSelect(label: "Vis undertekster", value: form.binding(\.subtitleMode), options: Self.modes, minWidth: 200)
+                            }
+                            MacSettingsRow(title: "Undertekstspråk") {
+                                WebSelect(label: "Undertekstspråk", value: form.binding(\.subtitleLanguage), options: languages, minWidth: 180)
                             }
                         }
-                        .buttonStyle(.webSmall)
-                    }
+                        MacSettingsGroup(title: "Utseende") {
+                            styleRow("Størrelse", style.size, ["Liten", "Normal", "Stor", "Ekstra stor"])
+                            styleRow("Tekstfarge", style.ink, ["Hvit", "Gul", "Lyseblå"])
+                            styleRow("Bakgrunn", style.background, ["Ingen", "Halvgjennomsiktig", "Svart"])
+                            MacSettingsRow(title: "Tekstskygge") {
+                                Toggle("Tekstskygge", isOn: style.shadow).labelsHidden().toggleStyle(.switch).tint(WebUI.accent)
+                            }
+                        }
+                    }.frame(maxWidth: .infinity)
                 }
+                .frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .macDraftForm(form)
             } else {
                 WebLoader()
             }

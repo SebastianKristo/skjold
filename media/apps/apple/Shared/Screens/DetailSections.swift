@@ -216,6 +216,10 @@ struct EpisodeRow: View {
 struct SeasonPickerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    let parent: String?
+    @State private var loaded: [ItemSummary] = []
+    @State private var failed = false
+    @State private var attempt = 0
     let showTitle: String
     let seasons: [ItemSummary]
     let selectedId: String?
@@ -233,7 +237,11 @@ struct SeasonPickerSheet: View {
                 .padding(.bottom, 14)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(seasons) { season in
+                    if failed {
+                        Text("Kunne ikke hente sesongene.").padding()
+                        if parent != nil { Button("Prøv igjen") { attempt += 1 } }
+                    } else if loaded.isEmpty && seasons.isEmpty { ProgressView("Henter sesonger …") }
+                    ForEach(loaded.isEmpty ? seasons : loaded) { season in
                         Button {
                             onSelect(season)
                             dismiss()
@@ -290,6 +298,18 @@ struct SeasonPickerSheet: View {
             }
         }
         .foregroundStyle(.white)
+        .task(id: attempt) {
+            guard showGoToShow || seasons.isEmpty else { return }
+            guard let parent, !parent.isEmpty else { failed = true; return }
+            failed = false
+            var choices = (try? await model.api.children(parent))?.filter { $0.type == .season } ?? []
+            if choices.isEmpty, !Task.isCancelled {
+                choices = (try? await model.api.item(parent))?.seasons ?? []
+            }
+            guard !Task.isCancelled else { return }
+            loaded = choices
+            failed = choices.isEmpty
+        }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .environment(\.colorScheme, .dark)

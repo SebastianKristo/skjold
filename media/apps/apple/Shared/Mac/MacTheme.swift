@@ -22,21 +22,29 @@ extension Color {
 /// Webens tokens (tokens.css) for Mac-appen.
 enum WebUI {
     // MARK: Farger
-    static let bg = Color(macHex: 0x1F1F1F)
-    static let surface1 = Color(macHex: 0x252525)
-    static let surface2 = Color(macHex: 0x2A2A2A)
-    static let surface3 = Color(macHex: 0x333333)
-    static let surfacePop = Color(macHex: 0x2C2C2C)
+    // The main shell stays dark. Settings may opt into the system light appearance.
+    private static func pair(_ dark: UInt32, _ light: UInt32) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let value = appearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? light : dark
+            return NSColor(srgbRed: CGFloat(value >> 16) / 255,
+                           green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+        })
+    }
+    static let bg = pair(0x1F1F1F, 0xF8F8F4)
+    static let surface1 = pair(0x252525, 0xF3F4EF)
+    static let surface2 = pair(0x2A2A2A, 0xFFFFFF)
+    static let surface3 = pair(0x333333, 0xEEF2EF)
+    static let surfacePop = pair(0x2C2C2C, 0xFFFFFF)
     static let topbar = Color(macHex: 0x181818)
-    static let placeholder = Color(macHex: 0x262626)
-    static let line = Color.white.opacity(0.08)
-    static let lineStrong = Color.white.opacity(0.14)
-    static let text = Color(macHex: 0xF2F2EE)
-    static let text2 = Color(macHex: 0xF2F2EE, opacity: 0.64)
-    static let text3 = Color(macHex: 0xF2F2EE, opacity: 0.40)
-    static let fill = Color.white.opacity(0.07)
-    static let fillHover = Color.white.opacity(0.12)
-    static let fillActive = Color.white.opacity(0.18)
+    static let placeholder = pair(0x262626, 0xE3E8E6)
+    static let line = Color.primary.opacity(0.09)
+    static let lineStrong = Color.primary.opacity(0.16)
+    static let text = pair(0xF2F2EE, 0x182E28)
+    static let text2 = text.opacity(0.72)
+    static let text3 = text.opacity(0.58)
+    static let fill = Color.primary.opacity(0.07)
+    static let fillHover = Color.primary.opacity(0.12)
+    static let fillActive = Color.primary.opacity(0.18)
 
     /// Aksenten (standard Skjold-gull): `--accent`, `--accent-base`, `--accent-light`, `--accent-contrast`.
     static let accent = Color(.sRGB, red: 224 / 255, green: 169 / 255, blue: 62 / 255, opacity: 1)

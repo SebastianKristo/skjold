@@ -27,6 +27,7 @@ struct DetailView: View {
         return calendarEntry
     }
 
+    @State private var showDisc = false
     @State private var detail: ItemDetail?
     @State private var similar: [ItemSummary] = []
     @State private var seasons: [ItemSummary] = []
@@ -47,7 +48,7 @@ struct DetailView: View {
     @State private var showSeasonPicker = false
     /// Episodesider: episodelisten (EpisodePickerSheet) i stedet for sesonglisten, som hos Plex.
     @State private var showEpisodePicker = false
-    @State private var pickerSeasons: [ItemSummary] = []
+    @State private var subtitleManager = false
     @State private var overviewExpanded = false
     /// iPad: «Rolleliste og stab ›» åpner hele listen i et ark.
     @State private var showCredits = false
@@ -143,6 +144,11 @@ struct DetailView: View {
         }
         .padScrolledTitle(pad ? padNavigationTitle : nil, visible: padScrolled)
         #endif
+        .discPresentation(isPresented: $showDisc) {
+            if let d = detail, let source = d.mediaSources.first(where: { $0.container == "dvd" }) {
+                DiscViewer(api: model.api, item: d.id, source: source.id)
+            }
+        }
         .task(id: model.libraryVersion) {
             // Tilbake fra en underside: ingen ny lasting når ingenting er endret og dataene er ferske
             guard detail == nil || !loaded.isFresh(model.libraryVersion) else { return }
@@ -201,17 +207,34 @@ struct DetailView: View {
                 .environment(model)
             }
         }
+        #if os(iOS)
+        .sheet(isPresented: $subtitleManager) {
+            if let d = detail {
+                NavigationStack {
+                    SubtitleSearchView(itemId: d.id) { track in
+                        subtitleChoice = track.id
+                        if let index = detail?.mediaSources.indices.first {
+                            detail?.mediaSources[index].subtitleTracks.removeAll { $0.id == track.id }
+                            detail?.mediaSources[index].subtitleTracks.append(track)
+                        }
+                    }
+                }.environment(model)
+            }
+        }
+        #endif
         .sheet(isPresented: $showSeasonPicker) {
             if let d = detail {
+                let parent = d.type == .show ? d.id : (d.showId ?? episodes.compactMap(\.showId).first)
                 SeasonPickerSheet(
+                    parent: parent,
                     showTitle: d.type == .show ? d.title : (d.showTitle ?? d.title),
-                    seasons: d.type == .show ? seasons : pickerSeasons,
+                    seasons: d.type == .show ? seasons : (d.type == .season ? [d.summary] : []),
                     selectedId: d.type == .show ? selectedSeasonId : (d.type == .season ? d.id : d.seasonId),
-                    showGoToShow: d.type != .show,
+                    showGoToShow: d.type != .show && parent != nil,
                     onSelect: { season in
-                        if d.type == .show { selectedSeasonId = season.id } else { navigate(.item(season.id)) }
+                        if d.type == .show { selectedSeasonId = season.id } else if season.id != d.id { navigate(.item(season.id)) }
                     },
-                    onGoToShow: { if let showId = d.showId { navigate(.item(showId)) } }
+                    onGoToShow: { if let showId = parent { navigate(.item(showId)) } }
                 )
                 .environment(model)
             }
@@ -2046,6 +2069,7 @@ struct DetailView: View {
     }
 
     private func playTitle(_ d: ItemDetail) -> String {
+        if d.mediaSources.contains(where: { $0.container == "dvd" }) { return "DVD-meny" }
         switch d.type {
         case .show:
             guard let next = d.nextUp else { return "Spill av" }
@@ -2112,6 +2136,12 @@ struct DetailView: View {
             GridRow {
                 techLabel("Undertekster")
                 Menu {
+                    #if os(iOS)
+                    if !model.isDemo && (d.type == .movie || d.type == .episode) {
+                        Button(model.isAdmin ? "Søk eller last opp undertekster …" : "Søk etter undertekster …") { subtitleManager = true }
+                        Divider()
+                    }
+                    #endif
                     Button { subtitleChoice = nil } label: { checkLabel("Automatisk", subtitleChoice == nil) }
                     Button { subtitleChoice = "" } label: { checkLabel("Av", subtitleChoice == "") }
                     ForEach(source.subtitleTracks) { track in
@@ -2306,9 +2336,6 @@ struct DetailView: View {
             showEpisodePicker = true
             return
         }
-        if d.type != .show, pickerSeasons.isEmpty, let showId = d.showId {
-            pickerSeasons = (try? await model.api.children(showId)) ?? []
-        }
         showSeasonPicker = true
     }
 
@@ -2445,6 +2472,7 @@ struct DetailView: View {
     }
 
     private func play(_ d: ItemDetail, fromStart: Bool) {
+        if d.mediaSources.contains(where: { $0.container == "dvd" }) { showDisc = true; return }
         let start: Double? = fromStart ? 0 : nil
         switch d.type {
         case .show:
@@ -2642,3 +2670,15 @@ func fetchPhoneExtras(_ api: APIClient, _ d: ItemDetail, enabled: Bool) async ->
     return result
 }
 #endif
+
+
+private extension View {
+    @ViewBuilder
+    func discPresentation<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
+        #if os(macOS)
+        sheet(isPresented: isPresented, content: content)
+        #else
+        fullScreenCover(isPresented: isPresented, content: content)
+        #endif
+    }
+}

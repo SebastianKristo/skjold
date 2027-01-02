@@ -7,6 +7,7 @@ struct LibraryView: View {
     let kind: LibraryKind
     /// Åpnet fra en annen side (iPad: ‹ i toppfeltet).
     var pushed = false
+    let embedded: Bool
 
     @State private var items: [ItemSummary] = []
     @State private var total = 0
@@ -14,6 +15,7 @@ struct LibraryView: View {
     @State private var genre: String?
     @State private var sort: ItemSort = .title
     @State private var ascending = true
+    @State private var missingText = false
     @State private var unplayedOnly = false
     @State private var favoritesOnly = false
     @State private var isLoading = false
@@ -22,9 +24,10 @@ struct LibraryView: View {
     /// (og alle sidene som alt er hentet) i stedet for å starte på side 1 igjen. Dra for å oppdatere laster alltid.
     @State private var stamp = LoadStamp()
 
-    init(kind: LibraryKind, initialGenre: String? = nil, pushed: Bool = false) {
+    init(kind: LibraryKind, initialGenre: String? = nil, pushed: Bool = false, embedded: Bool = false) {
         self.kind = kind
         self.pushed = pushed
+        self.embedded = embedded
         _genre = State(initialValue: initialGenre)
     }
 
@@ -32,18 +35,20 @@ struct LibraryView: View {
         var genre: String?
         var sort: ItemSort
         var ascending: Bool
+        var missing: Bool
         var unplayed: Bool
         var favorites: Bool
         var version: Int
     }
 
     private var filterKey: FilterKey {
-        FilterKey(genre: genre, sort: sort, ascending: ascending, unplayed: unplayedOnly,
+        FilterKey(genre: genre, sort: sort, ascending: ascending, missing: missingText, unplayed: unplayedOnly,
                   favorites: favoritesOnly, version: model.libraryVersion)
     }
 
     private var columns: [GridItem] {
         #if os(iOS)
+        if PhoneMetrics.isPhone { return Array(repeating: GridItem(.flexible(minimum: 0), spacing: 9, alignment: .top), count: 3) }
         // iPad: samme rutenett som «Se alle»-arket (Plex: 157 pt brede plakater, 28 mellom kolonnene, 17 mellom radene)
         if PhoneMetrics.regular {
             return PadGrid.columns
@@ -128,7 +133,7 @@ struct LibraryView: View {
         }
         .scrollClipDisabled()
         #if os(iOS)
-        .background { PhoneCanvas() }
+        .background { if !embedded { PhoneCanvas() } }
         #else
         .background(Theme.background.ignoresSafeArea())
         #endif
@@ -179,20 +184,89 @@ struct LibraryView: View {
 
     // MARK: Filter bar
 
+    @ViewBuilder
     private var filterBar: some View {
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 0) {
+                Menu {
+                    sortOptions
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: ascending ? "arrow.up" : "arrow.down")
+                            .foregroundStyle(Theme.accent)
+                        Text(sort.label).multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Sorter etter " + sort.label)
+                .accessibilityValue(ascending ? "Stigende" : "Synkende")
+                .onChange(of: sort) { _, newValue in ascending = newValue.defaultAscending }
+
+                Spacer(minLength: 0)
+                quickFilter("Usett", icon: "eye.slash", enabled: $unplayedOnly)
+                quickFilter("Favoritter", icon: "heart", enabled: $favoritesOnly)
+                Menu {
+                    if !genres.isEmpty {
+                        Picker("Sjanger", selection: $genre) {
+                            Text("Alle sjangre").tag(nil as String?)
+                            ForEach(genres) { item in
+                                Text(item.name).tag(Optional(item.name))
+                            }
+                        }
+                    }
+                    if genre != nil || unplayedOnly || favoritesOnly {
+                        Button("Nullstill filtre") {
+                            genre = nil
+                            unplayedOnly = false
+                            favoritesOnly = false
+                        }
+                    }
+                    LibraryScanMenuItems(kind: kind)
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .foregroundStyle(genre == nil ? Color.primary : Theme.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Filtre og flere valg")
+                .accessibilityValue(genre ?? "Alle sjangre")
+                .disabled(genres.isEmpty && genre == nil && !unplayedOnly && !favoritesOnly && (!model.isAdmin || model.isDemo))
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.primary)
+            .skjoldPlainButton()
+            .padding(.horizontal, 4)
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            if let genre {
+                Button { self.genre = nil } label: {
+                    Label(genre, systemImage: "xmark.circle.fill")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                }
+                .skjoldPlainButton()
+                .accessibilityLabel("Fjern sjangerfilter " + genre)
+            }
+        }
+        .padding(.horizontal, gutter)
+        #else
         ScrollView(.horizontal, showsIndicators: false) {
-            GlassGroup(spacing: 10) {
-            HStack(spacing: 10) {
+            GlassGroup(spacing: 6) {
+            HStack(spacing: 8) {
                 #if os(tvOS)
                 sortMenu
-                #elseif os(iOS)
-                sortChip
-                LibraryAdminChip(kind: kind)
                 #endif
+                FilterChip(title: "Mangler norsk tekst", systemImage: "captions.bubble", isOn: missingText) { missingText.toggle() }
                 FilterChip(title: "Usett", systemImage: "eye.slash", isOn: unplayedOnly) { unplayedOnly.toggle() }
                 FilterChip(title: "Favoritter", systemImage: "heart", isOn: favoritesOnly) { favoritesOnly.toggle() }
                 if !genres.isEmpty {
+                    #if !os(iOS)
                     Divider().frame(height: 22)
+                    #endif
                     FilterChip(title: "Alle sjangre", systemImage: nil, isOn: genre == nil) { genre = nil }
                     ForEach(genres) { item in
                         FilterChip(title: item.name, systemImage: nil, isOn: genre == item.name) {
@@ -211,30 +285,24 @@ struct LibraryView: View {
         #if os(tvOS)
         .focusSection()
         #endif
+        #endif
     }
 
     #if os(iOS)
-    /// Sorteringen som en brikke først i filterraden, med valgt rekkefølge som tekst («Tittel», «Nylig lagt til» …).
-    private var sortChip: some View {
-        Menu {
-            sortOptions
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.arrow.down")
-                Text(sort.label).lineLimit(1).fixedSize()
-            }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .foregroundStyle(Color.primary)
-            .contentShape(Capsule())
-            .skjoldGlass(in: Capsule(), interactive: true)
+    private func quickFilter(_ title: String, icon: String, enabled: Binding<Bool>) -> some View {
+        Button { enabled.wrappedValue.toggle() } label: {
+            Image(systemName: enabled.wrappedValue ? icon + ".fill" : icon)
+                .foregroundStyle(enabled.wrappedValue ? Theme.accent : Color.primary)
+                .frame(width: 44, height: 44)
+                .background {
+                    if enabled.wrappedValue {
+                        Circle().fill(Theme.accent.opacity(0.14)).padding(4)
+                    }
+                }
+                .contentShape(Rectangle())
         }
-        .skjoldPlainButton(hover: .capsule)
-        .accessibilityLabel("Sorter: \(sort.label)")
-        .onChange(of: sort) { _, newValue in
-            ascending = newValue.defaultAscending
-        }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(enabled.wrappedValue ? .isSelected : [])
     }
     #endif
 
@@ -278,6 +346,7 @@ struct LibraryView: View {
         q.genre = genre
         q.sort = sort
         q.ascending = ascending
+        q.missingText = missingText
         q.unplayedOnly = unplayedOnly
         q.favoritesOnly = favoritesOnly
         q.limit = 100

@@ -432,6 +432,10 @@ struct MSCOwnSourceSheet: View {
     let onAdded: (MSCLiveOverview) -> Void
     @State private var name = ""
     @State private var m3u = ""
+    private struct Tuner: Decodable { let name, url: String }
+    private struct ResultCount: Decodable { let count: Int }
+    @State private var tuners: [Tuner] = []
+    @State private var note = ""
     @State private var xmltv = ""
     @State private var ua = ""
     @State private var err: String?
@@ -446,12 +450,30 @@ struct MSCOwnSourceSheet: View {
     }
 
     var body: some View {
-        MSCDialog(title: "Egen kilde", width: 560, height: 620, onClose: { dismiss() }) {
+        MSCDialog(title: "Egen kilde", width: 560, height: 730, onClose: { dismiss() }) {
             MSCNote("Bruk bare kilder du har lov til å bruke. Innsamlede lister med betal-TV-kanaler er ikke lovlige.", tone: .amber)
+            HStack {
+                Button("Finn nettverkstunere") {
+                    saving = true
+                    err = nil
+                    note = ""
+                    Task {
+                        defer { saving = false }
+                        do {
+                            tuners = try await model.api.get("/api/admin/livetv/tuners")
+                            if tuners.isEmpty { note = "Ingen tunere funnet. Oppgi full adresse til lineup.json nedenfor." }
+                        } catch { err = error.localizedDescription }
+                    }
+                }.disabled(saving)
+                ForEach(tuners, id: \.url) { tuner in
+                    Button(tuner.name) { name = tuner.name; m3u = tuner.url; note = "" }
+                }
+            }
+            if !note.isEmpty { Text(note) }
             WebFieldGroup(label: "Navn") {
                 WebTextField(label: "Navn", text: $name, prompt: "TV-boksen", width: nil)
             }
-            WebFieldGroup(label: "M3U-adresse", hint: "Spillelisten med kanalene (#EXTM3U).") {
+            WebFieldGroup(label: "M3U eller tuner", hint: "Adresse til spilleliste eller tunerens lineup.json.") {
                 WebTextField(label: "M3U-adresse", text: $m3u, prompt: "http://192.168.1.20:8080/kanaler.m3u",
                              invalid: err?.contains("M3U") == true, width: nil, mono: true)
             }
@@ -467,6 +489,19 @@ struct MSCOwnSourceSheet: View {
             }
         } footer: {
             Button("Avbryt") { dismiss() }.buttonStyle(.webGhost)
+            Button("Test tilkobling") {
+                saving = true
+                err = nil
+                note = ""
+                Task {
+                    defer { saving = false }
+                    do {
+                        let result: ResultCount = try await model.api.send("POST", "/api/admin/livetv/sources/test",
+                            body: ["m3uUrl": m3u.trimmingCharacters(in: .whitespaces), "userAgent": ua])
+                        note = "Fant \(result.count) kanaler."
+                    } catch { err = error.localizedDescription }
+                }
+            }.disabled(saving || m3u.isEmpty)
             Button(saving ? "Leser spillelisten …" : "Legg til") { save() }
                 .buttonStyle(.webPrimary)
                 .disabled(!ready || saving)

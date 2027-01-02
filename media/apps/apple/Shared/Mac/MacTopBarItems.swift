@@ -497,6 +497,7 @@ struct MacActivityButton: View {
 }
 
 private struct MacActivityPanel: View {
+    @Environment(MacRouter.self) private var router
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     let close: () -> Void
@@ -535,7 +536,7 @@ private struct MacActivityPanel: View {
             }
             Divider().padding(.top, 6)
             Button {
-                if let url = model.api.url("/settings/status/aktivitet") { openURL(url) }
+                router.openSettings(.aktivitet)
                 close()
             } label: {
                 Text("Vis alle oppgaver")
@@ -894,7 +895,7 @@ struct MacAccountButton: View {
         if model.profilesEnabled {
             MacMenuItem("Bytt profil", systemImage: "person.2") { model.showProfilePicker = true }
         }
-        MacMenuItem("Innstillinger", systemImage: "gearshape") { router.go(.settings(.konto)) }
+        MacMenuItem("Innstillinger", systemImage: "gearshape") { router.go(.settings(.oversikt)) }
         if model.isAdmin {
             MacMenuItem("Administrer server", systemImage: "shield") { router.go(.settings(.server)) }
         }

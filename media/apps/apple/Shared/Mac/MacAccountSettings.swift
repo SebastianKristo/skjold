@@ -517,11 +517,11 @@ private struct MacSkjoldAccountSection: View {
                     } else {
                         MacSettingsRow(title: "Ikke koblet til", detail: "Koble Skjold-kontoen din til denne brukeren for å logge inn med ett trykk.") {
                             Button("Koble til") {
-                                if let url = model.api.url("/settings/konto") { openURL(url) }
+                                Task { await linkAccount() }
                             }
                             .buttonStyle(.webPrimary)
                             .disabled(busy || !enabled)
-                            .help("Åpner Konto i nettleseren, der du logger inn med Skjold.")
+                            .help("Godkjenn koblingen til Skjold-kontoen din.")
                         }
                     }
                 }
@@ -541,6 +541,20 @@ private struct MacSkjoldAccountSection: View {
         let button = (label?.isEmpty == false ? label : nil) ?? "«Logg inn med Skjold»"
         let mail = link.email != nil && link.name != nil ? "\(link.email ?? "") · " : ""
         return "\(mail)koblet \(MacRelative.text(link.createdAt) ?? ""). Du kan logge inn med \(button)."
+    }
+
+    private func linkAccount() async {
+        struct Reply: Decodable {let url: URL}
+        busy = true
+        defer { busy=false }
+        do {
+            let start:Reply = try await model.api.get("/api/auth/skjold/start",query:[
+                .init(name:"link",value:"1"),.init(name:"redirect",value:"skjold://auth"),.init(name:"format",value:"json")])
+            guard start.url.scheme == "https" else { throw APIError.invalidURL }
+            _ = try await WebAuthenticator.authenticate(url:start.url,callbackScheme:"skjold")
+            link = try await model.api.macSkjoldLink()
+            if link?.linked != true {router.show("Koblingen ble ikke fullført",tone:.error)}
+        } catch {router.show(error.localizedDescription,tone:.error)}
     }
 
     private func unlink() async {
@@ -646,17 +660,10 @@ struct MacSignInPage: View {
                                    detail: "Serveren bruker passkeyen på Skjold-kontoen din. Den legges til og fjernes på Skjold-kontoen.") {
                         Button("Administrer") { openURL(account) }.buttonStyle(.webSmall)
                     }
-                } else if info?.supportsPasskeys == true {
-                    MacSettingsRow(title: "Passkeys på denne serveren",
-                                   detail: "Legg til og fjern passkeys i nettleseren – den lagrer dem i passordbehandleren.") {
-                        Button {
-                            if let url = model.api.url("/settings/innlogging") { openURL(url) }
-                        } label: {
-                            Label("Åpne i nettleseren", systemImage: "arrow.up.right")
-                        }
-                        .buttonStyle(.webSmall)
-                    }
-                } else {
+                }
+                if info?.supportsPasskeys == true {
+                    LocalPasskeys()
+                } else if info?.passkeyAccountURL == nil {
                     MacSettingsRow(title: "Passkeys", detail: "Ikke slått på på denne serveren.") {
                         MacAPill(text: "Av")
                     }
@@ -808,6 +815,8 @@ struct MacProfilesPage: View {
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
     @Environment(\.openURL) private var openURL
+    @State private var newProfile = false
+    @State private var draft: MacUserRow?
     @State private var users: [MacUserRow]?
     @State private var error: String?
     @State private var me: MacMe?
@@ -835,20 +844,24 @@ struct MacProfilesPage: View {
         .sheet(isPresented: $pinOpen) {
             MacPinSheet { pin in await setPin(pin) }
         }
+
+        .sheet(isPresented:$newProfile,onDismiss:refreshUsers){NewProfileSheet().frame(width:500,height:530)}
+        .sheet(item:$draft,onDismiss:refreshUsers){ProfileEditor(user:$0)}
+    }
+    private func refreshUsers(){
+        Task {
+            do{users=try await model.api.macUsers();await model.loadProfiles()}
+            catch{router.show(error.localizedDescription,tone:.error)}
+        }
     }
 
-    private func openWeb() {
-        if let url = model.api.url("/settings/profiler") { openURL(url) }
-    }
-
-    // Administratorer: alle profilene, med «Ny profil» og «Rediger» (skuffen åpnes i nettleseren).
     private var admin: some View {
         MacSettingsPageLayout(page: .profiler,
                               summary: "Husstandsprofiler i «Hvem ser på?». Barneprofiler ser bare innhold innenfor aldersgrensen.") {
             if model.profilesEnabled {
                 Button("Bytt profil …") { model.showProfilePicker = true }.buttonStyle(.web)
             }
-            Button { openWeb() } label: { Label("Ny profil", systemImage: "plus") }.buttonStyle(.webPrimary)
+            Button { newProfile=true } label: { Label("Ny profil", systemImage: "plus") }.buttonStyle(.webPrimary)
         } content: {
             MacSettingsGroup(title: "Profiler", aside: users.map { "\($0.count)" }) {
                 if let users {
@@ -864,7 +877,7 @@ struct MacProfilesPage: View {
                                 badges(user)
                             }
                         } control: {
-                            Button("Rediger") { openWeb() }.buttonStyle(.webSmall)
+                            Button("Rediger") { draft=user }.buttonStyle(.webSmall)
                         }
                     }
                 } else if let error {
@@ -964,6 +977,80 @@ private struct MacPinSheet: View {
                 .disabled(!valid)
                 .keyboardShortcut(.defaultAction)
         }
+    }
+}
+#endif
+#if os(macOS)
+private struct ProfileEditor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State var user:MacUserRow
+    @State private var pin=""
+    @State private var busy=false
+    @State private var error=""
+    struct Patch:Encodable {let name:String;let isKid:Bool?;let maxRating:String?;let pin:String?;let inHousehold:Bool?}
+    var body:some View{
+        VStack(alignment:.leading,spacing:14){
+            Text("Rediger profil").font(.title2.bold())
+            TextField("Navn",text:Binding(get:{user.displayName ?? user.username},set:{user.displayName=$0}))
+            if !user.isAdmin {
+                Toggle("Barneprofil",isOn:$user.isKid)
+                if user.isKid{
+                    Picker("Aldersgrense",selection:Binding(get:{user.maxRating ?? "9"},set:{user.maxRating=$0})){
+                        ForEach(KidRating.allCases){Text($0.label).tag($0.rawValue)}
+                    }
+                }
+            }
+            Toggle("Vis i husstanden",isOn:Binding(get:{user.inHousehold ?? true},set:{user.inHousehold=$0}))
+            SecureField("Ny PIN (valgfritt)",text:$pin)
+            if !error.isEmpty{Text(error)}
+            HStack{
+                Button("Avbryt"){dismiss()}
+                Spacer()
+                Button("Lagre"){Task{await save()}}.buttonStyle(.webPrimary)
+            }
+        }.padding(24).frame(width:425).disabled(busy)
+    }
+    func save()async{
+        busy=true;defer{busy=false}
+        do{
+            let body=Patch(name:user.displayName ?? user.username,isKid:user.isAdmin ? nil:user.isKid,maxRating:user.isKid ? user.maxRating ?? "9":nil,pin:pin.isEmpty ? nil:pin,inHousehold:user.inHousehold)
+            try await model.api.perform("PATCH","/api/profiles/"+APIClient.pathComponent(user.id),body:body)
+            dismiss()
+        }catch{self.error=error.localizedDescription}
+    }
+}
+private struct LocalPasskeys: View {
+    struct Key:Decodable,Identifiable{let id,name:String}
+    @Environment(AppModel.self) private var model
+    @State private var registering=false
+    @State private var keys:[Key]=[]
+    @State private var selected:Key?
+    @State private var message=""
+    var body:some View {
+        VStack(alignment:.leading){
+            Button("Legg til passkey på denne Macen") {
+                registering = true
+                Task {
+                    defer { registering = false }
+                    do { try await MacPasskey().register(model.passkeyClient); await load() }
+                    catch is CancellationError { }
+                    catch { message = error.localizedDescription }
+                }
+            }.disabled(registering)
+            if !message.isEmpty { Text(message) }
+            ForEach(keys){key in
+                HStack{Text(key.name);Spacer();Button("Fjern"){selected=key}}
+            }
+        }.task{await load()}
+        .alert(item:$selected){k in Alert(title:Text("Fjern passkey «"+k.name+"»?"),primaryButton:.destructive(Text("Fjern")){Task{await load(k.id)}},secondaryButton:.cancel(Text("Avbryt")))}
+    }
+    func load(_ id:String?=nil)async{
+        do{
+            if let id{try await model.api.perform("DELETE","/api/auth/passkeys/"+APIClient.pathComponent(id))}
+            keys=try await model.api.get("/api/auth/passkeys")
+            message=keys.isEmpty ? "Ingen registrerte passkeys på serveren.":""
+        }catch{message=error.localizedDescription}
     }
 }
 #endif

@@ -73,6 +73,9 @@ private struct MacDetailView: View {
     @State private var overviewOpen = false
     @State private var busy = false
     @State private var moreHover = false
+    @State private var reportIssue = false
+    @State private var lookBack = false
+    @State private var showDisc = false
     @State private var theme = MacThemeMusic.shared
 
     init(detail: ItemDetail, setDetail: @escaping (ItemDetail) -> Void, reload: @escaping () -> Void) {
@@ -113,6 +116,13 @@ private struct MacDetailView: View {
         }
         .onAppear(perform: consumePendingAction)
         .onDisappear { theme.release(fade: true) }
+        .sheet(isPresented: $lookBack) { MacLookBack(item:detail.id) }
+        .sheet(isPresented: $reportIssue) { MacMediaReport(item: detail.id) }
+        .sheet(isPresented: $showDisc) {
+            if let source, source.container == "dvd" {
+                DiscViewer(api: model.api, item: detail.id, source: source.id)
+            }
+        }
         .sheet(item: $sheet) { kind in sheetContent(kind) }
         .confirmationDialog("Last ned for reise – velg kvalitet",
                             isPresented: Binding(get: { downloadTarget != nil }, set: { if !$0 { downloadTarget = nil } }),
@@ -267,6 +277,7 @@ private struct MacDetailView: View {
             }
             if let overview = detail.overview, !overview.isEmpty {
                 overviewView(overview)
+                MacTranslation(text:overview).id(detail.id)
                     .padding(.top, detail.tagline?.isEmpty == false ? 6 : 18)
             }
             yourActivity.padding(.top, 20)
@@ -390,7 +401,7 @@ private struct MacDetailView: View {
                 Button(action: playNow) {
                     HStack(spacing: 8) {
                         Image(systemName: "play.fill").font(.system(size: 15))
-                        Text(resumeAt > 0 ? "Fortsett" : "Spill av")
+                        Text(source?.container == "dvd" ? "DVD-meny" : resumeAt > 0 ? "Fortsett" : "Spill av")
                     }
                     .padding(.leading, -2)
                     .padding(.trailing, 2)
@@ -448,6 +459,13 @@ private struct MacDetailView: View {
             }
             if isMovie || isEpisode {
                 MacMenuItem("Undertekster", systemImage: "captions.bubble") { sheet = .subtitles }
+            }
+            if !model.isDemo && model.user?.isKid != true {
+                if isMovie || isEpisode {
+                    MacMenuItem("Tilbakeblikk",systemImage:"clock.arrow.circlepath"){lookBack=true}
+
+                }
+                MacMenuItem("Rapporter feil", systemImage: "exclamationmark.bubble") { reportIssue = true }
             }
             MacMenuItem("Medieinfo", systemImage: "info.circle") { sheet = .mediainfo }
             MacMenuItem("Legg til i samling …", systemImage: "square.stack") { router.collectionPickerItem = detail.summary }
@@ -766,6 +784,7 @@ private struct MacDetailView: View {
 
     private func play(_ target: ItemSummary, fromStart: Bool) {
         theme.release(fade: false)
+        if source?.container == "dvd" { showDisc = true; return }
         let choice: String? = subChoice == "auto" ? nil : (subChoice == "off" ? "" : subChoice)
         model.play(target.id, startPosition: fromStart ? 0 : (resumeAt > 0 ? nil : 0), subtitleChoice: choice,
                    mediaSourceId: target.id == detail.id ? versionId : nil)
@@ -799,7 +818,8 @@ private struct MacDetailView: View {
         }
         async let rating = try? api.macRating(id)
         async let own = try? api.macExtras(id)
-        async let sim: [ItemSummary]? = (isMovie || isShow) ? (try? api.similar(id)) : []
+        let hasSimilar = isMovie || isShow
+        async let sim: [ItemSummary]? = hasSimilar ? (try? api.similar(id)) : []
         let (r, o, s) = await (rating, own, sim)
         myRating = r
         extras = o ?? []

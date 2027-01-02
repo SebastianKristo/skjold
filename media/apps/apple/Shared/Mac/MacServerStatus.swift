@@ -746,7 +746,8 @@ enum MSDNav {
             router.open(item: String(path.dropFirst("/item/".count)))
             return
         }
-        if let url = model.api.url(href) { openURL(url) }
+        if let url = URL(string:href), url.scheme=="https", url.host != model.api.baseURL.host { openURL(url) }
+        else {router.show("Ukjent snarvei på serveren",tone:.error)}
     }
 }
 

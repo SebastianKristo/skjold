@@ -61,6 +61,20 @@ struct LoginView: View {
                                     : "Logg inn med en eksisterende konto.")
                     .padding(.bottom, 6)
 
+                #if os(macOS)
+                if !setupMode && model.serverInfo?.supportsSkjoldID == true {
+                    SkjoldLoginButton(variant: .primary, isLoading: webMethodInProgress == .skjold) { browserSignIn(.skjold) }
+                    HStack(spacing: 8) {
+                        cloudOption("Passkey", .passkey)
+                        cloudOption("QR-kode", .qr)
+                        cloudOption("Passord", .passord)
+                    }
+                    Button("Glemt Skjold-passordet?") { browserSignIn(.reset) }
+                        .buttonStyle(.plain).underline().frame(maxWidth:.infinity).padding(.vertical, 6)
+                    HStack { Rectangle().frame(height:1); Text("eller med brukernavn og passord").fixedSize(); Rectangle().frame(height:1) }
+                        .foregroundStyle(.secondary).font(.caption).padding(.vertical,6)
+                }
+                #endif
                 OnboardingFieldBox(isError: errorMessage != nil) {
                     if setupMode {
                         OnboardingFieldRow(systemImage: "server.rack") {
@@ -125,8 +139,16 @@ struct LoginView: View {
                     OnboardingErrorRow(message: errorMessage)
                 }
 
+                #if os(macOS)
+                if !setupMode && model.serverInfo?.supportsSkjoldID == true {
+                    OnboardingSecondaryButton(title: "Logg inn lokalt", systemImage: "lock", isLoading: isWorking, action: submit)
+                } else {
+                    OnboardingPrimaryButton(title: setupMode ? "Opprett konto" : "Logg inn", isLoading: isWorking, action: submit)
+                }
+                #else
                 OnboardingPrimaryButton(title: setupMode ? "Opprett konto" : "Logg inn", isLoading: isWorking, action: submit)
                     .padding(.top, 4)
+                #endif
 
                 if !setupMode {
                     alternatives
@@ -175,6 +197,7 @@ struct LoginView: View {
                                 browserSignIn(.passkey)
                             }
                         }
+                        #if !os(macOS)
                         if showSkjold {
                             // Den felles knappen med Skjold-kontomerket, sekundær her fordi «Logg inn» er hovedknappen
                             SkjoldLoginButton(variant: .primary, isLoading: webMethodInProgress == .skjold) {
@@ -186,6 +209,7 @@ struct LoginView: View {
                                 Button("Glemt Skjold-passordet?") { browserSignIn(.reset) }
                             }
                         }
+                        #endif
                         #endif
                     }
                 }
@@ -219,6 +243,15 @@ struct LoginView: View {
 
     // MARK: Top bar: back + server chip
 
+    #if os(macOS)
+    private func cloudOption(_ title:String, _ method:WebSignInMethod) -> some View {
+        Button { browserSignIn(method) } label: {
+            Text(title).frame(maxWidth:.infinity,minHeight:42)
+                .background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:13))
+                .overlay(RoundedRectangle(cornerRadius:13).stroke(.white.opacity(0.18)))
+        }.buttonStyle(.plain).disabled(webMethodInProgress != nil || isWorking)
+    }
+    #endif
     private var topBar: some View {
         HStack {
             OnboardingBackButton {
@@ -232,6 +265,9 @@ struct LoginView: View {
                 }
                 #endif
             }
+            #if os(macOS)
+            SkjoldAccountMark(height: 26)
+            #endif
             Spacer()
             serverChip
         }
@@ -248,10 +284,17 @@ struct LoginView: View {
         } label: {
             HStack(spacing: 10) {
                 SkjoldAppIcon(size: 26)
+                #if os(macOS)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.serverInfo?.name ?? "Skjold Media").font(.headline)
+                    Text(model.serverURL?.absoluteString ?? "").font(.caption).foregroundStyle(.secondary)
+                }.lineLimit(1).truncationMode(.middle)
+                #else
                 Text(model.serverInfo?.name ?? model.serverURL?.host() ?? "Skjold")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
+                #endif
                 Image(systemName: "chevron.down")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(OnboardingPalette.secondary)

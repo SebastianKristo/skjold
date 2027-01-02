@@ -75,6 +75,8 @@ open Skjold.xcodeproj
   `AppIcon-StorOgLiten` og `AppIcon-Skjermstabel` (bare iOS/iPadOS), forhåndsvisningene `Appikon-*` og Dock-ikonene
   `Dokkikon-*` for Mac, og `Resources/TVAssets.xcassets/App Icon & Top Shelf Image` (tvOS-ikon i tre lag med
   parallakse + Top Shelf, bare i `SkjoldTV`). Alt lages med `node media/brand/lag-ikoner.mjs` (Playwright + Chromium).
+  Kjør `node media/brand/lag-ikoner.mjs --apple-standard` etter felles generering av hvite ikoner.
+  På iPhone og iPad er Vifte det samme lilla bildet for lys og mørk modus, med egen monokrom variant for fargetoning.
   Endre skriptet, ikke PNG-ene.
 * **Appikon:** Innstillinger → Appikon lar brukeren velge «Vifte» (standard), «Stor og liten» eller «Skjermstabel»
   (`Shared/App/AppIconChoice.swift`). iOS/iPadOS bruker `setAlternateIconName`; Mac bytter Dock-ikonet mens appen
@@ -170,7 +172,7 @@ Shared/
   «Mer som dette», informasjon (fil, lyd, undertekster, studio …).
   **Admin:** Rett treff (TMDB-søk → `POST identify`), Rediger metadata (`PATCH`, låste felt),
   Oppdater metadata, Rediger intro/rulletekst (`PUT segments`), Finn intro automatisk.
-* **Søk:** `.searchable` med debounce, seksjoner Filmer/Serier/Episoder/Personer, sjangerfliser.
+* **Søk på iPhone og iPad** viser filmer, serier og episoder direkte. Nylige søk viser tre om gangen med valg for å vise alle, gjenta et søk, fjerne ett og tømme historikken etter bekreftelse.
 * **Apple TV (eget TV-design i Skjold-merkevaren):**
   * Navigasjon (`Screens/TVNavigation.swift`): på tvOS 18+ systemets sidemeny (`TabView` med `Tab`/`TabSection` og
     `.sidebarAdaptable`, Liquid Glass på tvOS 26): profilen øverst («Bytt profil»), Søk, Hjem, «Bibliotek» (Filmer,

@@ -1500,13 +1500,14 @@ private struct LibraryBrowseSection: View {
     @State private var total = 0
     @State private var sort: ItemSort = .title
     @State private var ascending = true
+    @State private var missingText = false
     @State private var unplayedOnly = false
     @State private var isLoading = false
     /// Når rutenettet sist ble lastet, og for hvilket filter (LoadStamp): tilbake fra en underside beholder listen
     /// (og alle sidene som alt er hentet) i stedet for å starte på side 1 igjen.
     @State private var stamp = LoadStamp()
 
-    private var loadKey: String { "\(sort.rawValue)-\(ascending)-\(unplayedOnly)" }
+    private var loadKey: String { "\(sort.rawValue)-\(ascending)-\(unplayedOnly)-\(missingText)" }
 
     private let columns = [GridItem(.flexible(), spacing: 12, alignment: .top),
                            GridItem(.flexible(), spacing: 12, alignment: .top),
@@ -1526,6 +1527,11 @@ private struct LibraryBrowseSection: View {
                 } label: {
                     chip(sort.label, systemImage: "arrow.up.arrow.down", isOn: false)
                 }
+                .skjoldPlainButton()
+                Button { missingText.toggle() } label: {
+                    chip("Mangler tekst", systemImage: "captions.bubble", isOn: missingText)
+                }
+                .accessibilityLabel("Mangler norsk tekst")
                 .skjoldPlainButton()
                 Button { unplayedOnly.toggle() } label: {
                     chip("Usett", systemImage: "eye.slash", isOn: unplayedOnly)
@@ -1568,6 +1574,7 @@ private struct LibraryBrowseSection: View {
 
     private func query(offset: Int) -> ItemQuery {
         var q = itemQuery(kind, sort: sort, ascending: ascending, unplayed: unplayedOnly, limit: 60)
+        q.missingText = missingText
         q.offset = offset
         return q
     }
@@ -1631,6 +1638,63 @@ private struct LibraryCategoriesSection: View {
 
 // MARK: - Mine lister
 
+struct LibrarySectionLabel: View {
+    let title: String
+    let selected: Bool
+
+    var body: some View {
+        Text(title)
+            .font(.headline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .frame(minHeight: 44)
+            .overlay(alignment: .bottom) {
+                if selected { Capsule().fill(Theme.accent).frame(height: 3) }
+            }
+            .contentShape(Rectangle())
+    }
+}
+
+private struct SavedMediaRow: View {
+    let item: ItemSummary
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        MediaRouteLink(value: Route.item(item.id)) {
+            HStack(spacing: 16) {
+                ArtworkView(url: model.api.imageURL(item.posterUrl, width: ImageWidth.poster),
+                            aspectRatio: 2.0 / 3.0, cornerRadius: 10, placeholderSymbol: item.type == .movie ? "film" : "tv")
+                    .frame(width: 76, height: 114)
+                    .overlay(alignment: .topTrailing) { PlayedBadge(item: item).padding(5) }
+                    .overlay(alignment: .bottom) {
+                        if item.userData.isResumable { ProgressBar(value: item.userData.progress).padding(6) }
+                    }
+                    .skjoldZoomSource(item.id, cornerRadius: 10)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.type == .movie ? "Film" : "Serie")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Text(item.title).font(.headline).lineLimit(3)
+                    if let caption = item.posterCaption {
+                        Text(caption).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if !item.badges.isEmpty {
+                        QualityPills(badges: item.badges, leading: nil)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+            }
+            .padding(.trailing, 14)
+            .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+            .contentShape(Rectangle())
+        }
+        .skjoldCardPress()
+        .itemContextMenu(item)
+    }
+}
+
 private struct DiscoverView: View {
     enum Mode: String, CaseIterable {
         case favorites = "Favoritter", lists = "Lister", recommended = "Anbefalt"
@@ -1667,15 +1731,10 @@ private struct DiscoverView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: 22) {
                 ForEach(Mode.allCases, id: \.self) { tab in
                     Button { mode = tab } label: {
-                        Text(PhoneMetrics.regular && tab == .favorites ? "Watchlist" : tab.rawValue).font(.system(size: 16, weight: .semibold))
-                            .lineLimit(1).minimumScaleFactor(0.82)
-                            .foregroundStyle(.white.opacity(mode == tab ? 1 : 0.8))
-                            .padding(.horizontal, PhoneMetrics.regular ? 16 : 12).frame(minWidth: 80, minHeight: 39)
-                            .overlay { if mode == tab { Capsule().strokeBorder(.white.opacity(0.32)) } }
-                            .contentShape(Capsule())
+                        LibrarySectionLabel(title: tab.rawValue, selected: mode == tab)
                     }
                     .skjoldPlainButton(hover: .capsule)
                     .accessibilityAddTraits(mode == tab ? .isSelected : [])
@@ -1699,7 +1758,14 @@ private struct DiscoverView: View {
                         ContentUnavailableView(empty ? "Ingen favoritter" : "Ingen treff", systemImage: "bookmark",
                             description: Text(empty ? "Trykk på bokmerket på en film eller serie for å legge den til." : "Prøv et annet filter."))
                     } else {
-                        ListPosterGrid(items: items)
+                        if PhoneMetrics.isPhone && mode == .favorites {
+                            LazyVStack(spacing: 12) {
+                                ForEach(items) { item in SavedMediaRow(item: item) }
+                            }
+                            .padding(.bottom, 24)
+                        } else {
+                            ListPosterGrid(items: items)
+                        }
                     }
                 }
                 .id(mode)
@@ -1718,41 +1784,37 @@ private struct DiscoverView: View {
     }
 
     private func filters(_ count: Int) -> some View {
-        HStack(spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    Menu {
-                        Picker("Type", selection: $kind) {
-                            ForEach(["Filmer og serier", "Filmer", "Serier"], id: \.self) { Text($0) }
-                        }
-                    } label: { chip(kind, nil) }
-                    Menu {
-                        Picker("Status", selection: $status) {
-                            ForEach(["Alle", "Usett", "Sett"], id: \.self) { Text($0) }
-                        }
-                    } label: { chip(status, "line.3.horizontal.decrease") }
-                    Menu {
-                        Picker("Sorter etter", selection: $sort) {
-                            ForEach([ItemSort.added, .title, .year, .rating]) { Text($0.label).tag($0) }
-                        }
-                    } label: { chip(sort == .added ? "Lagt til" : sort.label, "arrow.up.arrow.down") }
+        let changed = kind != "Filmer og serier" || status != "Alle" || sort != .added
+        return HStack(spacing: 12) {
+            Text(loading ? "Henter titler …" : count == 1 ? "1 tittel" : "\(count) titler")
+                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Menu {
+                Picker("Type", selection: $kind) {
+                    ForEach(["Filmer og serier", "Filmer", "Serier"], id: \.self) { Text($0) }
                 }
+                Picker("Status", selection: $status) {
+                    ForEach(["Alle", "Usett", "Sett"], id: \.self) { Text($0) }
+                }
+                Picker("Sorter etter", selection: $sort) {
+                    ForEach([ItemSort.added, .title, .year, .rating]) { Text($0.label).tag($0) }
+                }
+                if changed {
+                    Button("Nullstill valg", systemImage: "arrow.counterclockwise") {
+                        kind = "Filmer og serier"
+                        status = "Alle"
+                        sort = .added
+                    }
+                }
+            } label: {
+                Label("Filtrer og sorter", systemImage: "slider.horizontal.3")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(changed ? Theme.accent : Color.primary)
+                    .frame(minHeight: 44)
             }
-            Text(loading ? "–" : String(count)).font(.caption.bold()).monospacedDigit()
-                .padding(.horizontal, 9).padding(.vertical, 6).background(.black.opacity(0.55), in: Capsule())
+            .accessibilityValue("\(kind), \(status), \(sort.label)")
         }
-        .foregroundStyle(.white)
-        .padding(.bottom, 12)
-    }
-
-    private func chip(_ text: String, _ symbol: String?) -> some View {
-        HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(.caption) }
-            Text(text)
-        }
-        .font(.system(size: 13, weight: .semibold))
-        .padding(.horizontal, 10).frame(height: 29)
-        .background(.white.opacity(0.13), in: Capsule()).frame(minHeight: 38)
+        .padding(.bottom, 8)
     }
 
     private func load() async {
