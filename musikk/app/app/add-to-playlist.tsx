@@ -54,7 +54,7 @@ function AddDialog() {
   const tracks = pendingTracks();
   const t = tracks[0] ?? null;
   const many = tracks.length > 1;
-  const lists = useQuery(() => api.playlists(), []);
+  const lists = useQuery(() => api.playlists(), [], true, 'spillelister');
   const info = useQuery(() => (t && !many ? api.playlistsContaining(t) : t ? api.playlistsContaining(t).then((r) => ({ ...r, containing: [] })) : Promise.resolve({ containing: [], editable: [] })), [t?.id, many]);
   const [filter, setFilter] = useState('');
   const [creating, setCreating] = useState(false);
@@ -162,7 +162,7 @@ function AddToPlaylist() {
   // Flere sanger valgt (f.eks. fra et album): vi viser ikke «Lagret i», alt legges til der du huker av.
   const many = tracks.length > 1;
   const insets = useSafeAreaInsets();
-  const lists = useQuery(() => api.playlists(), []);
+  const lists = useQuery(() => api.playlists(), [], true, 'spillelister');
   const info = useQuery(() => (t ? api.playlistsContaining(t).then((r) => (many ? { ...r, containing: [] } : r)) : Promise.resolve({ containing: [], editable: [] })), [t?.id, many]);
   const [changes, setChanges] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState('');

@@ -198,7 +198,7 @@ export default function Cast() {
     });
   }, [dragY, ekstra, lukkCast, rolig, utvidelse]);
   const t = usePlayerValue((st) => st.queue[st.index]);
-  const list = useQuery(() => api.outputs(), []);
+  const list = useQuery(() => api.outputs(), [], true, 'hoyttalere');
   // iPhone, iPad, Android og Mac-appen: let også på nettet du er på (som Cast og Spotify Connect), ikke bare hjemme.
   const lan = useQuery(() => finnPaNettet(), [], LAN_SOK);
 

@@ -2,6 +2,7 @@
 // Svarer på de samme kallene som serveren, så de vanlige sidene virker. Det som trenger en server, sier fra.
 // Ren logikk uten React Native, så den kan testes i Node (test/telefonBibliotek.test.ts).
 import type { RadioKanal } from './radioTypes';
+import { laerSmak, lesSmak, rangerRadio, tidsforslag, type Smak } from './smak.ts';
 import type { TelefonKilder } from './telefonKilder';
 import type { EpisodeProgress, HomeResponse, PodcastEpisode, PodcastShow, RemoteItem, Track, User } from './types';
 
@@ -10,7 +11,9 @@ type Spilt = { id: string; tid: string };
 export type TelefonData = { spor: Track[]; favoritter: string[]; lister: Liste[]; historikk: Spilt[]; sok: { items: unknown[]; queries: string[]; at: number };
   /** Podkastene du følger, og hvor langt du er kommet i episodene. */
   podkaster: PodcastShow[]; fremdrift: Record<string, EpisodeProgress & { feedUrl: string }>;
-  radioFavoritter: Record<string, RadioKanal>; radioEgne: RadioKanal[] };
+  radioFavoritter: Record<string, RadioKanal>; radioEgne: RadioKanal[];
+  /** Artister du hører ferdig (pluss) og hopper over (minus). Styrer radioen uten server. */
+  smak: Smak };
 
 export const TRENGER_SERVER = 'Dette trenger en Skjold Musikk-server. Du kan koble til en i Innstillinger.';
 const MAKS_HISTORIKK = 500;
@@ -48,6 +51,7 @@ export function lesData(tekst: string | null): TelefonData {
     fremdrift: Object.fromEntries(Object.entries(d.fremdrift ?? {}).filter(([, p]) => p && typeof p.feedUrl === 'string' && typeof p.positionSec === 'number' && typeof p.updatedAt === 'string')),
     radioFavoritter: Object.fromEntries(Object.entries(d.radioFavoritter ?? {}).filter(([, k]) => gyldigKanal(k))),
     radioEgne: (Array.isArray(d.radioEgne) ? d.radioEgne : []).filter(gyldigKanal),
+    smak: lesSmak(d.smak),
   };
 }
 
@@ -76,6 +80,8 @@ export function telefonBibliotek(data: TelefonData, o: { lagre: (d: TelefonData)
   };
   /** Sist spilt, hver sang én gang. */
   const nylig = () => flere([...new Set(data.historikk.map((h) => h.id))]);
+  /** Det du pleier å høre på denne tiden av døgnet først. */
+  const passerNaa = () => flere(tidsforslag(data.historikk, (id) => sett.get(id)?.artist, naa()));
 
   /** Sangene i en liste fra YouTube Music. Uten server kan alle spilles med en gang. */
   const spillbare = <T extends RemoteItem>(rader: T[]) => rader.flatMap((r) => { const track = sporFraYt(r); if (!track) return []; kjenn(track); return [{ ...r, have: true, requested: false, track: spor(track.id) }]; });
@@ -190,7 +196,7 @@ export function telefonBibliotek(data: TelefonData, o: { lagre: (d: TelefonData)
       // Sangnavnet ligger inni lydstrømmen, og den får appen ikke lest mens den spilles.
       if (id === 'spilles-na') return { raw: null };
     }
-    if (type === 'home') return { quickTracks: nylig().slice(0, 27), recentlyAdded: [], mostPlayed: [], random: [], playlists: oversikt(), warnings: [] } satisfies HomeResponse;
+    if (type === 'home') return { quickTracks: passerNaa().slice(0, 27), recentlyAdded: [], mostPlayed: [], random: [], playlists: oversikt(), warnings: [] } satisfies HomeResponse;
     if (type === 'search' && !id) {
       const ord = (url.searchParams.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
       const treff = ord.length ? data.spor.filter((t) => ord.every((w) => `${t.title} ${t.artist} ${t.album ?? ''}`.toLowerCase().includes(w))) : [];
@@ -245,6 +251,10 @@ export function telefonBibliotek(data: TelefonData, o: { lagre: (d: TelefonData)
     if (type === 'plays' && !get) {
       const { trackId, ...t } = b;
       if (typeof trackId !== 'string') return { ok: true };
+      const spilt = Number(b.playedMs) || 0;
+      if (typeof b.artist === 'string') data.smak = laerSmak(data.smak, b.artist, spilt, Number(b.durationMs) || undefined);
+      // Et hopp rett etter start er ikke en avspilling.
+      if (spilt < 5000) { lagre(); return { ok: true }; }
       kjenn({ ...t, id: trackId } as unknown as Track);
       if (sett.has(trackId)) {
         data.historikk = [{ id: trackId, tid: new Date(naa()).toISOString() }, ...data.historikk].slice(0, MAKS_HISTORIKK);
@@ -268,5 +278,5 @@ export function telefonBibliotek(data: TelefonData, o: { lagre: (d: TelefonData)
     if (type === 'outputs' && !id) return { configured: false, outputs: [] };
     throw o.feil(TRENGER_SERVER);
   }
-  return { user, kall, kjenn, spor, nylig };
+  return { user, kall, kjenn, spor, nylig, ranger: <T extends { artist: string }>(liste: T[]) => rangerRadio(liste, data.smak) };
 }

@@ -8,7 +8,10 @@ test('iOS melder feil på rett spor før automatisk købytte, også ved gjentatt
   const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
   assert.equal(plugin.patch(swift), swift);
   assert.throws(() => plugin.patch(''), /expo-audio/);
-  assert.match(swift, /ref.pause\(\)\s+let itemErrorCode = [^\n]+\s+updateStatus\(with: \["currentIndex": index, "playing": false, "error"/);
+  assert.match(swift, /ref.pause\(\)\s+let itemError = [^\n]+\s+let itemErrorCode = [\s\S]*?updateStatus\(with: \["currentIndex": index, "playing": false, "error"/);
+  // Første feil før lyden kom: ett nytt forsøk i spilleren, uten hurtigstart, før appen får beskjed.
+  assert.match(swift, /if retryPlain\(index\) \{ return \}\s+ref.pause\(\)/);
+  assert.match(swift, /func retryPlain[\s\S]*hasSuffix\("\/api\/stream"\)[\s\S]*timeIntervalSince\(last.at\) < 30 \{ return false \}[\s\S]*quickStartItem = nil[\s\S]*replaceCurrentItem\(with: item\)/);
   assert.match(swift, /reportFailedItem\(previous\)\s+return[\s\S]*self.emitTrackChanged/);
   assert.match(swift, /reportFailedItem\(self.currentTrackIndex\)/);
 });
@@ -69,7 +72,9 @@ test('iOS lytter etter strømbrudd bare for gjeldende element og skiller bufring
 test('YouTube starter på første lyd, og neste sang er klar før den trengs', () => {
   const swift = plugin.patch(readFileSync('node_modules/expo-audio/ios/AudioPlaylist.swift', 'utf8'));
   const del = (navn: string) => swift.split(`func ${navn}`)[1]!.split(/\n {2}(?:private )?func /)[0]!;
-  assert.match(del('rebuildPlaylist('), /isDirectYouTube\(url\) \{\s+item = directItem\(url, headers: source.headers\)[\s\S]*quickStartItem = item/);
+  assert.match(del('rebuildPlaylist('), /isDirectYouTube\(url\) \{\s+item = directItem\(url, headers: source.headers\)[\s\S]*quickStartItem = hls \? nil : item/);
+  // HLS hurtigstartes ikke: da blir lyden stående stille på 0 sekunder.
+  assert.match(del('startPrepared('), /isPlaybackLikelyToKeepUp \|\| hls \? nil : item/);
   // Bare én ferdig sang, aldri lydbøker, og aldri mens én sang gjentas.
   assert.match(del('prepareNext()'), /loopMode != \.single[\s\S]*playerItems\[index\] == nil[\s\S]*isPlaybackLikelyToKeepUp[\s\S]*!name.hasPrefix\("bok:"\)/);
   assert.match(del('startPrepared('), /item.status != .failed, ref.items\(\).count == 2[\s\S]*ref.advanceToNextItem\(\)/);

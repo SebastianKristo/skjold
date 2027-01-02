@@ -27,6 +27,8 @@ import { SearchField } from '../../../src/components/SearchField';
 import { Topptreff, type Sang } from '../../../src/components/YtForside';
 import { playFromYouTube } from '../../../src/downloads';
 import { sok } from '../../../src/sok';
+import { Hurtigsok, useYtForslag } from '../../../src/components/Hurtigsok';
+import { KAN_YT_DIREKTE } from '../../../src/ytDirekteValg';
 import { useForhaand } from '../../../src/useForhaand';
 import { YUBAL_ENABLED } from '../../../src/features';
 import { Screen } from '../../../src/components/Screen';
@@ -112,6 +114,9 @@ export default function Search() {
   const utvidet = remote && query.length > 1;
   const venter = musikk && ((!svar && !res.error) || (utvidet && !ekstra.data && !ekstra.error));
   const artist = remote ? d?.artist : null;
+  // Forslag for hver bokstav, rett fra YouTube Music. De vises til du har valgt et søk.
+  const [valgtSok, setValgtSok] = useState('');
+  const forslag = useYtForslag(query, KAN_YT_DIREKTE && remote && !addTo && !api.demo && valgtSok !== query);
   useFocusEffect(useCallback(() => {
     if (!topBar || Platform.OS !== 'web' || !query) return;
     const treff = svar?.artists ?? (musikk ? finn(query) : []);
@@ -154,7 +159,7 @@ export default function Search() {
       onChangeText={text => { setQ(text); typedQuery(text); }}
       autoFocus
       onFocus={() => { setFocused(true); void syncRecent(); }}
-      onSubmit={() => rememberQuery(q)}
+      onSubmit={() => { rememberQuery(q); setValgtSok(q.trim()); }}
       placeholder={mobil ? 'Skriv for å søke' : 'Hva vil du høre på?'}
       onRecognize={() => router.push('/recognize')}
       onBack={mobil ? () => {
@@ -217,6 +222,23 @@ export default function Search() {
       ) : null}
       {active && query && d && api.utenServer && !api.lokal && scope !== 'podkaster' ? (
         <T size={13} color={colors.textDim} style={{ paddingHorizontal: 16, paddingTop: 14, lineHeight: 19 }}>Serveren svarer ikke. Du ser det du har lastet ned{YUBAL_ENABLED && remote ? ', og sanger rett fra YouTube Music' : ''}.</T>
+      ) : null}
+      {active && query && forslag && valgtSok !== query ? (
+        <Hurtigsok
+          forslag={forslag}
+          tekst={q}
+          velgSok={(tekst) => { Keyboard.dismiss(); setQ(tekst); rememberQuery(tekst); setValgtSok(tekst.trim()); }}
+          fyll={(tekst) => { setQ(`${tekst} `); typedQuery(`${tekst} `); }}
+          velg={(t) => {
+            rememberQuery(t.slag === 'sang' ? `${t.tittel} ${t.artist}` : t.tittel);
+            if (t.slag === 'sang') return void playFromYouTube({ kind: 'song', title: t.tittel, artist: t.artist, url: `https://music.youtube.com/watch?v=${t.id}`, thumbnail: t.bilde });
+            // Har du artisten selv, åpnes artistsiden. Ellers vises artisten med sanger og album i søket.
+            const egen = t.slag === 'artist' ? finn(t.tittel).find((a) => a.name.toLocaleLowerCase('nb') === t.tittel.toLocaleLowerCase('nb')) : undefined;
+            if (egen) return go(`/artist/${encodeURIComponent(egen.id)}`);
+            const tekst = t.slag === 'artist' ? t.tittel : `${t.tittel} ${t.artist}`.trim();
+            Keyboard.dismiss(); setQ(tekst); setValgtSok(tekst);
+          }}
+        />
       ) : null}
       {active && query && (res.loading || venter) && !d ? <Loading /> : null}
       {active && query && !d && res.error && (!utvidet || ekstra.error) ? <T color={colors.danger} style={{ padding: 16 }}>{res.error}</T> : null}

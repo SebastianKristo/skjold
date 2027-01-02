@@ -88,7 +88,7 @@ export function Tekstkilde({ lyrics, kort }: { lyrics?: Lyrics | null; kort?: bo
   const colors = useFarger();
   const u = lyrics?.unison;
   if (lyrics?.provider === 'egen' || lyrics?.provider === 'kilde') return <T size={13} color={colors.textDim}>{lyrics.provider === 'egen' ? 'Egen LRC-fil' : 'Tekst fra biblioteket'}</T>;
-  if (!u && lyrics?.provider !== 'lrclib') return null;
+  if (!u && lyrics?.provider !== 'lrclib' && lyrics?.provider !== 'lyricsplus') return null;
   const base = 'https://unison.betterlyrics.org/';
   return (
     <T size={kort ? 11 : 13} color={`rgba(${colors.blekk},${u ? 0.78 : 0.45})`} style={{ marginTop: kort ? 12 : 18 }}>
@@ -96,7 +96,8 @@ export function Tekstkilde({ lyrics, kort }: { lyrics?: Lyrics | null; kort?: bo
         <Text accessibilityRole="link" onPress={() => void Linking.openURL(base + 'song/' + encodeURIComponent(u.videoId))}>Tekst fra Unison</Text>
         {' · '}
         <Text accessibilityRole="link" onPress={() => void Linking.openURL(base + 'curator/' + encodeURIComponent(u.keyId))}>{u.displayName}</Text>
-      </> : 'Tekst fra LRCLIB'}
+      </> : lyrics?.provider === 'lyricsplus' ? 'Tekst fra LyricsPlus' : 'Tekst fra LRCLIB'}
+      {lyrics?.gjettet ? ' · Ordtidene er anslått' : ''}
     </T>
   );
 }

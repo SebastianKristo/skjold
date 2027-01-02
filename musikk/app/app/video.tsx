@@ -13,8 +13,10 @@ import { fonts } from '../src/theme';
 import type { PodcastVideo } from '../src/types';
 import { rememberVideo, usePodcastVideo } from '../src/video/usePodcastVideo';
 import { VideoSurface } from '../src/video/VideoSurface';
+import { useMusikkvideo } from '../src/video/useMusikkvideo';
+import { ytDirekte } from '../src/ytDirekteValg';
 
-// Se podkasten som video (YouTube, VGTV …). Lyden pauses og videoen starter der du var;
+// Se podkasten som video (YouTube, VGTV …), eller sangens offisielle musikkvideo. Lyden pauses og videoen starter der du var;
 // når du lukker, fortsetter lyden der videoen slapp. Snu telefonen for liggende fullskjerm.
 
 const SOURCE = { youtube: 'YouTube', vgtv: 'VGTV', annet: 'Video' } as const;
@@ -29,7 +31,10 @@ export default function VideoScreen() {
   const found = usePodcastVideo(track);
   const [override, setOverride] = useState<PodcastVideo | null | undefined>(undefined);
   const video = override !== undefined ? override : found;
-  const [src, setSrc] = useState<{ uri: string; kind: 'hls' | 'mp4' } | null>(null);
+  // Musikk: den offisielle musikkvideoen. Telefonen henter den rett fra YouTube, og serveren er reserve.
+  const musikk = !!track && !track.podcast;
+  const mv = useMusikkvideo(musikk ? track : null);
+  const [src, setSrc] = useState<{ uri: string; kind: 'hls' | 'mp4'; headers?: Record<string, string> } | null>(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [link, setLink] = useState('');
@@ -41,7 +46,9 @@ export default function VideoScreen() {
   useEffect(() => {
     if (player.state.playing) player.toggle();
     return () => {
-      player.seek(at.current);
+      // Musikkvideoen kan være lengre enn sangen (intro og slutt). Da fortsetter sangen litt før slutten.
+      const lengde = (player.state.queue[player.state.index]?.durationMs ?? 0) / 1000;
+      player.seek(musikk && lengde > 8 ? Math.min(at.current, lengde - 6) : at.current);
       // La video-spilleren slippe først, så låseskjermen og Dynamic Island tilhører musikken igjen.
       setTimeout(() => {
         void player.refreshLockScreen();
@@ -57,10 +64,34 @@ export default function VideoScreen() {
     api.videoSource(video.url).then(setSrc).catch((e: Error) => setError(e.message));
   }, [video?.url]);
 
+  const fraServer = useCallback((id: string, mp4 = false) => {
+    if (api.utenServer) return setError('Fikk ikke hentet videoen fra YouTube. Prøv igjen om litt.');
+    api.videoSource(`https://www.youtube.com/watch?v=${id}`, mp4).then(setSrc).catch((e: Error) => setError(e.message));
+  }, []);
+  useEffect(() => {
+    if (!musikk || !mv) return;
+    let lever = true;
+    setSrc(null);
+    setError('');
+    void ytDirekte.video(mv).then((a) => {
+      if (!lever) return;
+      if (a) setSrc({ uri: a.uri, kind: 'hls', headers: a.headers });
+      else fraServer(mv);
+    });
+    return () => { lever = false; };
+  }, [musikk, mv, fraServer]);
+
   const onTime = useCallback((sec: number) => { at.current = sec; }, []);
+  // Musikkvideo rett fra YouTube feilet: la serveren prøve én gang.
+  const proevdServer = useRef(false);
   // HLS feilet (YouTube nekter iblant): prøv en vanlig mp4 én gang før vi viser feilen.
   const triedMp4 = useRef(false);
   const onError = useCallback((msg: string) => {
+    if (musikk) {
+      setSrc(null);
+      if (mv && src?.headers && !proevdServer.current && !api.utenServer) { proevdServer.current = true; return fraServer(mv); }
+      return setError(`${msg}. Prøv «Åpne i YouTube».`);
+    }
     if (video && src?.kind === 'hls' && !triedMp4.current) {
       triedMp4.current = true;
       setSrc(null);
@@ -69,7 +100,7 @@ export default function VideoScreen() {
     }
     setSrc(null);
     setError(`${msg}. Prøv «Åpne i YouTube», eller lim inn en annen lenke under «Feil video?».`);
-  }, [video, src?.kind]);
+  }, [video, src?.kind, src?.headers, musikk, mv, fraServer]);
 
   const saveLink = async () => {
     if (!track?.podcast) return;
@@ -80,10 +111,10 @@ export default function VideoScreen() {
     setOverride(r.video);
   };
 
-  if (!track?.podcast) {
-    router.back();
-    return null;
-  }
+  // Ingenting å vise: sangen har ingen musikkvideo.
+  const tomt = !track || (musikk && mv === null);
+  useEffect(() => { if (tomt) router.back(); }, [tomt]);
+  if (tomt) return null;
 
   const frameH = landscape ? height : Math.min(height * 0.5, (width * 9) / 16);
   const frameW = landscape ? width : width;
@@ -92,11 +123,11 @@ export default function VideoScreen() {
     <View style={s.root}>
       <StatusBar hidden={landscape} style={colors.lys ? 'dark' : 'light'} />
       <View style={{ width: frameW, height: frameH, marginTop: landscape ? 0 : insets.top + 52, backgroundColor: '#000', alignSelf: 'center' }}>
-        {src ? <VideoSurface key={src.uri} uri={src.uri} kind={src.kind} startSec={at.current} onTime={onTime} onError={onError} /> : null}
+        {src ? <VideoSurface key={src.uri} uri={src.uri} kind={src.kind} headers={src.headers} startSec={at.current} onTime={onTime} onError={onError} /> : null}
         {!src && !error ? (
           <View style={s.center}>
             <ActivityIndicator color="#fff" />
-            <T size={13} color="rgba(255,255,255,0.6)" style={{ marginTop: 10 }}>{video ? `Henter videoen fra ${SOURCE[video.source]} …` : 'Leter etter videoen …'}</T>
+            <T size={13} color="rgba(255,255,255,0.6)" style={{ marginTop: 10 }}>{video ? `Henter videoen fra ${SOURCE[video.source]} …` : musikk && mv ? 'Henter musikkvideoen …' : 'Leter etter videoen …'}</T>
           </View>
         ) : null}
         {error ? (
@@ -132,10 +163,18 @@ export default function VideoScreen() {
                 <T size={14} weight="bold">Åpne i {SOURCE[video.source]}</T>
               </Pressable>
             ) : null}
-            <Pressable onPress={() => { setLink(video?.manual ? video.url : ''); setEditing((v) => !v); }} style={s.action} accessibilityRole="button">
-              <Icon name="settings" size={18} />
-              <T size={14} weight="bold">Feil video?</T>
-            </Pressable>
+            {musikk && mv ? (
+              <Pressable onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${mv}`)} style={s.action} accessibilityRole="button">
+                <Icon name="share" size={18} />
+                <T size={14} weight="bold">Åpne i YouTube</T>
+              </Pressable>
+            ) : null}
+            {musikk ? null : (
+              <Pressable onPress={() => { setLink(video?.manual ? video.url : ''); setEditing((v) => !v); }} style={s.action} accessibilityRole="button">
+                <Icon name="settings" size={18} />
+                <T size={14} weight="bold">Feil video?</T>
+              </Pressable>
+            )}
           </View>
           {editing ? (
             <View style={{ gap: 8, marginTop: 8 }}>
@@ -146,7 +185,7 @@ export default function VideoScreen() {
               </View>
             </View>
           ) : null}
-          {!video && !error ? <T size={13} color={colors.textDim} style={{ marginTop: 10 }}>Fant ingen video ennå. Lim inn lenken med «Feil video?» hvis du vet hvor den ligger.</T> : null}
+          {!video && !musikk && !error ? <T size={13} color={colors.textDim} style={{ marginTop: 10 }}>Fant ingen video ennå. Lim inn lenken med «Feil video?» hvis du vet hvor den ligger.</T> : null}
         </View>
       )}
     </View>

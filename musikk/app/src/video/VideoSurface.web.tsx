@@ -1,7 +1,7 @@
 import { createElement, useEffect, useRef } from 'react';
 
 // Nettleseren: <video>. HLS spilles med hls.js der nettleseren ikke kan det selv (Chrome, Firefox).
-export function VideoSurface({ uri, kind, startSec, onTime, onError }: { uri: string; kind: 'hls' | 'mp4'; startSec: number; onTime: (sec: number) => void; onError?: (msg: string) => void }) {
+export function VideoSurface({ uri, kind, startSec, onTime, onError }: { uri: string; kind: 'hls' | 'mp4'; startSec: number; headers?: Record<string, string>; onTime: (sec: number) => void; onError?: (msg: string) => void }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const v = ref.current;

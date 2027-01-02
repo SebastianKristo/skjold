@@ -99,13 +99,25 @@ test('et trykk venter aldri lenger enn fristen', async () => {
   assert.ok(await r.yt.finn(SPOR));
 });
 
-test('en sang som ikke lot seg spille, går via serveren etterpå', async () => {
+test('feiler lyden, hentes én ny adresse. Feiler den også, går sangen via serveren', async () => {
   const r = rigg(() => json(ok()), false);
   await r.yt.finn(SPOR);
-  r.yt.meldFeil(SPOR);
+  assert.equal(r.yt.meldFeil(SPOR), true);
   assert.equal(r.yt.adresse(SPOR), null);
+  assert.equal((await r.yt.finn(SPOR))?.uri, M4A);
+  assert.equal(r.kall.length, 2);
+  assert.equal(r.yt.meldFeil(SPOR), false);
   assert.equal(await r.yt.finn(SPOR), null);
-  assert.equal(r.kall.length, 1);
+  assert.equal(r.kall.length, 2);
+});
+
+test('bytter telefonen nett, hentes adressene på nytt', async () => {
+  const r = rigg(() => json(ok()), false);
+  await r.yt.finn(SPOR);
+  r.yt.nyttNett();
+  assert.equal(r.yt.adresse(SPOR), null);
+  assert.ok(await r.yt.finn(SPOR));
+  assert.equal(r.kall.length, 2);
 });
 
 test('loggen inneholder verken adresse eller sang', async () => {
@@ -119,10 +131,12 @@ test('to sanger på rad uten lyd gir pause, også når oppslaget svarer', async 
   const id = (n: number) => `aaaaaaaaaa${n}`;
   const r = rigg((_url, o) => json(ok({ videoDetails: { videoId: JSON.parse(String(o.body)).videoId } })), false);
   const spill = async (n: number) => Boolean(await r.yt.finn(`youtube:${id(n)}`));
-  assert.ok(await spill(1)); r.yt.meldFeil(`youtube:${id(1)}`);
+  // Hver sang får én ny adresse først. Det er sangene som ender hos serveren, som telles.
+  const stum = async (n: number) => { assert.ok(await spill(n)); assert.equal(r.yt.meldFeil(`youtube:${id(n)}`), true); assert.ok(await spill(n)); assert.equal(r.yt.meldFeil(`youtube:${id(n)}`), false); };
+  await stum(1);
   assert.ok(await spill(2)); r.yt.meldLyd();
-  assert.ok(await spill(3)); r.yt.meldFeil(`youtube:${id(3)}`);
-  assert.ok(await spill(4)); r.yt.meldFeil(`youtube:${id(4)}`);
+  await stum(3);
+  await stum(4);
   assert.equal(await spill(5), false);
   r.tid += 11 * 60_000;
   assert.ok(await spill(5));
@@ -153,4 +167,114 @@ test('ber YouTube om innlogging eller robotsjekk, gir vi oss', async () => {
     assert.equal(await r.yt.finn(SPOR), null);
     assert.equal(r.kall.length, 1);
   }
+});
+
+test('er den første klienten treg, spørres reserven samtidig, og det første svaret med lyd vinner', async () => {
+  const navn = (o: RequestInit) => JSON.parse(String(o.body)).context.client.clientName as string;
+  const treg = (ms: number, v: Response) => new Promise<Response>((f) => setTimeout(() => f(v), ms));
+  const kall: string[] = [];
+  const lag = (svar: (n: string) => Response | Promise<Response>, parallell: number) => lagYtDirekte({ hent: async (_, o) => { kall.push(navn(o)); return svar(navn(o)); }, hls: false, paa: () => true, parallell });
+  const reserve = ok({ streamingData: { adaptiveFormats: ok().streamingData.adaptiveFormats } });
+  const a = await lag((n) => (n === 'IOS' ? json(reserve) : treg(150, json(ok()))), 15).finn(SPOR);
+  assert.match(a?.headers['User-Agent'] ?? '', /ios\.youtube/);
+  assert.deepEqual(kall, ['VISIONOS', 'IOS']);
+  // Svarer den første i tide, spørres ingen andre.
+  kall.length = 0;
+  assert.ok(await lag(() => json(ok()), 50).finn(SPOR));
+  await new Promise((f) => setTimeout(f, 80));
+  assert.deepEqual(kall, ['VISIONOS']);
+  // Ber den første om innlogging mens reserven er spurt, gir vi oss likevel.
+  kall.length = 0;
+  assert.equal(await lag((n) => (n === 'IOS' ? treg(120, json(reserve)) : treg(40, json({ playabilityStatus: { status: 'LOGIN_REQUIRED' } }))), 10).finn(SPOR), null);
+});
+
+test('en smakebit av sangen brukes ikke', () => {
+  const f = (ms: number) => [{ mimeType: 'audio/mp4; codecs="mp4a.40.2"', url: M4A, bitrate: 130000, approxDurationMs: String(ms) }];
+  assert.equal(m4aLyd(f(30_000), 200), null);
+  assert.equal(m4aLyd(f(199_000), 200), M4A);
+  assert.equal(m4aLyd(f(30_000), 40), M4A);
+  assert.equal(m4aLyd(f(30_000)), M4A);
+});
+
+test('reserven prøves midt i fila, og et nei der gir serveren', async () => {
+  const STOR = `${M4A}&clen=6000000`;
+  const lag = (midt: number) => rigg((url, o) => {
+    if (url === STOR) return new Response('', { status: midt });
+    return json(JSON.parse(String(o.body)).context.client.clientName === 'IOS' ? ok({ streamingData: { adaptiveFormats: [{ mimeType: 'audio/mp4; codecs="mp4a.40.2"', url: STOR, bitrate: 130000 }] } }) : { playabilityStatus: { status: 'UNPLAYABLE', reason: 'Not available' } });
+  }, false);
+  const nei = lag(403);
+  assert.equal(await nei.yt.finn(SPOR), null);
+  assert.equal(nei.kall.filter((k) => k === STOR).length, 1);
+  const ja = lag(206);
+  assert.equal((await ja.yt.finn(SPOR))?.uri, STOR);
+  // En uklar feil stopper ikke sangen.
+  assert.equal((await lag(503).yt.finn(SPOR))?.uri, STOR);
+});
+
+test('ber YouTube oss vente (429), spør vi ikke igjen før tiden er ute', async () => {
+  const r = rigg(() => new Response('', { status: 429, headers: { 'Retry-After': '90' } }));
+  assert.equal(await r.yt.finn(SPOR), null);
+  const kall = r.kall.length;
+  r.tid += 60_000;
+  assert.equal(await r.yt.finn('youtube:aaaaaaaaaaa'), null);
+  assert.equal(r.kall.length, kall);
+  r.tid += 40_000;
+  await r.yt.finn('youtube:bbbbbbbbbbb');
+  assert.ok(r.kall.length > kall);
+});
+
+test('besøks-ID-en fra YouTube sendes med, og første avslag uten den spørres én gang til', async () => {
+  const BESOK = 'CgtBQkNERUZHSElKSyiA%3D%3D';
+  const robot = { responseContext: { visitorData: BESOK }, playabilityStatus: { status: 'UNPLAYABLE', reason: 'Sign in to confirm you’re not a bot' } };
+  const sendt: (string | undefined)[] = [];
+  const r = rigg((url, o) => {
+    if (url !== 'https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false') return json(ok());
+    const b = JSON.parse(String(o.body));
+    sendt.push(b.context.client.visitorData);
+    assert.equal((o.headers as Record<string, string>)['X-Goog-Visitor-Id'], b.context.client.visitorData);
+    return json(b.context.client.visitorData === BESOK ? ok({ responseContext: { visitorData: BESOK }, videoDetails: { videoId: b.videoId } }) : robot);
+  }, false);
+  assert.ok(await r.yt.finn(SPOR));
+  assert.ok(await r.yt.finn('youtube:aaaaaaaaaaa'));
+  assert.deepEqual(sendt, [undefined, BESOK, BESOK]);
+  assert.doesNotMatch(r.logg.join(), /CgtBQ/);
+  // Avvist også med besøks-ID: vi gir oss, og neste sang begynner på nytt uten.
+  const alltid = rigg(() => json(robot), false);
+  assert.equal(await alltid.yt.finn(SPOR), null);
+  assert.equal(alltid.kall.length, 2);
+  assert.equal(await alltid.yt.finn('youtube:aaaaaaaaaaa'), null);
+  assert.equal(alltid.kall.length, 3);
+  // Et rart svar brukes ikke som besøks-ID.
+  const rar = rigg(() => json({ ...robot, responseContext: { visitorData: 'a b\n<script>' } }), false);
+  assert.equal(await rar.yt.finn(SPOR), null);
+  assert.equal(rar.kall.length, 1);
+});
+
+test('nektes lyden, spørres YouTube én gang til med ny besøks-ID, og en bestått prøve gjelder en stund', async () => {
+  const BIT = 'https://rr1---sn-abc.googlevideo.com/videoplayback/bit0';
+  const spilleliste = `#EXTM3U\n#EXTINF:5.0,\n${BIT}`;
+  let nr = 0, nekt = 1;
+  const sendt: (string | undefined)[] = [];
+  const r = rigg((url, o) => {
+    if (url === HLS) return new Response(LISTE);
+    if (url === LYD) return new Response(spilleliste);
+    if (url === BIT) return new Response('', { status: nekt-- > 0 ? 403 : 200 });
+    const b = JSON.parse(String(o.body));
+    sendt.push(b.context.client.visitorData);
+    return json(ok({ responseContext: { visitorData: `CgtBQkNERUZHSElKSyiA${++nr}` }, videoDetails: { videoId: b.videoId } }));
+  });
+  assert.equal((await r.yt.finn(SPOR))?.uri, LYD);
+  assert.deepEqual(sendt, [undefined, undefined]);
+  assert.equal(r.kall.filter((k) => k === BIT).length, 2);
+  // Neste sang prøves ikke på nytt.
+  assert.ok(await r.yt.finn('youtube:aaaaaaaaaaa'));
+  assert.equal(r.kall.filter((k) => k === BIT).length, 2);
+  // Etter en avspillingsfeil prøves lyden igjen.
+  r.yt.meldFeil(SPOR);
+  assert.ok(await r.yt.finn(SPOR));
+  assert.equal(r.kall.filter((k) => k === BIT).length, 3);
+  // Nektes lyden hver gang, brukes serveren.
+  nekt = 99;
+  r.yt.meldFeil('youtube:aaaaaaaaaaa');
+  assert.equal(await r.yt.finn('youtube:aaaaaaaaaaa'), null);
 });

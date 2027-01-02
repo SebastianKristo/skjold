@@ -279,12 +279,9 @@ function ServerHjem() {
         <QuickPages key={`${grid.columns}-${grid.rowsPer}`} tracks={quick} extras={quickExtras} onSwap={swapQuick} grid={grid} />
       ) : null}
 
-      {d && filter === 'alt' && now.loading && now.data === undefined ? (
-        <Shelf wide={wide} kicker="Etter tiden på døgnet" title="Akkurat nå">
-          {[0, 1, 2].map(i => <View key={i} style={{ backgroundColor: colors.surface2, borderRadius: 16,
-            width: Math.round(cardSize * 1.6), height: Math.round(Math.round(cardSize * 1.6) * 0.62) }} />)}
-        </Shelf>
-      ) : d && filter === 'alt' ? <NowShelf data={now.data} wide={wide} size={cardSize} /> : null}
+      {d && filter === 'alt' ? (
+        <NowShelf data={now.data} wide={wide} width={contentW} loading={now.loading && now.data === undefined} />
+      ) : null}
 
       </Hyller>
       {visAlleHyller || !quick.length || filter !== 'alt' ? (

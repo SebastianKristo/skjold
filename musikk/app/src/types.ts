@@ -377,7 +377,9 @@ export interface Lyrics {
   lines: { startMs?: number; text: string; backing?: string; words?: { startMs: number; endMs: number; text: string; parts?: { startMs: number; endMs: number; length: number }[] }[] }[];
   unison?: { videoId: string; keyId: string; displayName: string };
   /** Hvor teksten kom fra: musikkfilene/kilden, Unison eller LRCLIB. */
-  provider?: 'egen' | 'kilde' | 'lrclib' | 'unison';
+  provider?: 'egen' | 'kilde' | 'lrclib' | 'unison' | 'lyricsplus';
+  /** Ordtidene er anslått ut fra linjetidene. Kilden hadde bare linjer. */
+  gjettet?: boolean;
 }
 
 export interface LyricsScanState {

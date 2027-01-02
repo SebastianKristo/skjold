@@ -1,3 +1,4 @@
+import { spredtStokk } from './stokk';
 import { blandNett, overgang } from './musikkvalg';
 import { visPause } from './pauseknapp';
 import { hentSpilleko } from './cast/lan';
@@ -212,7 +213,9 @@ class Player {
     const gen = this.playGen;
     // Får YouTube-sangen ikke lyd, tar serveren over. Den bruker selv flere sekunder, så en treg start skal få bli ferdig.
     // En avvist strøm melder feil med en gang og venter ikke på dette.
-    const vent = !positionSec && AppState.currentState === 'active' && this.viaYt.has(this.current.id) && !api.utenServer ? 7000 : 12000;
+    // Første forsøk rett fra YouTube får kortere tid: en ny adresse hentes på et sekund.
+    const rett = !positionSec && AppState.currentState === 'active' && this.viaYt.has(this.current.id);
+    const vent = rett && !this.recoverTries ? 5000 : rett && !api.utenServer ? 7000 : 12000;
     this.stallTimer = setTimeout(() => {
       this.stallTimer = null;
       if (gen !== this.playGen || pl !== this.playlist || !this.wantPlay || this.state.output || index !== this.state.index) return;
@@ -259,7 +262,11 @@ class Player {
     this.stopWatch();
     // Gikk sangen rett fra YouTube, tar serveren over nå.
     const feilet = this.state.queue[index];
-    if (feilet && this.viaYt.has(feilet.id)) ytDirekte.meldFeil(feilet.id);
+    // Første gang hentes en ny adresse fra YouTube, som går mye raskere enn serveren. Feiler den også, tar serveren over.
+    const genFor = this.playGen;
+    this.nyAdresse = feilet && this.viaYt.has(feilet.id) && ytDirekte.meldFeil(feilet.id) && await ytDirekte.klar(feilet.id, VENT_NY_ADRESSE, api.utenServer) ? feilet.id : null;
+    // Du kan ha byttet sang eller trykket pause mens adressen ble hentet.
+    if (genFor !== this.playGen || !this.wantPlay || this.state.output) return;
     logg('omstart', `forsøk ${this.recoverTries + 1} av 3, fra ${Math.round(pos)}s, app=${AppState.currentState}`);
     if (this.recoverTries++ >= 2) {
       logg('omstart', 'ga opp: «Fikk ikke startet avspillingen»');
@@ -847,7 +854,8 @@ class Player {
   /** Meld en hørt sang (Recap, scrobbling og lyttekartet: rommet den spilte i, når det er slått på). */
   private reportHeard(t: Track | undefined, ms: number, output: Output | null) {
     if (!t || t.radio || t.podcast || t.book) return; // radio telles ikke i Recap
-    if (ms < 5000) return;
+    // Uten server lærer radioen av det du hopper over, så korte avspillinger meldes til telefonens eget bibliotek.
+    if (ms < (api.lokal ? 1000 : 5000)) return;
     void stedNa(output).catch(() => null).then((place) => api.reportPlay(t, ms, place)).catch(() => undefined);
   }
 
@@ -949,7 +957,8 @@ class Player {
     this.recoverTimer = null;
     this.recoverTries = 0;
     this.playGen++;
-    this.set(valg);
+    // Vis at lyden lastes, ikke at sangen står: den nye lydkilden bruker et par sekunder.
+    this.set(fortsett ? { ...valg, buffering: true } : valg);
     this.stopWatch();
     this.rebuilding = { index, until: Date.now() + 3000 };
     this.loadQueue(pl, queue, index);
@@ -996,6 +1005,8 @@ class Player {
 
   /** Sangene spilleren sist fikk en adresse rett til YouTube for. */
   private viaYt = new Set<string>();
+  /** Sangen som nettopp fikk ny adresse fra YouTube etter en feil. Den prøves før serveren. */
+  private nyAdresse: string | null = null;
   private source(t: Track, attempt = 0, valgt = false) {
     if (this.karaokeFil?.id === t.id && !attempt && this.current?.id === t.id) {
       if (this.karaokeFil.headers) this.viaYt.add(t.id); else this.viaYt.delete(t.id);
@@ -1006,7 +1017,7 @@ class Player {
       return { uri: api.karaokeUrl(t.id, this.state.karaoke.nivå), name: t.title };
     }
     // Etter feil prøver vi en fersk strøm, så MP3 for kilder som støtter omkoding.
-    if (attempt && !t.url && !t.book && !t.podcast && !api.demo && !(api.utenServer && t.id.startsWith('youtube:'))) {
+    if (attempt && !t.url && !t.book && !t.podcast && !api.demo && !(api.utenServer && t.id.startsWith('youtube:')) && !(this.nyAdresse === t.id && ytDirekte.adresse(t.id))) {
       const uri = attempt === 1 ? api.streamUrl(t.id) : api.streamUrl(t.id, 192) + '&format=mp3';
       return { uri, name: t.title };
     }
@@ -1418,8 +1429,14 @@ class Player {
       this.persist();
     } else {
       void this.refreshLockScreen();
+      const laster = this.wantPlay && !!this.stallTimer;
       this.wantPlay = true;
       // Strømmen falt ut (vi prøver igjen, eller har gitt opp): start sangen på nytt fra samme sted med en gang.
+      // Sangen laster alt, og vakthunden følger med: da skal et trykk ikke starte alt på nytt (det avbrøt karaoke).
+      if (Platform.OS !== 'web' && laster && !this.state.reconnecting && !pl.currentStatus.isLoaded) {
+        pl.play();
+        return;
+      }
       if (Platform.OS !== 'web' && (this.state.reconnecting || !pl.currentStatus.isLoaded)) {
         void this.restartNative(this.state.index, this.lastPos || this.state.positionSec);
         return;
@@ -1609,14 +1626,11 @@ function etterDenne(ko: Track[], id: string): Track[] {
   return [...ko.slice(i + 1), ...ko.slice(0, Math.max(0, i))];
 }
 
-function shuffled<T>(arr: T[]): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
+/** Tilfeldig rekkefølge. Sanger av samme artist spres utover køen. */
+const shuffled = (arr: Track[]): Track[] => spredtStokk(arr);
+
+/** Så lenge venter en omstart på ny adresse fra YouTube før serveren brukes. */
+const VENT_NY_ADRESSE = 3000;
 
 export const player = new Player();
 if (Platform.OS !== 'web') {

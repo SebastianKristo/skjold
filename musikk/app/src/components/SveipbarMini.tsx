@@ -12,7 +12,7 @@ import { T } from './ui';
 
 const android = Platform.OS === 'android';
 
-export function SveipbarMini({ children, style }: { children: (avbryt: (() => void) | undefined) => ReactNode; style: StyleProp<ViewStyle> }) {
+export function SveipbarMini({ children, style, spor }: { children: (avbryt: (() => void) | undefined) => ReactNode; style: StyleProp<ViewStyle>; /** Sangen som vises. Ny sang lukker sveipet. */ spor?: string }) {
   const colors = useFarger();
   const fjernTekst = android ? colors.paaFjern : colors.bgDeep;
   const s = useStil();
@@ -22,6 +22,14 @@ export function SveipbarMini({ children, style }: { children: (avbryt: (() => vo
   const fjerner = useRef(false);
   const [kanTrykke, settKanTrykke] = useState(false);
   useEffect(() => () => x.stopAnimation(), [x]);
+  // Ny sang: lukk sveipet uten å bygge raden på nytt, så omslag og tittel ikke blinker.
+  useEffect(() => {
+    x.stopAnimation();
+    x.setValue(0);
+    aapen.current = false;
+    fjerner.current = false;
+    settKanTrykke(false);
+  }, [spor, x]);
 
   const { sveip, fjern, avbryt } = useMemo(() => {
     let varslet = false;
@@ -30,7 +38,7 @@ export function SveipbarMini({ children, style }: { children: (avbryt: (() => vo
       settKanTrykke(vis);
       const toValue = vis ? -FJERN_BREDDE : 0;
       if (reduceMotion()) x.setValue(toValue);
-      else Animated.spring(x, { toValue, speed: 22, bounciness: 4, useNativeDriver: true }).start();
+      else Animated.spring(x, { toValue, speed: 22, bounciness: 0, useNativeDriver: true }).start();
     };
     const fjern = () => {
       if (fjerner.current) return;

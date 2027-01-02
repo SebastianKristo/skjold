@@ -103,6 +103,8 @@ export function MenuHost() {
   const [cardH, setCardH] = useState(0);
   const slide = useRef(new Animated.Value(0)).current; // 0 = skjult, 1 = oppe
   const drag = useRef(new Animated.Value(0)).current;
+  /** Valget du trykket på. Kjøres når arket har glidd ut. */
+  const ventende = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (m) {
@@ -113,7 +115,13 @@ export function MenuHost() {
       if (reduceMotion()) Animated.timing(slide, { toValue: 1, duration: DUR.kort, useNativeDriver: NATIVE }).start();
       else Animated.spring(slide, { ...FJAER.ark, toValue: 1, useNativeDriver: NATIVE, restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001 }).start();
     } else if (shown) {
-      utAnim(slide, 0, DUR.lang).start(({ finished }) => { if (finished) setShown(null); });
+      utAnim(slide, 0, DUR.middels).start(({ finished }) => {
+        if (finished) setShown(null);
+        // Handlingen starter når arket er borte. Da åpner neste side eller ark uten å kollidere med dette.
+        const neste = ventende.current;
+        ventende.current = null;
+        if (neste) requestAnimationFrame(neste);
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m]);
@@ -132,9 +140,11 @@ export function MenuHost() {
   ).current;
 
   const run = (a: MenuAction) => {
-    if (!a.keepOpen) close();
-    // La arket gli ned før handlingen (navigering, deling) starter.
-    setTimeout(a.onPress, a.keepOpen ? 0 : 120);
+    if (a.keepOpen) return void setTimeout(a.onPress, 0);
+    ventende.current = a.onPress;
+    close();
+    // Sikring: blir animasjonen avbrutt, kjøres handlingen likevel.
+    setTimeout(() => { const neste = ventende.current; if (neste === a.onPress) { ventende.current = null; neste(); } }, 400);
   };
 
   const gruppe = Platform.OS === 'android' && shown?.gruppert;
