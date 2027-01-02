@@ -208,21 +208,43 @@ class Varmevern(unittest.TestCase):
 
     def test_terskler(self):
         self.assertTrue(d.warm_decision(86, False))
-        self.assertFalse(d.warm_decision(80, False))          # 78–80 °C er vanlig for en Pi i kassen
-        self.assertTrue(d.warm_decision(80, True))            # slipper ikke før den er under 78
-        self.assertFalse(d.warm_decision(77, True))
+        self.assertFalse(d.warm_decision(82, False))          # 78–82 °C er vanlig for en Pi i kassen
+        self.assertTrue(d.warm_decision(82, True))            # slipper ikke før den er under 80
+        self.assertFalse(d.warm_decision(80, True))
         self.assertTrue(d.warm_decision(None, True))          # ingen måling: behold tilstanden
+
+    def setUp(self):
+        d._warm_maal.clear()
 
     def test_volumtak_og_nedskruing(self):
         with mock.patch.dict(d.state, {"warm": False, "volume": 85}), mock.patch.object(d, "settings", return_value={"vmax": 0}), \
                 mock.patch.object(d, "changed"), mock.patch.object(d, "set_volume") as sv, mock.patch.object(d, "cpu_temp", return_value=86.0):
             self.assertEqual(d.volume_cap(), 100)
+            for _ in range(d.WARM_SNITT - 1):
+                d._warm_tick()
+            self.assertFalse(d.state["warm"])                 # ikke før et helt minutt med målinger
             d._warm_tick()
             self.assertTrue(d.state["warm"])
             sv.assert_called_once_with(75)
             self.assertEqual(d.volume_cap(), 75)
             with mock.patch.object(d, "settings", return_value={"vmax": 3}):
                 self.assertEqual(d.volume_cap(), 70)          # 70 fra innstillingene er strengere enn varmevernet
+
+    def test_kort_topp_laaser_ikke(self):
+        """En topp over 85 °C (f.eks. under en oppdatering) skal ikke holde volumet nede når Pi-en ligger på 78–82 °C."""
+        temp = iter([95.0, 95.0] + [80.5] * 40)
+        with mock.patch.dict(d.state, {"warm": False, "volume": 85}), mock.patch.object(d, "settings", return_value={"vmax": 0}), \
+                mock.patch.object(d, "changed"), mock.patch.object(d, "set_volume") as sv, mock.patch.object(d, "cpu_temp", side_effect=lambda: next(temp)):
+            for _ in range(30):
+                d._warm_tick()
+            self.assertFalse(d.state["warm"])
+            sv.assert_not_called()
+
+    def test_slipper_under_80(self):
+        with mock.patch.dict(d.state, {"warm": True, "volume": 75}), mock.patch.object(d, "changed"), \
+                mock.patch.object(d, "cpu_temp", return_value=79.0):
+            d._warm_tick()
+            self.assertFalse(d.state["warm"])
 
     def test_av_paa_pc(self):
         """PC/Proxmox: thermal_zone0 er vertens CPU – en travel server skal ikke skru ned volumet."""
