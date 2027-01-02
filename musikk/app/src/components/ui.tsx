@@ -49,7 +49,7 @@ export function Cover({ spiller = false, coverId, seed, size, rounded = radius.s
     <View ref={ramme} style={[{ width: size, height: size, borderRadius: rounded, backgroundColor: placeholderColor(seed ?? coverId ?? ''), overflow: 'hidden' }, style]}>
       {/* cacheKey uten server og nøkkel: samme omslag hjemme og ute, og etter ny innlogging, hentes ikke på nytt. */}
       {kilde && small && small !== uri ? <Image source={{uri:small,cacheKey:api.imageKey(small)}} recyclingKey={api.imageKey(small)} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
-      {kilde ? <Image priority={priority} source={kilde} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={spiller && !reduceMotion() ? DUR.middels : 0} recyclingKey={spiller ? undefined : cacheKey} cachePolicy={spiller || priority === 'high' ? 'memory-disk' : 'disk'} onError={() => { if (uri === proxied) setFailedUri(uri); }} /> : null}
+      {kilde ? <Image priority={priority} source={kilde} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={spiller && !reduceMotion() ? DUR.middels : 0} recyclingKey={spiller ? undefined : cacheKey} cachePolicy="memory-disk" onError={() => { if (uri === proxied) setFailedUri(uri); }} /> : null}
     </View>
   );
 }

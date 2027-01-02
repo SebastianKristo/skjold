@@ -1,15 +1,22 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Animated, PanResponder, View, type StyleProp, type ViewStyle } from 'react-native';
-import { fart, fjaer, reduceMotion, utAnim } from '../motion';
+import { FJAER, fart, fjaer, reduceMotion, utAnim } from '../motion';
 import { useRomarkStil } from './romark';
 
-export function DraArk({ lukk, last = false, style, grep, children }: {
+export function DraArk({ lukk, last = false, style, grep, children, glirInn = true }: {
+  /** Av når Modal selv lar arket gli inn. */ glirInn?: boolean;
   lukk: () => void; last?: boolean; style: StyleProp<ViewStyle>; children: ReactNode;
   /** Annen strek øverst enn romarkets, f.eks. sangmenyens. */ grep?: StyleProp<ViewStyle>;
 }) {
   const romark = useRomarkStil();
-  const y = useRef(new Animated.Value(0)).current;
+  // Arket glir opp fra bunnen når det åpnes, som sangmenyen. «Reduser bevegelse»: det står der med en gang.
+  const y = useRef(new Animated.Value(reduceMotion() || !glirInn ? 0 : 420)).current;
   const hoyde = useRef(0);
+  useEffect(() => {
+    const a = fjaer(y, 0, 0, FJAER.ark);
+    a.start();
+    return () => a.stop();
+  }, [y]);
   // Romstatus kan oppdateres mens fingeren ligger på håndtaket.
   const siste = useRef({ lukk, last });
   siste.current = { lukk, last };

@@ -106,17 +106,22 @@ export function MenuHost() {
   /** Valget du trykket på. Kjøres når arket har glidd ut. */
   const ventende = useRef<(() => void) | null>(null);
 
+  // Menyen er på skjermen (Modal har meldt fra). Først da starter animasjonen, så den ikke er halvveis når du ser den.
+  const [vist, setVist] = useState(false);
+  const startet = useRef(false);
   useEffect(() => {
     if (m) {
+      // Åpnes fra lukket: forrige menys høyde gjelder ikke, og kortet måles på nytt.
+      if (!shown) { setCardH(0); slide.setValue(0); }
+      startet.current = false;
       setShown(m);
       drag.setValue(0);
-      // Inn med en fjær uten overskyting (ankeret og skalaen settes i stilen under). «Reduser bevegelse»: bare toning.
-      slide.stopAnimation();
-      if (reduceMotion()) Animated.timing(slide, { toValue: 1, duration: DUR.kort, useNativeDriver: NATIVE }).start();
-      else Animated.spring(slide, { ...FJAER.ark, toValue: 1, useNativeDriver: NATIVE, restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001 }).start();
+      // Sikring: melder ikke Modal fra, starter vi likevel.
+      const ur = setTimeout(() => setVist(true), 160);
+      return () => clearTimeout(ur);
     } else if (shown) {
       utAnim(slide, 0, DUR.middels).start(({ finished }) => {
-        if (finished) setShown(null);
+        if (finished) { setShown(null); setVist(false); }
         // Handlingen starter når arket er borte. Da åpner neste side eller ark uten å kollidere med dette.
         const neste = ventende.current;
         ventende.current = null;
@@ -125,6 +130,19 @@ export function MenuHost() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m]);
+
+  useEffect(() => {
+    if (!m || !shown || !vist || startet.current) return;
+    // Glasskortet ved trykket må være målt før det vises, ellers hopper det på plass.
+    const kort = Platform.OS === 'ios' && !shown.quick?.length && !shown.gruppert;
+    if (kort && shown.anchor && !cardH) return;
+    startet.current = true;
+    // Inn med en fjær uten overskyting (ankeret og skalaen settes i stilen under). «Reduser bevegelse»: bare toning.
+    slide.stopAnimation();
+    if (reduceMotion()) Animated.timing(slide, { toValue: 1, duration: DUR.kort, useNativeDriver: NATIVE }).start();
+    else Animated.spring(slide, { ...FJAER.ark, toValue: 1, useNativeDriver: NATIVE, restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001 }).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m, shown, vist, cardH]);
 
   const pan = useRef(
     PanResponder.create({
@@ -172,7 +190,7 @@ export function MenuHost() {
     }
     const ready = !a || Boolean(pos);
     return (
-      <Modal visible={Boolean(shown)} transparent animationType="none" onRequestClose={close}>
+      <Modal visible={Boolean(shown)} transparent animationType="none" onRequestClose={close} onShow={() => setVist(true)}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: slide }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Lukk meny">
             <BlurView intensity={18} tint={colors.lys ? 'light' : 'dark'} style={StyleSheet.absoluteFill} />
@@ -231,7 +249,7 @@ export function MenuHost() {
   }
 
   return (
-    <Modal visible={Boolean(shown)} transparent animationType="none" onRequestClose={close}>
+    <Modal visible={Boolean(shown)} transparent animationType="none" onRequestClose={close} onShow={() => setVist(true)}>
       <Animated.View style={[StyleSheet.absoluteFill, menyStil.backdrop, { opacity: slide }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Lukk meny" />
       </Animated.View>

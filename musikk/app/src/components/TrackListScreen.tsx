@@ -315,8 +315,6 @@ export function TrackListScreen({
     } : undefined} extraBottom={androidValg ? valgHoyde + 8 : picked.size && NATIVE_TABS ? 66 : 0}>
       <Backdrop coverId={coverId ?? covers[0]} seed={seed} height={insets.top + coverSize + 260} />
       <View style={{ paddingTop: insets.top + (back ? 64 : 4) }}>
-        {/* Skjelett i formen til sanglista mens den lastes; radene toner inn når de kommer. */}
-        {loading && !tracks ? <SkjelettRader omslag={!numbered} /> : null}
         {error ? <ErrorView message={error} onRetry={onRetry} /> : null}
 
         {title && wide ? (
@@ -476,6 +474,8 @@ export function TrackListScreen({
               <T size={13} color={colors.textDim}>{picked.size} av {tracks.length} valgt</T>
             </Pressable>
           ) : null}
+          {/* Skjelett i formen til sanglista mens den lastes, der radene kommer. */}
+          {loading && !tracks ? <SkjelettRader omslag={!numbered} /> : null}
           {!virtual && tracks?.map(renderTrack)}
           {!virtual && summary}
         </View>

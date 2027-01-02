@@ -176,7 +176,13 @@ function useSongPath(t?: Track) {
 function PlayerBody() {
   const s = useStil();
   const colors = useFarger();
-  const st = usePlayer();
+  // Bare det som vises her. Posisjonen endres to ganger i sekundet, og da hakket arket når du dro det.
+  const ko = usePlayerValue(x => x.queue);
+  const nr = usePlayerValue(x => x.index);
+  const visPause = usePlayerValue(x => x.visPause);
+  const spiller = usePlayerValue(x => x.playing);
+  const resumable = usePlayerValue(x => x.resumable);
+  const st = { queue: ko, index: nr, visPause, playing: spiller, resumable };
   const t = st.queue[st.index];
   useSongPath(t);
   const insets = useSafeAreaInsets();
@@ -997,8 +1003,12 @@ function Vokalkontroll() {
 function BigLyrics({ kompakt = false }: { kompakt?: boolean }) {
   const colors = useFarger();
   const insets = useSafeAreaInsets();
-  const st = usePlayer();
-  const t = st.queue[st.index];
+  // Bare det som vises her. Posisjonen endres to ganger i sekundet og skal ikke tegne alt på nytt.
+  const t = usePlayerValue(x => x.queue[x.index]);
+  const ute = usePlayerValue(x => !!x.output);
+  const karaoke = usePlayerValue(x => x.karaoke);
+  const sjekkerVokal = usePlayerValue(x => x.sjekkerVokal);
+  const st = { output: ute, karaoke, sjekkerVokal };
   const vokal = t && kanSyngeHer(t, !!st.output) ? (
     <Vokalspak key={t.id} nivå={st.karaoke?.id === t.id ? st.karaoke.nivå : 100}
       venter={st.sjekkerVokal === t.id} endre={v => void player.settVokal(v)} />
