@@ -46,16 +46,14 @@ def discover(timeout=3.0):
             found[url] = {"name": name or "Home Assistant", "url": url, "version": version}
 
     try:
-        from zeroconf import Zeroconf, ServiceBrowser
-        zc = Zeroconf()
+        import skjold_mdns
         names = []
 
         class L:
             def add_service(self, z, t, n): names.append(n)
             def update_service(self, z, t, n): pass
             def remove_service(self, z, t, n): pass
-        ServiceBrowser(zc, HA_TYPE, L())
-        time.sleep(timeout)
+        zc = skjold_mdns.sok(HA_TYPE, timeout, L())   # felles instans: ikke lukk den (se skjold_mdns.py)
         for n in names:
             info = zc.get_service_info(HA_TYPE, n, 2000)
             if not info:
@@ -65,7 +63,6 @@ def discover(timeout=3.0):
             if not url and info.parsed_addresses():
                 url = f"http://{info.parsed_addresses()[0]}:{info.port}"
             add(p.get("location_name") or n.split(".")[0], url, p.get("version", ""))
-        zc.close()
     except Exception:
         if shutil.which("avahi-browse"):
             try:

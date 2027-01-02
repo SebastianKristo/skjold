@@ -20,16 +20,14 @@ def discover(prefix="skjold-kassett", timeout=3.0):
     """ESPHome-enheter med navn som starter med prefix: [{"navn", "ip"}]."""
     funnet = {}
     try:
-        from zeroconf import ServiceBrowser, Zeroconf
-        zc = Zeroconf()
+        import skjold_mdns
         navn = []
 
         class L:
             def add_service(self, z, t, n): navn.append(n)
             def update_service(self, z, t, n): pass
             def remove_service(self, z, t, n): pass
-        ServiceBrowser(zc, ESPHOME_TYPE, L())
-        time.sleep(timeout)
+        zc = skjold_mdns.sok(ESPHOME_TYPE, timeout, L())   # felles instans: ikke lukk den (se skjold_mdns.py)
         for n in navn:
             kort = n.split(".")[0]
             if not kort.startswith(prefix):
@@ -37,7 +35,6 @@ def discover(prefix="skjold-kassett", timeout=3.0):
             info = zc.get_service_info(ESPHOME_TYPE, n, 2000)
             if info and info.parsed_addresses():
                 funnet[kort] = info.parsed_addresses()[0]
-        zc.close()
     except Exception:
         if shutil.which("avahi-browse"):
             try:
