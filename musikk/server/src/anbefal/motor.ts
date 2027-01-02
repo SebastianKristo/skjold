@@ -1,4 +1,4 @@
-import { artistNokkel, sangNokkel, sjangerNokkel } from './nokkel.js';
+import { artistNokkel, sangMedArtistnokkel, sangNokkel, sjangerNokkel } from './nokkel.js';
 import {
   artistSmak, sammenSmak, sangSmak, sjangerSmak, tidSmak, tidsbotte, tidsromTekst, tiarSmak,
   type Profil, type SangInfo,
@@ -130,16 +130,30 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
   const sammenFro = fro.length ? fro.map((f) => ({ key: f.key, artist: f.artist })) : p.sisteOkt.slice(-3).map((k) => ({ key: k, artist: k.split('|')[0] }));
   const froKeys = new Set(fro.map((f) => f.key));
 
+  // Artistens smak og tidspunkt er konstante for alle kandidatene i dette oppslaget.
+  const artister = new Map<string, { navn: string; smak: number; tid: number }>();
+  const sjangre = new Map<string | undefined, { navn: string; smak: number }>();
   const sett = new Map<string, Poeng<T>>();
   for (const k of kandidater) {
-    const key = sangNokkel(k.artist, k.title);
+    let a = artister.get(k.artist);
+    if (!a) {
+      const navn = artistNokkel(k.artist);
+      a = { navn, smak: artistSmak(p, navn), tid: tidSmak(p, navn, botte) };
+      artister.set(k.artist, a);
+    }
+    const artist = a.navn;
+    const key = sangMedArtistnokkel(artist, k.title);
     if (froKeys.has(key) || valg.utelat?.has(key) || valg.utelat?.has(k.id)) continue;
     const s = p.sanger.get(key);
     const timer = s?.sist ? (na - s.sist) / 3600_000 : Infinity;
     if (timer * 3600_000 < (s && s.maned >= 4 ? Math.max(ikkeIgjen, ikkeIgjenTung) : ikkeIgjen)) continue;
     // Hoppet over gang på gang: ikke foreslå den igjen.
     if (s && s.hopp >= 2 && sangSmak(p, key) < -0.3) continue;
-    const artist = artistNokkel(k.artist);
+    let g = sjangre.get(k.genre);
+    if (!g) {
+      g = { navn: sjangerNokkel(k.genre), smak: sjangerSmak(p, k.genre) };
+      sjangre.set(k.genre, g);
+    }
     const d: Partial<Record<Del, number>> = {};
 
     const smak = sangSmak(p, key);
@@ -147,10 +161,10 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
     // (artist, sjanger, tiår) teller mer jo mer historikk som finnes.
     const bred = 0.3 + 0.7 * tillit;
     d.sang = smak * v.sang;
-    d.artist = artistSmak(p, artist) * v.artist * bred;
-    d.sjanger = sjangerSmak(p, k.genre) * v.sjanger * bred;
+    d.artist = a.smak * v.artist * bred;
+    d.sjanger = g.smak * v.sjanger * bred;
     d.tiar = tiarSmak(p, k.year) * v.tiar * bred;
-    d.tid = tidSmak(p, artist, botte) * v.tid;
+    d.tid = a.tid * v.tid;
     d.sammen = sammenSmak(p, sammenFro, key, artist) * v.sammen;
     d.favoritt = p.favoritter.has(key) ? v.favoritt : 0;
     d.likhet = (k.likhet ?? 0) * v.likhet * (1.5 - 0.5 * tillit);
@@ -163,7 +177,7 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
       let best = 0;
       for (const f of fro) {
         let m = 0, n = 0;
-        if (f.g && k.genre) { m += sjangerNokkel(k.genre) === f.g ? 1 : 0; n++; }
+        if (f.g && k.genre) { m += g.navn === f.g ? 1 : 0; n++; }
         if (f.s.year && k.year) { m += Math.exp(-Math.abs(f.s.year - k.year) / 6); n++; }
         if (f.s.bpm && k.bpm) { m += Math.exp(-Math.abs(f.s.bpm - k.bpm) / 15); n++; }
         if (f.artist && f.artist === artist) { m += 0.6; n += 0.6; }

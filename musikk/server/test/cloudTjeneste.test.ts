@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -119,14 +119,21 @@ let cloud: FakeCloud;
 const dirs: string[] = [];
 let timers: { fn: () => void; ms: number }[] = [];
 
-beforeAll(async () => { cloud = await fakeCloud(); });
-afterAll(async () => {
-  await cloud.app.close();
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
-});
-beforeEach(() => {
-  Object.assign(cloud, { puts: [], kommandoer: [], svar: [], varsler: [], varselStatus: 202, members: [], claims: {}, avvisHelse: false });
+// Hvert forsøk får egen port og egne svar. Et sent svar fra forrige forsøk
+// skal aldri kunne telle som en kommando eller et varsel i neste.
+const apper = new Set<FastifyInstance>();
+beforeEach(async () => {
+  cloud = await fakeCloud();
   timers = [];
+});
+afterEach(async () => {
+  try {
+    await Promise.all([...apper].map(app => app.close()));
+  } finally {
+    apper.clear();
+    await cloud.app.close();
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  }
 });
 
 async function server(opts: { db?: Db; oppdaterer?: ReturnType<typeof fakeOppdaterer> | null; key?: string } = {}) {
@@ -145,6 +152,8 @@ async function server(opts: { db?: Db; oppdaterer?: ReturnType<typeof fakeOppdat
       schedule: (fn, ms) => { const t = { fn, ms }; timers.push(t); return () => { timers = timers.filter((x) => x !== t); }; },
     },
   });
+  apper.add(built.app);
+  built.app.addHook('onClose', async () => { apper.delete(built.app); });
   const login = async (username: string, password: string, device?: string) =>
     built.app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password, device } });
   const token = (await login('admin', 'klang')).json().token as string;
@@ -174,8 +183,16 @@ const backchannel = (s: S, token: string) => s.app.inject({
 });
 /** Varslene, uten diskvarselet (det avhenger av disken testene kjører på). */
 const varsler = () => cloud.varsler.filter((v) => v.body.tittel !== 'Disken er nesten full');
-/** Vent til bakgrunnsarbeid (varsler) er ferdig. */
-const litt = () => new Promise((r) => setTimeout(r, 30));
+// Behold de ekte kallene, men vent på alle som ble startet under innlogging.
+function ventPaVarsler(s: S) {
+  const kall = vi.spyOn(s.cloud, 'varsle');
+  return async () => {
+    await Promise.all(kall.mock.results.map(r => {
+      if (r.type === 'throw') throw r.value;
+      return r.value;
+    }));
+  };
+}
 
 describe('Skjold Cloud: hjerteslaget', () => {
   it('har helse (disk for datamappen), oppdatering og OIDC-adressene', async () => {
@@ -267,7 +284,7 @@ describe('Skjold Cloud: oppdatering med ett trykk', () => {
     opp.jobb = { ...opp.jobb!, tilstand: 'rullet-tilbake', ferdig: new Date().toISOString(), feil: 'Den nye versjonen startet ikke' };
     const s2 = await server({ db, oppdaterer: opp });
     await s2.cloud.start();
-    await litt();
+    await vi.waitFor(() => expect(cloud.svar).toHaveLength(2), { timeout: 4000 });
     expect(cloud.svar.map((x) => x.body)).toEqual([{ status: 'startet' }, { status: 'feil', melding: 'Den nye versjonen startet ikke' }]);
     expect(opp.kall.filter((k) => k === 'POST /oppdater/meg')).toHaveLength(1);
     await s2.close();
@@ -336,9 +353,10 @@ describe('Skjold Cloud: varsler', () => {
 
   it('mange feil passord gir ett varsel', async () => {
     const s = await server();
+    const ferdig = ventPaVarsler(s);
     await s.cloud.start();
     for (let i = 0; i < 8; i++) await s.login('admin', 'feil-passord');
-    await litt();
+    await ferdig();
     expect(varsler()).toHaveLength(1);
     expect(varsler()[0]!.body).toMatchObject({ nivå: 'advarsel', tittel: 'Mange feil passord i Skjold Musikk', tekst: expect.stringContaining('«admin»') });
     await s.close();
@@ -346,13 +364,14 @@ describe('Skjold Cloud: varsler', () => {
 
   it('ny enhet for en administrator gir varsel, men ikke første innlogging og ikke samme enhet igjen', async () => {
     const s = await server();
+    const ferdig = ventPaVarsler(s);
     await s.cloud.start();
     await s.login('admin', 'klang', 'iphone');
     await s.login('admin', 'klang', 'iphone');
-    await litt();
+    await ferdig();
     expect(varsler()).toHaveLength(0);
     await s.login('admin', 'klang', 'mac');
-    await litt();
+    await ferdig();
     expect(varsler()).toHaveLength(1);
     expect(varsler()[0]!.body).toMatchObject({ nivå: 'info', tittel: 'Ny innlogging som administrator', tekst: expect.stringContaining('mac') });
     await s.close();

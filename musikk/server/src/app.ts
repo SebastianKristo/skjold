@@ -1,3 +1,4 @@
+import { parseList, readList, reconcile } from './listeimport.js';
 import { musicPaths } from './musicPaths.js';
 import { setupRoutes } from './musikkOppsett.js';
 import { SkjoldGodkjenn, GodkjennFeil, GODKJENN_SCOPE, type SkjoldTokens } from './godkjenn.js';
@@ -14,8 +15,9 @@ import { Shares, sharePage, type ShareItem } from './share.js';
 import { Predictor } from './predict.js';
 import { Anbefaler, artistNokkel, mainArtist, radioNiva, radioNivaFra, sangNokkel, sjangerNokkel, type Forslag, type Kandidat } from './anbefal/index.js';
 import { spreArtister } from './spreArtister.js';
-import { LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
-import type { Artist, Lyrics } from './types.js';
+import { egenTekst, LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
+import { Bildeko, Bildelager, delOppslag } from './bildelager.js';
+import type { Artist, ArtistWithAlbums, Lyrics } from './types.js';
 import { podcastRecap } from './podcastRecap.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
 import { AdFinder, decode, decodeViaFil } from './adskip.js';
@@ -42,11 +44,12 @@ import { INSTANS, INSTANS_STI, adresseFra, rettInn, sjekkSelv, svarerSelv } from
 import { alleKandidater, erLokalAdresse, kildeTekst, prøvdTekst, testLyd, velgLydBase, type Kandidater, type LydBase, type LydKilde, type Prøvd, type Svarer } from './lydadresse.js';
 import { hostname, networkInterfaces } from 'node:os';
 import { HoppVakt, lydFeilmelding, type LydFeil, type LydHendelse } from './hoppVakt.js';
+import { stereoSek, vokalfilter } from './karaoke.js';
 import { ffmpegMotor, LYRION_UA, lyrionKanSpole, MAKS_SEK, pcmSvar, type PcmMotor } from './lyrionSpoling.js';
 import { lanUrls } from './skjoldCloud.js';
 import { Readable } from 'node:stream';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createReadStream, statSync } from 'node:fs';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { access, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { AppConfig } from './config.js';
 import { initAliases } from './aliases.js';
@@ -1446,11 +1449,28 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     };
   });
 
+  // Det utvidede søket deler det korte bibliotekoppslaget med første treff.
+  const raskeSok = new Map<string,{at:number; data:ReturnType<Library['search']>}>();
   app.get('/api/search', async (req) => {
     const { q = '', limit = '20', remote = 'true' } = req.query as Record<string, string>;
     const query = q.trim();
     if (query.length < 1) return { tracks: [], albums: [], artists: [], remote: [], warnings: [] };
-    const local = await lib(req).search(query, Math.min(Number(limit) || 20, 50));
+    const bibliotek = lib(req);
+    const antall = Math.min(Number(limit) || 20,50);
+    const k = JSON.stringify([me(req).id,bibliotek.enabled().map(s=>s.config.id),query,antall]);
+    const tid = Date.now();
+    for (const [key,value] of raskeSok) if (tid - value.at > 1500) raskeSok.delete(key);
+    let data = remote !== 'false' ? raskeSok.get(k)?.data : undefined;
+    if (!data) {
+      data = bibliotek.search(query,antall);
+      if (remote === 'false' && raskeSok.size < 128) {
+        raskeSok.set(k,{at:tid,data});
+        data.catch(()=>raskeSok.delete(k));
+      }
+    }
+    // Egen kopi: treff og varsler legges til under, og svaret deles med andre søk.
+    const delt = await data;
+    const local = { ...delt, tracks: [...delt.tracks], warnings: [...delt.warnings] };
     let remoteItems: RemoteItem[] = [];
     let playlists: RemotePlaylist[] = [];
     let artist: ArtistView | null = null;
@@ -1461,8 +1481,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
         ...local.tracks.map((t) => `${normalize(t.artist)}|${normalize(t.title)}`),
         ...local.albums.map((a) => `${normalize(a.artist)}|${normalize(a.title)}`),
       ]);
-      const timeout = <T,>(p: Promise<T>) =>
-        Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('YouTube Music svarte ikke')), 9000))]);
+      const timeout = <T,>(p: Promise<T>) => new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('YouTube Music svarte ikke')), 9000);
+        p.then(resolve, reject).finally(() => clearTimeout(timer));
+      });
       const [found, disc, pls] = await Promise.allSettled([timeout(ytSearch(query, have)), timeout(ytArtist(query)), timeout(ytPlaylists(query))]);
       if (pls.status === 'fulfilled' && pls.value) playlists = pls.value;
       if (found.status === 'fulfilled') remoteItems = found.value;
@@ -1482,6 +1504,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       };
       const songs = remoteItems.filter((r) => r.kind === 'song').slice(0, 8);
       const matches = await soft(Promise.all(songs.map(async (r) => {
+        const kjent = local.tracks.find(t => same(t, r));
+        if (kjent) return { r, t: kjent };
         const res = await lib(req).search(r.title.replace(/\(.*?\)|\[.*?\]/g, '').trim(), 8).catch(() => null);
         return { r, t: res?.tracks.find((t) => same(t, r)) ?? null };
       })), 4000, []);
@@ -1525,10 +1549,12 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return web === '1' ? { ...result, ...paths.album(result) } : result;
   });
 
+  const delArtist = delOppslag<ArtistWithAlbums>();
   app.get('/api/artists/:id', async (req) => {
     const raw = (req.params as { id: string }).id;
     const { sourceId, id } = splitId(raw.includes(':') ? raw : paths.resolve(raw));
-    const artist = await lib(req).source(sourceId).artist(id);
+    const kilde = lib(req).source(sourceId);
+    const artist = await delArtist(kilde, id, () => kilde.artist(id));
     // Med YouTube Music i søket på: hele katalogen fra YouTube Music (bilde, populære sanger, album og singler),
     // merket med hva du har. Ellers bare det som ligger i biblioteket.
     let discography: ArtistView | null = null;
@@ -1818,6 +1844,51 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       containing: hits.filter(Boolean),
       editable: playlists.filter((p) => lib(req).source(splitId(p.id).sourceId).addToPlaylist && (yt || idIn(p.sourceId, ids))).map((p) => p.id),
     };
+  });
+
+  // Én aktiv jobb per bruker. Bare koblingen til lokal liste lagres permanent.
+  type Job = { busy: boolean; count: number; total?: number; result?: Awaited<ReturnType<typeof reconcile>>; error?: string };
+  const jobs = new Map<number,Job>();
+  type Kobling = {name:string;link:string;local:string};
+  function koblinger(uid:number): Kobling[] {
+    const owners = db.playlistOwners();
+    const saved: Kobling[] = JSON.parse(db.getSetting('listevalg.'+uid) ?? '[]');
+    return saved.filter(k => owners.get(k.local) === uid);
+  }
+  app.get('/api/listeimport', async req => {
+    const uid = me(req).id;
+    const job = jobs.get(uid) ?? {busy:false,count:0};
+    return job.busy ? job : {...job,links:koblinger(uid)};
+  });
+  app.post('/api/listeimport', async req => {
+    const uid = me(req).id;
+    const ref = parseList(String((req.body as { link?: string })?.link ?? ''));
+    if (jobs.get(uid)?.busy) throw new HttpError(409,'En import kjører allerede.');
+    const key = 'listeimport.' + uid + '.' + ref.service + '.' + ref.id;
+    const mapped = db.getSetting(key);
+    const previous = mapped && db.playlistOwners().get(mapped) === uid ? mapped : undefined;
+    const src = lib(req).enabled().filter(s => s.createPlaylist && s.addToPlaylist && (!previous || s.config.id === splitId(previous).sourceId))
+      .sort((a,b) => b.config.priority - a.config.priority)[0];
+    if (!src) throw new HttpError(400,'Ingen skrivbar musikkilde.');
+    const job: Job = { busy:true, count:0 };
+    jobs.set(uid, job);
+    void readList(ref,uid).then(async list => {
+      job.total = list.songs.length;
+      job.result = await reconcile(list,src,previous,id => {
+        db.setPlaylistOwner(id,uid);
+        db.setSetting(key,id);
+        const link = ref.service === 'spotify' ? 'https://open.spotify.com/playlist/' + ref.id : 'https://www.youtube.com/playlist?list=' + ref.id;
+        const saved = koblinger(uid).filter(k => k.link !== link);
+        db.setSetting('listevalg.'+uid,JSON.stringify([{link,name:list.name,local:id},...saved].slice(0,40)));
+      }, count => { job.count = count; });
+      if (job.result.added) scheduleSync();
+    }).catch(e => {
+      job.error = e instanceof HttpError && !job.total ? e.message : 'Synkroniseringen ble avbrutt. Prøv samme lenke igjen.';
+    }).finally(() => {
+      job.busy = false;
+      setTimeout(() => { if (jobs.get(uid) === job) jobs.delete(uid); }, 600000).unref();
+    });
+    return job;
   });
 
   app.post('/api/playlists', async (req, reply) => {
@@ -2111,6 +2182,45 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     dlnaArt.set(fullId, { at: hit?.at ?? Date.now(), type: hit?.type ?? null, lengde: hit?.lengde ?? false, sek });
     return sek;
   };
+
+  // Sjekk stereo før appen bytter lyd. Bare varighet lagres, aldri kildeadressen.
+  const stereo = new Map<string, { til: number; sek: number }>();
+  let aktive = 0;
+  app.get('/api/karaoke/:id', async (req, reply) => {
+    const full = (req.params as { id: string }).id;
+    const yt = /^youtube:([\w-]{11})$/.exec(full)?.[1];
+    const { sourceId, id } = splitId(full);
+    const src = yt ? null : lib(req).source(sourceId);
+    const { vokal, profile } = req.query as { vokal?: string; profile?: string };
+    const eq = profile === 'bass' ? 'volume=-4dB,bass=g=4:f=110' : profile === 'klar' ? 'volume=-3dB,treble=g=3:f=4000' : undefined;
+    if (profile !== undefined && (!eq || vokal !== undefined)) throw new HttpError(400,'Ugyldig lydprofil');
+    if (vokal !== undefined && (typeof vokal !== 'string' || !/^\d{1,2}$/.test(vokal))) throw new HttpError(400, 'Ugyldig vokalnivå');
+    if (aktive >= 6) throw new HttpError(503, 'Alle karaokestrømmene er i bruk');
+    aktive++;
+    let strømmer = false;
+    try {
+      const kilde = yt ? await ytKilde(yt) : await src!.stream(id);
+      if (!yt && !/^https?:\/\//i.test(kilde.url)) throw new HttpError(400, 'Kilden støtter ikke karaoke');
+      const nøkkel = me(req).id + ':' + full;
+      const treff = stereo.get(nøkkel);
+      const sek = treff && treff.til > Date.now() ? treff.sek : await stereoSek(kilde);
+      if (!sek) throw new HttpError(422, 'Karaoke krever en stereofil med kjent lengde');
+      stereo.set(nøkkel, { til: Date.now() + 300000, sek });
+      if (stereo.size > 256) stereo.delete(stereo.keys().next().value!);
+      if (!eq && vokal === undefined) return reply.header('cache-control', 'no-store').send({ stereo: true });
+      const motor = ffmpegMotor(undefined, undefined, eq ?? vokalfilter(Number(vokal)));
+      const svar = pcmSvar(motor, kilde, sek, req.headers.range);
+      reply.status(svar.status).headers(svar.headers);
+      if (!svar.kropp || req.method === 'HEAD') return reply.send('');
+      const lyd = svar.kropp;
+      lyd.once('close', () => { aktive--; });
+      strømmer = true;
+      reply.raw.once('close', () => lyd.destroy());
+      return reply.send(lyd);
+    } finally {
+      if (!strømmer) aktive--;
+    }
+  });
 
   app.get('/api/stream/:id', async (req, reply) => {
     // Lydbøker: bok:<bok-id>:<del>. Samme adresse for appen, Lyrion (Skjold-høyttalerne) og Chromecast.
@@ -2487,21 +2597,22 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
     return sendFile(req, reply, await ytAudio.download(id));
   }
+  /** Lyden fra YouTube for ffmpeg: fila når den er lastet ned, ellers strømmen. */
+  async function ytKilde(id: string): Promise<UpstreamRequest> {
+    const fil = ytAudio.cached(id);
+    if (fil) return { url: fil };
+    const a = await ytAudio.spillbar(id);
+    return a ? { url: a.url, headers: a.headers } : { url: await ytAudio.download(id) };
+  }
   // Rommene (Lyrion): YouTube gir oppdelt m4a (DASH), som Lyrion ikke alltid spiller. Her gjør ffmpeg
   // lyden om til vanlig mp3 underveis, så alle spillerne (squeezelite, Squeezebox) kan spille den.
   app.get('/api/yt/lms/:file', async (req, reply) => {
     const m = /^([\w-]{11})(?:\.mp3|\.wav)?$/.exec((req.params as { file: string }).file);
     if (!m) throw new HttpError(400, 'Ugyldig YouTube-id');
     const id = m[1]!;
-    let input = ytAudio.cached(id);
-    let headers: Record<string, string> | undefined;
-    if (!input) {
-      const a = await ytAudio.spillbar(id);
-      if (a) { input = a.url; headers = a.headers; }
-    }
-    input ??= await ytAudio.download(id);
+    const kilde = await ytKilde(id);
+    const { url: input, headers } = kilde;
     // Som WAV med kjent lengde, så Lyrion kan spole (lyrionSpoling.ts). Ukjent lengde: mp3 som før.
-    const kilde: UpstreamRequest = { url: input, headers };
     const sek = await lyrionWav(`youtube:${id}`, kilde, { type: null, lengde: false });
     if (sek) return sendPcm(req, reply, kilde, sek);
     const hdr = headers && Object.keys(headers).length ? ['-headers', Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('')] : [];
@@ -2734,9 +2845,18 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/lyrics/:id', async (req) => {
     const full = (req.params as { id: string }).id;
     splitId(full);
-    const { artist = '', title = '', album, durationMs } = req.query as Record<string, string>;
+    const { artist = '', title = '', album, durationMs, unison } = req.query as Record<string, string>;
     if (!artist || !title || full.startsWith('podcast:')) return { lyrics: null };
-    const lyrics = await lyricsService.forTrack(full, { artist, title, album: album || undefined, durationMs: Number(durationMs) || undefined });
+    const provider = (req.query as Record<string,string>).provider;
+    if (provider === 'egen' || ((provider === 'auto' || !provider) && process.env.SKJOLD_LYRICS_DIR)) {
+      const folder = process.env.SKJOLD_LYRICS_DIR;
+      const filename = Buffer.from(full).toString('base64url') + '.lrc';
+      const raw = folder && filename.length <= 255
+        ? await readFile(join(folder,String(me(req).id),filename),'utf8').catch(()=>null) : null;
+      const lyrics = raw ? egenTekst(raw) : null;
+      if (lyrics || provider === 'egen') return {lyrics};
+    }
+    const lyrics = await lyricsService.forTrack(full, { artist, title, album: album || undefined, durationMs: Number(durationMs) || undefined }, unison === '1', provider);
     return { lyrics };
   });
 
@@ -3894,7 +4014,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!t.sky) throw new HttpError(403, 'Krever tjenestetoken fra Skjold Cloud');
     const b = (req.body ?? {}) as { navn?: string };
     const navn = String(b.navn ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40) || 'Skjold-enhet';
-    return { token: signToken(secret, t.user.id, t.user.token_version, `Skjold via ${navn}`), user: publicUser(t.user), url: publicUrl() || null, version: VERSION };
+    return { token: signToken(secret, t.user.id, t.user.token_version, `Skjold via ${navn}`), user: publicUser(t.user, false), url: publicUrl() || null, version: VERSION };
   });
   app.get('/api/skjold/enhet/podme', async (req, reply) => {
     const t = await enhetTilgang(req);
@@ -4267,9 +4387,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Omslag og artistbilder huskes i minnet (opptil ~120 MB): Navidrome og YouTube Music kan bruke flere sekunder
   // første gang, og de samme bildene vises om og om igjen i lister.
   type Img = { type: string; body: Buffer };
-  const coverCache = new Map<string, Img>();
-  let coverBytes = 0;
-  const COVER_MAX = 120 * 1024 * 1024;
+  const coverCache = new Bildelager<Img>(120 * 1024 * 1024);
   const coverInflight = new Map<string, Promise<Img | null>>();
   // Alle bilder lagres også på disk (data/images), så de er der med en gang etter omstart, og en
   // bakgrunnsjobb fyller den med omslag og artistbilder for hele biblioteket.
@@ -4288,24 +4406,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     b.subarray(4, 8).toString('latin1') === 'ftyp' ||                                 // AVIF/HEIC
     /^\s*(<\?xml|<svg)/i.test(b.subarray(0, 100).toString('utf8')));
   const sniffImage = (b: Buffer) => (b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b.subarray(0, 4).toString() === 'RIFF' ? 'image/webp' : b[0] === 0x3c ? 'image/svg+xml' : 'image/jpeg');
-  const remember = (key: string, v: Img) => {
-    if (v.body.length >= 4 * 1024 * 1024) return;
-    coverCache.set(key, v);
-    coverBytes += v.body.length;
-    for (const [k, x] of coverCache) {
-      if (coverBytes <= COVER_MAX) break;
-      coverCache.delete(k);
-      coverBytes -= x.body.length;
-    }
-  };
-  const onDisk = (key: string) => existsSync(imageFile(key));
   const cachedImage = async (key: string, load: () => Promise<{ url: string; headers?: Record<string, string> } | null>): Promise<Img | null> => {
-    const hit = coverCache.get(key);
-    if (hit) {
-      coverCache.delete(key);
-      coverCache.set(key, hit);
-      return hit;
-    }
+    const hit = coverCache.hent(key);
+    if (hit) return hit;
     let p = coverInflight.get(key);
     if (!p) {
       p = (async () => {
@@ -4315,7 +4418,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
         if (saved?.length && !isImage(saved)) await unlink(file).catch(() => undefined);
         else if (saved?.length) {
           const v = { type: sniffImage(saved), body: saved };
-          remember(key, v);
+          coverCache.husk(key, v);
           return v;
         }
         const up = await load();
@@ -4326,7 +4429,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
         if (!body.length || !isImage(body)) return null;
         const v = { type: res.headers.get('content-type') ?? sniffImage(body), body };
         await writeFile(file, body).catch(() => undefined);
-        remember(key, v);
+        coverCache.husk(key, v);
         return v;
       })().catch(() => null).finally(() => coverInflight.delete(key));
       coverInflight.set(key, p);
@@ -4353,8 +4456,14 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return cachedImage(`img:${u}@${s}`, async () => ({ url: sizedImage(u, s) }));
   };
   /** Hent bilder i forkant (f.eks. når en artistside åpnes), så de ligger klare når appen ber om dem. */
+  const bildeko = new Bildeko();
   const warmImages = (urls: (string | undefined | null)[], size: number) => {
-    for (const u of urls) if (u && /^https:\/\//.test(u)) { try { if (IMG_HOSTS.test(new URL(u).hostname)) void remoteImage(u, size); } catch { /* ugyldig adresse */ } }
+    for (const u of urls.slice(0, 12)) {
+      if (!u || !u.startsWith('https://')) continue;
+      try {
+        if (IMG_HOSTS.test(new URL(u).hostname)) bildeko.leggTil(u + '@' + size, () => remoteImage(u, size));
+      } catch { /* ugyldig adresse */ }
+    }
   };
   app.get('/api/img', async (req, reply) => {
     const { u = '', s = '400' } = req.query as Record<string, string>;
@@ -4367,15 +4476,21 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Artister uten eget bilde (Navidrome finner ikke alltid et): bruk omslaget fra et av albumene deres.
   let artistCovers: Map<string, string> | null = null;
   let artistCoversAt = 0;
+  const delOmslag = delOppslag<Map<string, string>>();
+  const huskAlbum = (albums: Album[]) => {
+    const m = new Map<string, string>();
+    for (const al of albums) if (al.artistId && al.coverId && !m.has(al.artistId)) m.set(al.artistId, al.coverId);
+    artistCovers = m;
+    artistCoversAt = Date.now();
+    return m;
+  };
   const artistAlbumCover = async (artistKey: string) => {
-    if (!artistCovers || Date.now() - artistCoversAt > 6 * 3600_000) {
-      const { albums } = await library.allAlbums().catch(() => ({ albums: [] as Album[] }));
-      const m = new Map<string, string>();
-      for (const al of albums) if (al.artistId && al.coverId && !m.has(al.artistId)) m.set(al.artistId, al.coverId);
-      artistCovers = m;
-      artistCoversAt = Date.now();
-    }
-    return artistCovers.get(artistKey) ?? null;
+    if (artistCovers && Date.now() - artistCoversAt < 6 * 3600_000) return artistCovers.get(artistKey) ?? null;
+    const kart = await delOmslag(library, 'album', async () => {
+      const { albums } = await library.allAlbums();
+      return huskAlbum(albums);
+    }).catch(() => artistCovers);
+    return kart?.get(artistKey) ?? null;
   };
   const coverImage = async (full: string, size: number): Promise<Img | null> => {
     const { sourceId, id } = splitId(full);
@@ -4395,7 +4510,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return sendImage(reply, await coverImage(full, size));
   });
 
-  // Bakgrunnsjobb: hent omslag og artistbilder for hele biblioteket til disken (300 og 600 px, de størrelsene
+  // Bakgrunnsjobb: hent omslag og artistbilder for hele biblioteket til disken (300 og 600 px, samt 900 px for artister, slik
   // appen ber om), så listene alltid har bildene klare. Kjører kort etter oppstart og så to ganger i døgnet.
   let warming = false;
   const warmLibraryImages = async () => {
@@ -4406,15 +4521,23 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
         library.allAlbums().catch(() => ({ albums: [] as Album[] })),
         library.allArtists().catch(() => ({ artists: [] as Artist[] })),
       ]);
-      const jobs: { id: string; size: number }[] = [];
-      for (const x of [...artists, ...albums]) {
-        if (!x.coverId || /^https?:/.test(x.coverId)) continue;
-        for (const size of [300, 600]) if (!onDisk(`${x.coverId}@${size}`)) jobs.push({ id: x.coverId, size });
+      // Del én iterator. Unngå synkrone diskkall og flytting av hele køen per omslag.
+      if (albums.length) huskAlbum(albums);
+      const artistbilder = new Set(artists.map(a => a.coverId));
+      const unike = new Set<string>();
+      for (const liste of [artists, albums]) {
+        for (const x of liste) if (x.coverId && !/^https?:/.test(x.coverId)) unike.add(x.coverId);
       }
+      const ko = unike.values();
       const worker = async () => {
-        for (let j = jobs.shift(); j; j = jobs.shift()) {
-          await coverImage(j.id, j.size).catch(() => null);
-          coverCache.delete(`${j.id}@${j.size}`); // bare på disk, så minnet holdes til det som faktisk vises
+        for (const id of ko) {
+          for (const size of artistbilder.has(id) ? [300, 600, 900] : [300, 600]) {
+            const key = `${id}@${size}`;
+            if (await access(imageFile(key)).then(() => true, () => false)) continue;
+            if (coverInflight.has(key)) continue;
+            await coverImage(id, size).catch(() => null);
+            coverCache.fjern(key);
+          }
         }
       };
       await Promise.all(Array.from({ length: 4 }, worker));
@@ -4743,7 +4866,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   // ---------- web-grensesnittet ----------
   if (config.webDir && existsSync(config.webDir)) {
-    await app.register(fastifyStatic, { root: resolve(config.webDir), wildcard: false });
+    await app.register(fastifyStatic, { root: resolve(config.webDir), wildcard: false, preCompressed: true });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Fant ikke' });
       return reply.sendFile('index.html');

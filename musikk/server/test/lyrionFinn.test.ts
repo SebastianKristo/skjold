@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { buildApp } from '../src/app.js';
 import { Db } from '../src/db.js';
@@ -48,6 +48,12 @@ function falskFetch(lyrionVerter: string[], skjold: Record<string, Record<string
 }
 
 describe('Lyrions UDP-oppdagelse', () => {
+  // Både sokkelen og fristen må følge samme klokke, også når maskinen er opptatt.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate'] });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
   it('leser TLV-svaret (NAME og JSON-port)', () => {
     expect(lesLyrionSvar(tlv([['NAME', 'Lyrion i stua'], ['JSON', '9002']]))).toEqual({ name: 'Lyrion i stua', port: 9002 });
     expect(lesLyrionSvar(tlv([['NAME', 'Uten port']]))).toEqual({ name: 'Uten port', port: 9000 });
@@ -56,16 +62,26 @@ describe('Lyrions UDP-oppdagelse', () => {
 
   it('kringkaster på 3483 og samler svarene', async () => {
     const sock = new FalskUdp([{ msg: tlv([['NAME', 'Lyrion'], ['JSON', '9000']]), address: '192.168.1.20' }, { msg: Buffer.from('tull'), address: '192.168.1.21' }]);
-    const svar = await udpFinnLyrion(50, () => sock);
+    const søk = udpFinnLyrion(50, () => sock);
+    await vi.advanceTimersByTimeAsync(49);
+    expect(sock.lukket).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sock.lukket).toBe(true);
+    const svar = await søk;
     expect(svar).toEqual([{ host: '192.168.1.20', port: 9000, name: 'Lyrion' }]);
     expect(sock.sendt).toEqual([{ msg: 'eIPAD\0NAME\0JSON\0', port: 3483, address: '255.255.255.255' }]);
     expect(sock.broadcast).toBe(true);
-    expect(sock.lukket).toBe(true);
   });
 
   it('gjentar UDP-søket og samler duplikater fra samme Lyrion', async () => {
     const sock = new FalskUdp([{ msg: tlv([['JSON', '9099']]), address: '192.168.1.20' }]);
-    const svar = await udpFinnLyrion(1000, () => sock);
+    const søk = udpFinnLyrion(1000, () => sock);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(sock.sendt).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sock.sendt).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(500);
+    const svar = await søk;
     expect(sock.sendt).toHaveLength(2);
     expect(svar).toMatchObject([{ host: '192.168.1.20', port: 9099 }]);
   });
@@ -73,7 +89,21 @@ describe('Lyrions UDP-oppdagelse', () => {
   it('gir tom liste når kringkasting ikke går (f.eks. Docker med bridge)', async () => {
     const sock = new FalskUdp([]);
     sock.send = () => { throw new Error('EACCES'); };
-    expect(await udpFinnLyrion(50, () => sock)).toEqual([]);
+    const søk = udpFinnLyrion(50, () => sock);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sock.lukket).toBe(true);
+    expect(await søk).toEqual([]);
+  });
+
+  it('sender ikke når sokkelen først er klar etter fristen', async () => {
+    const sock = new FalskUdp([]);
+    sock.bind = (cb) => { setTimeout(() => cb?.(), 51); return sock; };
+    const søk = udpFinnLyrion(50, () => sock);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(sock.lukket).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sock.sendt).toEqual([]);
+    expect(await søk).toEqual([]);
   });
 });
 
@@ -157,6 +187,8 @@ describe('/api/outputs uten lmsUrl', () => {
       config: { port: 0, host: '127.0.0.1', dataDir: ':memory:', password: 'klang', ytmusicSearch: false },
       db: new Db(':memory:'),
       outputsFetch: nett.f,
+      // Lydadressen sjekkes separat fra outputsFetch. Bruk bare det simulerte nettet.
+      lyd: { lan: [], docker: null, svarer: async (url) => url === 'http://192.168.1.1:4747' },
       lyrionFinn: { gateway: () => '192.168.1.1', udp: async () => { udpKall++; return []; } },
     });
     await built.app.ready();
@@ -164,10 +196,13 @@ describe('/api/outputs uten lmsUrl', () => {
     return { ...built, nett, udpKall: () => udpKall, headers: { authorization: `Bearer ${token}` } };
   }
 
-  it('finner Lyrion på gatewayen og Skjold-enhetene blant spillerne, og husker det', async () => {
+  it('finner Lyrion på gatewayen og Skjold-enhetene blant spillerne, og husker det', async ({ onTestFinished }) => {
+    const ekteNett = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Uventet nettverkskall'));
+    onTestFinished(() => { ekteNett.mockRestore(); });
     const s = await server(['192.168.1.1:9000'], { '192.168.1.20:8765': { name: 'Stue', product: 's1', lyrion_player: 'aa:bb:cc:00:00:01' } }, [
       { playerid: 'aa:bb:cc:00:00:01', name: 'squeezelite', ip: '192.168.1.20:41234', connected: 1 },
     ]);
+    onTestFinished(() => s.app.close());
     const r = (await s.app.inject({ url: '/api/outputs', headers: s.headers })).json();
     expect(r).toMatchObject({ configured: true, lyrion: { url: 'http://192.168.1.1:9000', auto: true, via: 'gateway' } });
     expect(r.outputs).toEqual([expect.objectContaining({ name: 'Stue', kind: 'skjold', product: 's1', room: 'Stue' })]);
@@ -186,7 +221,7 @@ describe('/api/outputs uten lmsUrl', () => {
     const inn2 = (await s.app.inject({ url: '/api/outputs/settings', headers: s.headers })).json();
     expect(inn2).toMatchObject({ lmsUrl: 'http://192.168.1.1:9000', lmsAuto: null });
     expect((await s.app.inject({ url: '/api/outputs', headers: s.headers })).json().lyrion).toBeUndefined();
-    await s.app.close();
+    expect(ekteNett).not.toHaveBeenCalled();
   });
 
   it('gir appen signerte lydadresser (lydtoken) for enheter den fant på nettet den er på', async () => {

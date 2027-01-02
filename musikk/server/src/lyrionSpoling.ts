@@ -1,3 +1,8 @@
+import { spawn } from 'node:child_process';
+import { Readable } from 'node:stream';
+import type { UpstreamRequest } from './types.js';
+import { karaokeInn } from './karaoke.js';
+
 /**
  * Spoling på Lyrion-spillerne (Squeezebox, Skjold-enhetene).
  *
@@ -10,9 +15,6 @@
  * sted i fila svarer nøyaktig til et tidspunkt. Når Lyrion ber om et sted i fila (Range), gjør serveren det om til
  * et tidspunkt og lar ffmpeg begynne der. Spolingen virker da både fra appen (`time`) og fra spilleren selv.
  */
-import { spawn } from 'node:child_process';
-import { Readable } from 'node:stream';
-import type { UpstreamRequest } from './types.js';
 
 export const PCM_RATE = 44_100;
 const KANALER = 2;
@@ -92,7 +94,7 @@ export interface PcmMotor {
 const PROTOKOLLER = ['-protocol_whitelist', 'file,http,https,tcp,tls,crypto'];
 const hodeArg = (h?: Record<string, string>) => (h && Object.keys(h).length ? ['-headers', Object.entries(h).map(([k, v]) => `${k}: ${v}\r\n`).join('')] : []);
 
-export function ffmpegMotor(ffmpeg = process.env.KLANG_FFMPEG || 'ffmpeg', ffprobe = process.env.KLANG_FFPROBE || ffmpeg.replace(/ffmpeg(\.exe)?$/, 'ffprobe$1')): PcmMotor {
+export function ffmpegMotor(ffmpeg = process.env.KLANG_FFMPEG || 'ffmpeg', ffprobe = process.env.KLANG_FFPROBE || ffmpeg.replace(/ffmpeg(\.exe)?$/, 'ffprobe$1'), filter?: string): PcmMotor {
   return {
     varighet: (kilde) => new Promise((resolve) => {
       const p = spawn(ffprobe, ['-v', 'error', ...PROTOKOLLER, ...hodeArg(kilde.headers), '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', kilde.url], { stdio: ['ignore', 'pipe', 'ignore'] });
@@ -108,7 +110,7 @@ export function ffmpegMotor(ffmpeg = process.env.KLANG_FFMPEG || 'ffmpeg', ffpro
     }),
     pcm: (kilde, startSek) => {
       const ss = startSek > 0 ? ['-ss', startSek.toFixed(3)] : [];
-      const p = spawn(ffmpeg, ['-nostdin', '-loglevel', 'error', ...PROTOKOLLER, ...hodeArg(kilde.headers), ...ss, '-i', kilde.url, '-vn', '-ac', String(KANALER), '-ar', String(PCM_RATE), '-acodec', 'pcm_s16le', '-f', 's16le', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const p = spawn(ffmpeg, ['-nostdin', '-loglevel', 'error', ...(filter ? karaokeInn(kilde.url) : PROTOKOLLER), ...hodeArg(kilde.headers), ...ss, '-i', kilde.url, '-vn', ...(filter ? ['-map', '0:a:0', '-af', filter] : []), '-ac', String(KANALER), '-ar', String(PCM_RATE), '-acodec', 'pcm_s16le', '-f', 's16le', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
       p.on('error', () => p.stdout.destroy());
       return { strøm: p.stdout, stopp: () => { if (p.exitCode === null) p.kill('SIGKILL'); } };
     },

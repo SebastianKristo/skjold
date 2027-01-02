@@ -92,7 +92,7 @@ describe('Skjold-enhetene og delt oppsett', () => {
     const r = await s.app.inject({ method: 'POST', url: '/api/skjold/enhet/innlogging', headers: auth(enhetToken()), payload: { navn: 'Stue' } });
     expect(r.statusCode).toBe(200);
     const { token, user } = r.json();
-    expect(user).toMatchObject({ username: 'admin', role: 'admin' });
+    expect(user).toMatchObject({ username: 'admin', role: 'admin', skjold_session: false, ring: false });
     expect((await s.app.inject({ url: '/api/me', headers: auth(token) })).statusCode).toBe(200);
     // Med en vanlig innlogging kan man ikke lage nye innlogginger her
     expect((await s.app.inject({ method: 'POST', url: '/api/skjold/enhet/innlogging', headers: auth(token) })).statusCode).toBe(403);

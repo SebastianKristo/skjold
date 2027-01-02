@@ -31,6 +31,8 @@ COPY app/package.json app/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY app/ ./
 RUN npx expo export --platform web --output-dir dist
+# Komprimer nettkoden én gang. Behold originalene for klienter uten gzip.
+RUN node -e 'const fs = require("node:fs"), z = require("node:zlib"); for (const file of fs.readdirSync("dist", { recursive: true })) if (/\.(js|css)$/.test(file)) fs.writeFileSync("dist/" + file + ".gz", z.gzipSync(fs.readFileSync("dist/" + file)))'
 
 # ---- 3. Kjøre-image ----
 FROM node:22-alpine

@@ -22,6 +22,8 @@ import { ssdpLytt, ssdpSok, type SsdpSocket, type SsdpTreff } from './ssdp.js';
 type FetchLike = typeof fetch;
 
 export const DLNA_PREFIKS = 'dlna:';
+// Sonos oppgir ofte mediespilleren med suffikset _MR. Grupper bruker selve rom-ID-en.
+const sonosId = (udn: string) => /^(RINCON_[a-z0-9]+)(?:_MR)?$/i.exec(udn)?.[1];
 const AVT = 'urn:schemas-upnp-org:service:AVTransport:1';
 const RC = 'urn:schemas-upnp-org:service:RenderingControl:1';
 const CM = 'urn:schemas-upnp-org:service:ConnectionManager:1';
@@ -79,11 +81,12 @@ export function lesBeskrivelse(innhold: string, location: string): DlnaRenderer 
   if (!d) return null;
   const avt = tjenesteAv(d, AVT)!;
   const udn = tekst(d.UDN).replace(/^uuid:/i, '') || location;
+  const rom = sonosId(udn) ? tekst(root.device.roomName) : '';
   const ikoner = liste(d?.iconList?.icon).map((i: Record<string, unknown>) => ({ url: tekst(i.url), w: Number(tekst(i.width)) || 0, mime: tekst(i.mimetype) })).filter((i) => i.url && /png|jpe?g/i.test(i.mime || i.url));
   const ikon = ikoner.sort((a, b) => b.w - a.w)[0];
   return {
     udn,
-    navn: tekst(d.friendlyName) || tekst(d.modelName) || 'DLNA-spiller',
+    navn: rom || tekst(d.friendlyName) || tekst(d.modelName) || 'DLNA-spiller',
     ...(tekst(d.manufacturer) ? { produsent: tekst(d.manufacturer) } : {}),
     ...(tekst(d.modelName) ? { modell: tekst(d.modelName) } : {}),
     location,
@@ -248,6 +251,7 @@ const sammeUrl = (a?: string, b?: string) => Boolean(a && b && a.replace(/&amp;/
 // ---------- én spiller ----------
 
 export interface SpillerValg {
+  kjentSonos?: (id: string) => boolean;
   fetch?: FetchLike;
   /** Hvor ofte posisjonen leses mens spilleren er i bruk (standard 1000 ms). */
   pollMs?: number;
@@ -280,6 +284,7 @@ export class DlnaSpiller {
   private opptatt = false;
   private sistLest = 0;
   /** Sist spilleren spilte (eller fikk en kø): pollingen stopper etter en stund uten. */
+  private ekstern?: { title?: string; artist?: string };
   private sistAktiv = 0;
   private f: FetchLike;
 
@@ -401,6 +406,15 @@ export class DlnaSpiller {
       const gen = this.gen;
       const [ti, pi] = await Promise.all([this.avt('GetTransportInfo'), this.avt('GetPositionInfo')]);
       if (gen !== this.gen) return;
+      if (sonosId(this.r.udn) && !this.ko.length) {
+        this.ekstern = undefined;
+        if (pi.TrackMetaData && pi.TrackMetaData.length < 65536) {
+          try {
+            const item = xml.parse(pi.TrackMetaData)?.['DIDL-Lite']?.item;
+            if (item) this.ekstern = { title: tekst(item.title), artist: tekst(item.creator) || tekst(item.artist) };
+          } catch { /* Manglende metadata skal ikke stoppe styringen. */ }
+        }
+      }
       this.sistLest = Date.now();
       this.tilstand = (ti.CurrentTransportState || 'STOPPED').toUpperCase();
       this.pos = lesTid(pi.RelTime) || (this.tilstand === 'STOPPED' ? this.pos : 0);
@@ -467,6 +481,28 @@ export class DlnaSpiller {
   }
 
   async control(_player: string, action: string, value?: number): Promise<unknown> {
+    const rom = sonosId(this.r.udn);
+    if (rom && (action === 'sonos:bass' || action === 'sonos:treble')) {
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < -10 || value > 10) throw new Error('Velg et nivå mellom −10 og 10.');
+      return action === 'sonos:bass'
+        ? this.rc('SetBass', { DesiredBass: value })
+        : this.rc('SetTreble', { DesiredTreble: value });
+    }
+    if (rom && action === 'sonos:loudness' && (value === 0 || value === 1)) {
+      return this.rc('SetLoudness', { Channel: 'Master', DesiredLoudness: value });
+    }
+    if (rom && (action === 'sonos:leave' || action.startsWith('sonos:join:'))) {
+      if (this.ko.length) throw new Error('Koble fra Skjold-køen før du bytter gruppe.');
+      if (action === 'sonos:leave') return this.avt('BecomeCoordinatorOfStandaloneGroup');
+      const mal = action.slice('sonos:join:'.length);
+      if (!mal || mal === rom || sonosId(mal) !== mal || !this.valg.kjentSonos?.(mal)) {
+        throw new Error('Velg et annet Sonos-rom på dette nettet.');
+      }
+      return this.avt('SetAVTransportURI', { CurrentURI: 'x-rincon:' + mal, CurrentURIMetaData: '' });
+    }
+    if (rom && !this.ko.length && (action === 'next' || action === 'previous')) {
+      return this.avt(action === 'next' ? 'Next' : 'Previous');
+    }
     switch (action) {
       case 'play':
         this.egenStopp = false;
@@ -523,8 +559,8 @@ export class DlnaSpiller {
       durationSec: this.varighet,
       index: this.index,
       volume: this.volum,
-      title: this.naa?.title ?? this.ko[this.index]?.title,
-      artist: this.naa?.artist ?? this.ko[this.index]?.artist,
+      title: this.naa?.title ?? this.ko[this.index]?.title ?? this.ekstern?.title,
+      artist: this.naa?.artist ?? this.ko[this.index]?.artist ?? this.ekstern?.artist,
     };
   }
 
@@ -702,7 +738,9 @@ export class DlnaUtganger {
     if (!k) return null;
     let sp = this.spillere.get(udn);
     if (!sp) {
-      sp = new DlnaSpiller(k.r, { fetch: this.f, pollMs: this.valg.pollMs, log: this.valg.log });
+      sp = new DlnaSpiller(k.r, {
+        kjentSonos: id => [...this.kjente.values()].some(x => x.svarer && sonosId(x.r.udn) === id),
+        fetch: this.f, pollMs: this.valg.pollMs, log: this.valg.log });
       this.spillere.set(udn, sp);
     }
     return sp;
