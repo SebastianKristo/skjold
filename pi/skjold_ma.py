@@ -308,9 +308,7 @@ def discover(timeout=2.0) -> list[str]:
     """mDNS _mass._tcp → ['host:port'] (zeroconf hvis installert, ellers avahi-browse)."""
     found: list[str] = []
     try:
-        from zeroconf import ServiceBrowser, Zeroconf  # type: ignore
-
-        zc = Zeroconf()
+        import skjold_mdns
 
         class L:
             def add_service(self, z, t, n):
@@ -324,9 +322,7 @@ def discover(timeout=2.0) -> list[str]:
             def remove_service(self, *a):
                 pass
 
-        ServiceBrowser(zc, "_mass._tcp.local.", L())
-        time.sleep(timeout)
-        zc.close()
+        skjold_mdns.sok("_mass._tcp.local.", timeout, L())   # felles instans: ikke lukk den (se skjold_mdns.py)
         return sorted(set(found))
     except Exception:
         pass

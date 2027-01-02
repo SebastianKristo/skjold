@@ -17,3 +17,5 @@ WatchdogSignal=SIGKILL
 Restart=always
 RestartSec=5
 User=root
+# mer enn 1024 åpne filer/sockets før det stopper (S1 gikk tom 2.1.2027)
+LimitNOFILE=8192

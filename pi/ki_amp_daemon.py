@@ -7888,12 +7888,45 @@ async def h_plexamp(r):
     return web.json_response({**_xmod.plex_status(), "input": "plex" in INPUTS, "playing": plex["playing"]})
 
 
+FD_VARSEL, FD_GRENSE = 1500, 6000   # åpne filer/sockets: varsle i loggen, og start på nytt før alt stopper opp
+_fd_sist = [0.0]
+
+
+def fd_typer(pid="self"):
+    """Åpne fildeskriptorer gruppert etter type: {"socket": 12, "anon_inode:[eventpoll]": 1, "/dev/null": 1, …}."""
+    d = f"/proc/{pid}/fd"; ut = collections.Counter()
+    for f in os.listdir(d):
+        try:
+            m = os.readlink(os.path.join(d, f))
+        except OSError:
+            continue
+        ut[m.split(":[", 1)[0] if m.startswith("socket:") else m] += 1
+    return dict(ut.most_common())
+
+
+def _fd_vakt():
+    """Lekker noe fildeskriptorer, skriv hva det er – og start tjenesten på nytt før den går tom (systemd starter den igjen)."""
+    try:
+        n = len(os.listdir("/proc/self/fd"))
+    except OSError:
+        return
+    if n >= FD_GRENSE:
+        print(f"For mange åpne filer ({n}): {dict(list(fd_typer().items())[:6])} – starter på nytt", flush=True)
+        os._exit(3)
+    if n >= FD_VARSEL and time.time() - _fd_sist[0] > 3600:
+        _fd_sist[0] = time.time()
+        print(f"Mange åpne filer ({n}): {dict(list(fd_typer().items())[:6])}", flush=True)
+
+
 def _plugins_thread():
     n = 0
     while True:
         for f in (_sleep_tick, _nightcap_tick, _kids_tick):
             try: f()
             except Exception as e: print("Plugin:", f.__name__, e, flush=True)
+        if n % 60 == 0:
+            try: _fd_vakt()
+            except Exception as e: print("Plugin: _fd_vakt", e, flush=True)
         if n % 5 == 0:
             for f in (_alarm_tick, _warm_tick, _watch_tick, _rec_tick, _mqtt_tick, _extras_tick, lambda: "audiobooks" in globals() and _abs_tick()):
                 try: f()
