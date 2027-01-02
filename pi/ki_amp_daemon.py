@@ -120,6 +120,7 @@ Felter i /api/status for skjermen (Skjold OS):
   KI_AMP_NODE_BUTTONS=0 lar skjermprosessen eie knappene (daemonen styrer da bare LED-ringene).
   KI_AMP_NODE_POT=0 slår av potmeteret (ADS1115 og RC).
 """
+import collections
 import asyncio
 import json
 import math
@@ -428,7 +429,7 @@ state = {"power": True, "input": "airplay", "volume": 30, "mute": False, "bt_pai
          "last_wireless": "airplay",   # sist brukte trådløse kilde (airplay/bt) – «BT»-knappen på hovedkortet
          "speakers": True,      # høyttalerne (reléet til forsterkeren) – kan slås av for seg, lyden går fortsatt til hodetelefoner/USB
          "hp_automute": os.environ.get("KI_AMP_HP_AUTOMUTE", "1") == "1",   # demp høyttalerne når hodetelefoner plugges i
-         "warm": False,         # Pi-en er for varm (CPU ≥ 85 °C): volumet holdes på maks 75 til den er under 78 °C
+         "warm": False,         # Pi-en er for varm (snitt ≥ 85 °C i ett minutt): volumet holdes på maks 75 til snittet er under 80 °C
          "overtemp": False,     # NTC på kjøleribben over ~75 °C (MCP GPA7) – TPA3116 dempes til den er under ~50 °C
          "levels": {"airplay": 100, "bt": 100, "usb": 100, "radio": 100, "aux": 100, "aux2": 100, "spotify": 100, "plex": 100, "roon": 100},   # nivå per kilde (miks)
          "ui_event": None,      # Node: {"name":"settings","t":…} når ◀◀ holdes 3 s (skjermprosessen viser innstillinger)
@@ -2422,7 +2423,11 @@ def volume_cap():
 # --- Varmevern uten egen sensor (S1 rev F, Node, Touch, Core på Pi): CPU-temperaturen i kassen ---
 # 85/78 °C og maks 75 (27.12.2026): med 80/70 og maks 60 ble S1 stående på 60 nesten hele tiden. En Pi 4 i kassen
 # ligger rundt 78 °C, så vernet slapp aldri. Pi-en struper selv først ved 80–85 °C.
-WARM_ON_C, WARM_OFF_C, WARM_VOLUME = 85.0, 78.0, 75
+# 2.1.2027: slipper under 80 °C (ikke 78), og bruker snittet av det siste minuttet. En kort topp over 85 °C (f.eks. under
+# en oppdatering) låste ellers volumet, fordi Pi-en i kassen ligger på 78–82 °C og aldri kom under 78.
+WARM_ON_C, WARM_OFF_C, WARM_VOLUME = 85.0, 80.0, 75
+WARM_SNITT = 12   # målinger i snittet (_warm_tick går hvert 5. s ⇒ ett minutt)
+_warm_maal = collections.deque(maxlen=WARM_SNITT)
 # Ikke på PC/Proxmox (pi/install_x86.sh setter KI_AMP_PLATFORM=x86): der er thermal_zone0 vertens CPU, som tåler langt
 # over 80 °C, og forsterkeren står ikke i samme kasse. Volumet ble da holdt nede bare fordi serveren hadde mye å gjøre.
 WARM_GUARD = os.environ.get("KI_AMP_WARM_GUARD", "0" if os.environ.get("KI_AMP_PLATFORM", "").strip() == "x86" else "1") == "1"
@@ -2437,7 +2442,7 @@ def cpu_temp(path="/sys/class/thermal/thermal_zone0/temp"):
 
 
 def warm_decision(temp, warm):
-    """For varmt? Slår inn ved 85 °C og slipper først under 78 °C, så det ikke vipper frem og tilbake."""
+    """For varmt? Slår inn ved 85 °C og slipper først under 80 °C, så det ikke vipper frem og tilbake."""
     if temp is None:
         return bool(warm)
     return True if temp >= WARM_ON_C else False if temp <= WARM_OFF_C else bool(warm)
@@ -2447,6 +2452,11 @@ def _warm_tick():
     if not WARM_GUARD:
         return
     t = cpu_temp()
+    if t is not None:
+        _warm_maal.append(t)
+    if len(_warm_maal) < WARM_SNITT and not state.get("warm"):
+        return   # vent på et helt minutt med målinger før vernet kan slå inn
+    t = sum(_warm_maal) / len(_warm_maal) if _warm_maal else None
     w = warm_decision(t, state.get("warm"))
     if w == bool(state.get("warm")):
         return
