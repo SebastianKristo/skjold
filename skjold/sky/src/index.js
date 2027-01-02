@@ -1,3 +1,4 @@
+import { pakkepost, ryddPakker } from "./pakkepost.js";
 import { postkasse, ryddPost } from "./finanspost.js";
 import { bekreftStil, qrRamme, qrFakta } from "./bekreft.js";
 import { gyldigPush, sattOpp, sendPush } from "./musikkpush.js";
@@ -2537,7 +2538,7 @@ export async function passordLekket(env, passord) {
 }
 
 export class Konto extends DurableObject {
-  async alarm() { await this.ctx.storage.delete("qr"); await ryddPost(this.ctx.storage); }
+  async alarm() { await this.ctx.storage.delete("qr"); await ryddPost(this.ctx.storage); await ryddPakker(this.ctx.storage); }
   async qr(sti, b) {
     const st = this.ctx.storage;
     const r = await st.get("qr");
@@ -2573,6 +2574,11 @@ export class Konto extends DurableObject {
   async fetch(req) {
     const sti = new URL(req.url).pathname;
     const b = await lesJson(req);
+    if (sti.startsWith("/i/pakker/")) {
+      return this.ctx.blockConcurrencyWhile(() => pakkepost(this.ctx.storage, sti.slice("/i/pakker/".length), b,
+        (aad, tekst) => googleLaas(this.env, "pakkepost", this.ctx.id.toString(), aad, tekst),
+        (aad, boks) => googleApne(this.env, "pakkepost", this.ctx.id.toString(), aad, boks)));
+    }
     if (sti.startsWith("/i/finanspost/")) {
       return this.ctx.blockConcurrencyWhile(() => postkasse(this.ctx, sti.slice("/i/finanspost/".length), b,
         (aad, tekst) => googleLaas(this.env, "finanspost", "bilag", aad, tekst),
@@ -5532,7 +5538,59 @@ async function cloudFlis(env, epost, srv, fjern = false, deltAv = "") {
   await intern(k, "/konto/tjenester-sett", { tjenester: uten.slice(0, 80) });
 }
 
+async function pakkeOppsett(env, epost, m, b, url) {
+  const reg = registerStub(env), k = kontoStub(env, epost);
+  const server = m === "DELETE" ? url.searchParams.get("server") : b?.server;
+  if (m === "DELETE" && /^srv_[a-z0-9]+$/.test(server))
+    return intern(k, "/pakker/slett", {server});
+  const {servere} = await (await intern(reg, "/cloud/servere-for", {epost})).json();
+  const lab = servere.filter(x => x.kind === "skjold-lab");
+  if (m === "GET") {
+    const connections = await (await intern(k, "/pakker/liste")).json();
+    return json({servers:lab.map(x => ({id:x.id,name:x.name})), connections},200,{"cache-control":"no-store"});
+  }
+  if (m !== "POST" || !lab.some(x => x.id === server)) return feil(403,"Velg en tilkoblet Lab-server.");
+  if (b.action === "select") return intern(k,"/pakker/velg",{server,data:b});
+  if (b.action !== "pair") return feil(400,"Velg handling.");
+  const sub = await oidcSub(env,epost), token = tilfeldig(48,ALFANUM);
+  await intern(reg,"/oidc/sub-sett",{sub,epost});
+  const r = await intern(k,"/pakker/ny",{server,data:b,hash:await sha256hex(token)});
+  if (!r.ok) return r;
+  return json({kode:server+"."+sub+"."+token},200,{"cache-control":"no-store"});
+}
+
+async function pakkeApi(req, env, reg, server, op, svar) {
+  if (req.method !== "POST") return svar({error:"method_not_allowed"},405);
+  const pull = op === "pull";
+  const bearer = req.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9]{32})\.([A-Za-z0-9]{48})$/);
+  if (!pull && !bearer) return svar({error:"invalid_client"},401);
+  const srv = pull ? await serverFraBasic(req,reg,server) :
+    (await (await intern(reg,"/cloud/server-hent",{id:server})).json()).server;
+  if (!srv || srv.kind !== "skjold-lab") return svar({error:"invalid_client"},401);
+  let data;
+  try {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req.body) {
+      size += chunk.byteLength;
+      if (size > (op === "config" ? 42000 : 2048)) return svar({error:"size"},413);
+      chunks.push(chunk);
+    }
+    data = JSON.parse(await new Blob(chunks).text());
+  } catch { return svar({error:"invalid_request"},400); }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return svar({error:"invalid_request"},400);
+  const sub = pull ? data.sub : bearer[1];
+  if (typeof sub !== "string" || !/^[a-zA-Z0-9]{32}$/.test(sub)) return svar({error:"invalid_subject"},403);
+  const {epost} = await (await intern(reg,"/oidc/sub-hent",{sub})).json();
+  if (!epost || (epost !== srv.eier && !(srv.medlemmer || []).some(x => x.epost === epost)) ||
+      sub !== await oidcSub(env,epost) || (await kontoRolle(env,epost)).sperret ||
+      (epost !== srv.eier && (await kontoRolle(env,srv.eier)).sperret)) return svar({error:"access_denied"},403);
+  return intern(kontoStub(env,epost),"/pakker/"+op,{server,data,hash:pull ? null : await sha256hex(bearer[2])});
+}
+
 async function oppsettApi(env, epost, m, b, url) {
+  if (url.searchParams.get("del") === "pakker") return pakkeOppsett(env, epost, m, b, url);
+  if (b?.action === "pair" || b?.action === "select") return feil(400,"Ugyldig oppsett.");
   const reg = registerStub(env), k = kontoStub(env, epost);
   const alle = (await (await intern(reg, "/cloud/servere", { eier: epost })).json()).servere || [];
   if (m === "GET") {
@@ -5647,6 +5705,8 @@ async function cloudApi(req, env, url) {
   }
   // Auto-kobling mellom serverne på samme konto (naboer og tjenestetoken): egen blokk nederst i fila.
   // Google-megleren (Google Kalender med ett klikk): egen blokk lenger ned.
+  const pakkeRute = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/mail\/packages\/(pull|inn|config)$/.exec(p);
+  if (pakkeRute) return pakkeApi(req, env, reg, pakkeRute[1], pakkeRute[2], svar);
   const postRute = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/mail\/finance\/(pull|inn)$/.exec(p);
   if (postRute) return finanspostApi(req, env, reg, postRute[1], postRute[2], svar);
   const gm = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/google\/(start|claim|token|konto-token|gr_[a-z2-7]{16})$/.exec(p);
@@ -7164,6 +7224,7 @@ async function delServer(env, reg, epost, srv, hvem, admin, kvoteInn) {
 async function fjernFraServer(env, reg, epost, srv, e) {
   srv.medlemmer = (srv.medlemmer || []).filter((x) => x.epost !== e);
   await intern(reg, "/cloud/server-lagre", { server: srv });
+  if (srv.kind === "skjold-lab") await intern(kontoStub(env,e), "/pakker/slett", {server:srv.id});
   await cloudFlis(env, e, srv, true);
   await logg(env, "cloud_deling_fjernet", epost, { tekst: srv.name + " → " + e });
 }

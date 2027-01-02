@@ -6,14 +6,15 @@ import './oppsett.css';
 const sti = '/api/hjem/konto/oppsett';
 const typer = { receipt: 'Kvitteringer', order: 'Ordre', invoice: 'Faktura', credit_note: 'Kreditnota' };
 type Type = keyof typeof typer;
-type Valg = 'post' | 'drive' | 'bilder';
+type Valg = 'pakker' | 'post' | 'drive' | 'bilder';
 type Server = { id: string; navn: string; kind: string; adresse: string | null; backup: number | null };
 type Post = { id: string; provider: string; kinds: Type[]; sist: number | null; venter: boolean };
 type Data = { servere: Server[]; post: Post[] };
-const tekst = { post: 'E-post til Finans', drive: 'Skjold Drive', bilder: 'Skjold Bilder' };
-const tjenester = { post: 'skjold-lab', drive: 'skjold-drive', bilder: 'skjold-bilder' };
+const tekst = { pakker: 'Pakker', post: 'E-post til Finans', drive: 'Skjold Drive', bilder: 'Skjold Bilder' };
+const tjenester = { pakker: 'skjold-lab', post: 'skjold-lab', drive: 'skjold-drive', bilder: 'skjold-bilder' };
 const maal = { proton: 'Proton Drive', google: 'Google Drive', onedrive: 'OneDrive' };
 const ikoner = {
+  pakker: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
   post: 'M3 5h18v14H3z M3 6l9 7 9-7',
   drive: 'M2 6h8l2 2h10v12H2z M2 11h20',
   bilder: 'M3 3h18v18H3z M3 17l6-6 5 5 3-3 4 4 M16 7h1v1h-1z',
@@ -87,7 +88,7 @@ export function KontoOppsett() {
         <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d={ikoner[v]} /></svg>
         {tekst[v]}
       </button>)}</div>
-    <section class="ko-kort" aria-labelledby="ko-tittel">
+    {valg === 'pakker' ? <PakkeOppsett /> : <section class="ko-kort" aria-labelledby="ko-tittel">
       <div class="ko-linje" role="progressbar" aria-label={tekst[valg]} aria-valuemin={1} aria-valuenow={steg+1} aria-valuemax={5}>
         {stegNavn.map((v,i) => <span key={v} class={i <= steg ? 'ko-fylt' : ''} />)}
       </div>
@@ -193,11 +194,112 @@ export function KontoOppsett() {
           onClick={() => { if (!valgt) return; server(valgt.id); if (post && steg===3) void lag(); else gaa(aktiv && post ? 4 : steg+1); }}>{post && steg===3 ? 'Gi tilgang og lag nøkkel' : aktiv && post ? 'Vis tilkobling' : 'Neste →'}</button>}
         {siste && <button class="ko-neste" disabled={venter} onClick={() => nullstill(valg)}>Ferdig</button>}
       </div>
-    </section>
+    </section>}
     {post && d.post.map(p => <div class="ko-kort">
       <b>{p.provider === 'proton' ? 'Proton Mail' : 'Gmail'} · {aktuelle.find(x => x.id === p.id)?.navn || 'Frakoblet server'}</b>
       <p>{p.kinds.map(k => typer[k]).join(' · ')}</p>
       <button disabled={venter} onClick={() => fjern(p)}>Trekk tilbake tilgang</button>
     </div>)}
   </div>;
+}
+
+type Kobling = {
+  server: string; provider: string; folder: string | null; folders: string[];
+  revision: string | null; pending: number; last: number | null;
+};
+type Pakkedata = { servers: {id: string; name: string}[]; connections: Kobling[] };
+
+function PakkeOppsett() {
+  const api = sti + '?del=pakker';
+  const [data, settData] = useState<Pakkedata>({servers: [], connections: []});
+  const [server, velgServer] = useState('');
+  const [provider, velgPost] = useState('proton');
+  const [kode, settKode] = useState('');
+  const [mappe, velgMappe] = useState('');
+  const [samtykke, tillat] = useState(false);
+  const [venter, jobb] = useState(true);
+  const [feil, meld] = useState('');
+  const kobling = data.connections.find(x => x.server === server);
+  const navn = data.servers.find(x => x.id === server)?.name;
+  const steg = !kobling ? 0 : kobling.folder ? 3 : kobling.folders.length ? 2 : 1;
+  const stegNavn = ['Velg e-post og Lab', 'Koble til leseren', 'Velg én mappe', 'Sporing er aktivert'];
+  function bytt(id: string, d: Pakkedata) {
+    velgServer(id); tillat(false); settKode(''); meld('');
+    const mapper = d.connections.find(x => x.server === id)?.folders || [];
+    velgMappe(mapper.find(x => x === 'Skjold-Pakker' || x === 'Folders/Skjold-Pakker') || '');
+  }
+  async function oppdater(handling?: 'pair'|'select'|'delete') {
+    jobb(true); meld('');
+    try {
+      let ny = '';
+      if (handling === 'pair') {
+        ny = (await kall<{kode:string}>('POST', api, {action:handling, server, provider, listConsent:samtykke})).kode;
+        settKode(ny);
+      } else if (handling === 'select') {
+        await kall('POST', api, {action:handling, server, revision:kobling?.revision, folder:mappe, samtykke});
+      } else if (handling === 'delete') {
+        await kall('DELETE', api + '&server=' + encodeURIComponent(server));
+        settKode('');
+      }
+      const d = await kall<Pakkedata>('GET', api);
+      const id = server || d.servers[0]?.id || d.connections[0]?.server || '';
+      settData(d); bytt(id, d);
+      if (d.connections.some(x => x.server === id && !x.folders.length && !x.folder)) settKode(ny || kode);
+    } catch (e) { meld((e as Error).message); }
+    finally { jobb(false); }
+  }
+  useEffect(() => { void oppdater(); }, []);
+  return <section class="ko-kort" aria-labelledby="pakke-tittel">
+    <div class="ko-linje" role="progressbar" aria-label="Pakker" aria-valuemin={1} aria-valuemax={4} aria-valuenow={steg+1}>
+      {stegNavn.map((n,i) => <span key={n} class={i <= steg ? 'ko-fylt' : ''} />)}
+    </div>
+    <small>STEG {steg+1} AV 4 · PAKKER</small>
+    <h2 id="pakke-tittel" aria-live="polite">{stegNavn[steg]}</h2>
+    <label>Lab-server
+      <select disabled={venter || !server} value={server} onChange={e => bytt(e.currentTarget.value, data)}>
+        {!server && <option>Ingen tilkoblet Lab-server</option>}
+        {data.servers.map(x => <option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}
+        {data.connections.filter(x => !data.servers.some(s => s.id === x.server)).map(x =>
+          <option value={x.server}>Frakoblet · {x.server}</option>)}
+      </select>
+    </label>
+    {!server && !venter && <p>Koble Lab til Skjold Cloud først. <a href="/konto/?side=cloud">Se tjenestene dine</a></p>}
+    {navn && !kobling && <>
+      <label>E-posttjeneste
+        <select disabled={venter} value={provider} onChange={e => { velgPost(e.currentTarget.value); tillat(false); }}>
+          <option value="proton">Proton Mail Bridge</option><option value="gmail">Gmail</option>
+        </select>
+      </label>
+      <p>Lag gjerne mappen «Skjold-Pakker» i e-posten og flytt sporingsmeldinger dit. Du kan også velge en annen egen mappe.</p>
+      <label class="ko-rad"><input disabled={venter} type="checkbox" checked={samtykke} onChange={e => tillat(e.currentTarget.checked)} />
+        Jeg tillater at den lokale leseren deler mappenavn med Cloud i opptil 30 minutter. Leseren venter med å lese meldinger til jeg har valgt en mappe.</label>
+    </>}
+    {kobling && <p>{kobling.provider === 'proton' ? 'Proton Mail Bridge' : 'Gmail'} · {navn || 'Frakoblet'}</p>}
+    {kode && <><p>Lim inn denne private nøkkelen i den lokale Pakker-leseren. Passordet til e-postkontoen skal bare brukes lokalt.</p>
+      <Kode verdi={kode} privat /></>}
+    {steg === 1 && <p>Start Pakker-leseren og trykk «Hent mapper». Hvis du har mistet nøkkelen, kan du fjerne koblingen og starte på nytt.</p>}
+    {steg === 2 && kobling && <>
+      <label>Mappe med sporingsmeldinger
+        <select disabled={venter} value={mappe} onChange={e => { velgMappe(e.currentTarget.value); tillat(false); }}>
+          <option value="">Velg en mappe</option>
+          {kobling.folders.map(x => <option key={x} value={x}>{x}</option>)}
+        </select>
+      </label>
+      <p>Leseren åpner bare denne mappen og endrer ingen meldinger. Cloud sletter de andre mappenavnene ved bekreftelse.</p>
+      <label class="ko-rad"><input disabled={venter || !mappe} type="checkbox" checked={samtykke} onChange={e => tillat(e.currentTarget.checked)} />
+        Jeg gir {navn} tilgang til sporingsnummer, transportør, status og tidspunkt fra «{mappe || 'valgt mappe'}». Cloud oppbevarer ventende hendelser i opptil 24 timer.</label>
+    </>}
+    {kobling?.folder && <><p>Valgt mappe <strong>{kobling.folder}</strong></p>
+      <p>{kobling.last ? 'Siste hendelse mottatt ' + new Date(kobling.last).toLocaleString('nb-NO') : 'Ingen hendelser mottatt ennå.'} · {kobling.pending} venter på Lab.</p>
+      <p>Vil du bytte mappe, må du først trekke tilbake tilgangen.</p></>}
+    {feil && <p role="alert">{feil}</p>}
+    <div class="ko-fot">
+      {kobling && <button disabled={venter} onClick={() => {
+        if (confirm('Fjerne nøkkelen og ventende sporingsdata? Det som er importert i Lab, blir liggende.')) void oppdater('delete');
+      }}>{kobling.folder ? 'Trekk tilbake tilgang' : '← Fjern koblingen'}</button>}
+      <button disabled={venter} onClick={() => oppdater()}>{steg === 1 || steg === 2 ? 'Hent mapper' : 'Oppdater status'}</button>
+      {(steg === 0 || steg === 2) && <button class="ko-neste" disabled={venter || !navn || !samtykke || (steg === 2 && !mappe)}
+        onClick={() => oppdater(steg === 0 ? 'pair' : 'select')}>{steg === 0 ? 'Lag nøkkel →' : 'Aktiver sporing'}</button>}
+    </div>
+  </section>;
 }
