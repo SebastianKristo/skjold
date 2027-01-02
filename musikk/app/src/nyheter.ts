@@ -22,6 +22,71 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'sok-forslag', versjon: '0.3.94', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Søk som svarer mens du skriver',
+    tekst: 'Søket viser forslag, artister, album og sanger for hver bokstav. Trykk på en sang for å spille den med en gang.',
+  },
+  {
+    id: 'karaoke-youtube-start', versjon: '0.3.93', illustrasjon: 'merke', plattformer: ['ios'],
+    tittel: 'Karaoke blir ikke avbrutt',
+    tekst: 'Karaoke på sanger fra YouTube stoppet sangen mens lyden lastet. Nå laster den ferdig og fortsetter der du var.',
+  },
+  {
+    id: 'youtube-starter', versjon: '0.3.92', illustrasjon: 'merke', plattformer: ['ios'],
+    tittel: 'YouTube-sanger starter',
+    tekst: 'Sanger rett fra YouTube kunne bli stående stille uten lyd. Nå starter de etter omtrent ett sekund.',
+  },
+  {
+    id: 'menyer-raskere', versjon: '0.3.91', illustrasjon: 'merke',
+    tittel: 'Raskere menyer',
+    tekst: 'Spillelistevelgeren, høyttalervelgeren og Innstillinger viser innholdet med en gang. Overgangene fra sangmenyen og spilleren er jevnere.',
+  },
+  {
+    id: 'musikkvideo', versjon: '0.3.91', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Se musikkvideoen',
+    tekst: 'Har sangen en offisiell musikkvideo, får spilleren en videoknapp. Videoen starter der sangen var, og sangen fortsetter når du lukker den.',
+  },
+  {
+    id: 'youtube-besok', versjon: '0.3.90', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Sanger fra YouTube starter mye raskere',
+    tekst: 'YouTube avviste de fleste sangene, så appen måtte gå omveien om serveren. Det er rettet. Appen sjekker også at lyden faktisk kommer før sangen starter.',
+  },
+  {
+    id: 'youtube-ny-adresse', versjon: '0.3.89', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Sanger fra YouTube starter sikrere',
+    tekst: 'Kommer ikke lyden i gang, henter appen sangen på nytt fra YouTube og fortsetter der den var. Det går også bedre når du bytter mellom wifi og mobilnett.',
+  },
+  {
+    id: 'tekst-ordtider-lrclib', versjon: '0.3.88', illustrasjon: 'merke',
+    tittel: 'Flere sanger følges ord for ord',
+    tekst: 'Appen henter nå ekte ordtider fra enda en tekstkilde. Tekst fra en remiks eller et konsertopptak brukes ikke på originalen.',
+  },
+  {
+    id: 'stokk-spredt', versjon: '0.3.88', illustrasjon: 'merke',
+    tittel: 'Jevnere tilfeldig rekkefølge',
+    tekst: 'Sanger av samme artist spres utover køen, så de ikke kommer rett etter hverandre.',
+  },
+  {
+    id: 'tekst-justering', versjon: '0.3.87', illustrasjon: 'merke',
+    tittel: 'Få teksten i takt',
+    tekst: 'Er teksten for tidlig eller sen, flytter du den med pluss og minus under teksten. Valget huskes for sangen. Teksten ruller også litt før linja synges.',
+  },
+  {
+    id: 'uten-server-smak', versjon: '0.3.87', illustrasjon: 'merke', plattformer: ['ios', 'android'],
+    tittel: 'Forslag som passer tiden',
+    tekst: 'Uten server viser Hjem det du pleier å høre på denne tiden av døgnet. Radioen spiller mindre av artister du hopper over.',
+  },
+  {
+    id: 'tekst-flere-kilder', versjon: '0.3.87', illustrasjon: 'merke',
+    tittel: 'Sangtekst til flere sanger',
+    tekst: 'Appen spør flere tekstkilder samtidig og velger den som følger sangen ord for ord. Har kilden bare linjer, anslår appen ordene. Da står det under teksten.',
+  },
+  {
+    id: 'akkurat-na-spor', versjon: '0.3.87', illustrasjon: 'merke',
+    tittel: 'Spill direkte fra «Akkurat nå»',
+    tekst: 'Velg en sang på Hjem, eller åpne hele miksen. Du ser flere sanger når du har god plass.',
+  },
+  {
     id: 'karaoke-knapp', versjon: '0.3.86', illustrasjon: 'merke', plattformer: ['ios'],
     tittel: 'Karaoke på iPhone',
     tekst: 'Trykk på «Karaoke» i spilleren. Telefonen demper vokalen selv, og teksten følger sangen ord for ord når den finnes. Sangen må være i stereo.',

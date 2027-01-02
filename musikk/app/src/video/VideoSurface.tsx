@@ -3,8 +3,8 @@ import { StyleSheet } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 // iPhone/iPad/Android: AVPlayer/ExoPlayer med systemets kontroller, fullskjerm (snu til liggende) og bilde-i-bilde.
-export function VideoSurface({ uri, kind, startSec, onTime, onError }: { uri: string; kind: 'hls' | 'mp4'; startSec: number; onTime: (sec: number) => void; onError?: (msg: string) => void }) {
-  const p = useVideoPlayer({ uri, contentType: kind === 'hls' ? 'hls' : 'progressive' }, (pl) => {
+export function VideoSurface({ uri, kind, startSec, onTime, onError, headers }: { uri: string; kind: 'hls' | 'mp4'; startSec: number; headers?: Record<string, string>; onTime: (sec: number) => void; onError?: (msg: string) => void }) {
+  const p = useVideoPlayer({ uri, contentType: kind === 'hls' ? 'hls' : 'progressive', ...(headers ? { headers } : {}) }, (pl) => {
     pl.timeUpdateEventInterval = 1;
     if (startSec > 3) pl.currentTime = startSec;
     pl.play();

@@ -4,7 +4,8 @@ import { lesData, telefonBibliotek, TRENGER_SERVER } from './telefonBibliotek';
 import { NRK_LYD, telefonKilder } from './telefonKilder';
 import { lesTelefon, skrivNaa, skrivTelefon } from './telefonLager';
 import { hentYtRadio } from './ytRadio';
-import { velgTekst } from './ordtekst';
+import { anslaaOrd, kanLagres, velgTekst } from './ordtekst';
+import { lesTekst, skrivTekst } from './tekstLager';
 import { YUBAL_ENABLED } from './features';
 import { manglerServer } from './utenServer';
 import { Asset as DemoAsset } from 'expo-asset';
@@ -1096,7 +1097,7 @@ class Api {
     const yt = this.kanUtenServer && !this.demo && /^youtube:([\w-]{11})$/.exec(t.id)?.[1];
     if (this.lokal) {
       if (!yt) throw new ApiError(501, TRENGER_SERVER);
-      return { tracks: await hentYtRadio(yt) };
+      return { tracks: this.lokal.ranger(await hentYtRadio(yt)) };
     }
     try { return await this.serverMix(t); } catch (e) {
       // Serveren er nede: YouTube-sanger får radioen rett fra YouTube Music.
@@ -1118,9 +1119,15 @@ class Api {
     );
     // Nettsiden spør bare serveren. Telefonen henter ordtidene selv når serveren ikke har dem.
     const selv = Platform.OS !== 'web' && !this.demo && !t.podcast && !t.book && !t.radio;
-    const data = selv
-      ? velgTekst(t, provider, this.lokal ? null : () => fraServer().then((r) => r.lyrics)).then((lyrics) => ({ lyrics }))
+    const lagret = selv && provider === 'auto' ? lesTekst(t.id) : null;
+    const hentet = lagret ? Promise.resolve({ lyrics: lagret })
+      : selv ? velgTekst(t, provider, this.lokal || provider === 'lyricsplus' ? null : () => fraServer().then((r) => r.lyrics)).then((lyrics) => {
+        if (provider === 'auto' && kanLagres(lyrics)) skrivTekst(t.id, lyrics);
+        return { lyrics };
+      })
       : fraServer();
+    // Tekst med bare linjetider får anslåtte ordtider, så den også kan følges ord for ord.
+    const data = hentet.then((r) => ({ lyrics: r.lyrics ? anslaaOrd(r.lyrics) : null }));
     if (this.tekstlager.size >= 6) this.tekstlager.delete(this.tekstlager.keys().next().value!);
     this.tekstlager.set(key,{at:Date.now(),data});
     const remove = () => { if (this.tekstlager.get(key)?.data === data) this.tekstlager.delete(key); };

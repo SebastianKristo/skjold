@@ -179,7 +179,7 @@ function PasskeysSection() {
 
 function PasskeyCard({ universal }: { universal: boolean }) {
   const colors = useFarger();
-  const list = useQuery(() => api.passkeys(), []);
+  const list = useQuery(() => api.passkeys(), [], true, 'passnokler');
   const [busy, setBusy] = useState(false);
   const add = async () => {
     setBusy(true);
@@ -231,7 +231,7 @@ function PasskeyCard({ universal }: { universal: boolean }) {
 function GitHubTokenCard() {
   const s = useStil();
   const colors = useFarger();
-  const st = useQuery(() => api.settings(), []);
+  const st = useQuery(() => api.settings(), [], true, 'innstillinger');
   const [v, setV] = useState('');
   const save = (token: string | null) => prov(api.saveSettings({ githubToken: token }).then(() => { setV(''); st.reload(); toast(token ? 'GitHub-nøkkelen er lagret' : 'GitHub-nøkkelen er fjernet'); }));
   return (
@@ -297,7 +297,7 @@ function ServerCard({ admin, version }: { admin: boolean; version?: string }) {
 function DlnaDel({ etterSøk }: { etterSøk: () => void }) {
   const s = useStil();
   const colors = useFarger();
-  const st = useQuery(() => api.dlnaInnstillinger(), []);
+  const st = useQuery(() => api.dlnaInnstillinger(), [], true, 'dlna');
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState<'legg' | 'sok' | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -375,14 +375,14 @@ function DlnaDel({ etterSøk }: { etterSøk: () => void }) {
 function OutputsCard() {
   const s = useStil();
   const colors = useFarger();
-  const st = useQuery(() => api.outputSettings(), []);
+  const st = useQuery(() => api.outputSettings(), [], true, 'utganger');
   const [lms, setLms] = useState('');
   const [skjold, setSkjold] = useState('');
   const [base, setBase] = useState('');
   const [enhetBase, setEnhetBase] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const spillere = useQuery(() => api.outputs(), []);
+  const spillere = useQuery(() => api.outputs(), [], true, 'hoyttalere');
   const [tester, setTester] = useState<string | null>(null);
   const [testSvar, setTestSvar] = useState<{ id: string; ok: boolean; tekst: string; råd?: string; prøvd?: string[] } | null>(null);
   const testEnhet = async (id: string) => {
@@ -484,7 +484,7 @@ function OutputsCard() {
 function PodmeCard() {
   const s = useStil();
   const colors = useFarger();
-  const st = useQuery(() => api.podme(), []);
+  const st = useQuery(() => api.podme(), [], true, 'podme');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -606,7 +606,7 @@ function PodmeCard() {
 function BooksCard() {
   const s = useStil();
   const colors = useFarger();
-  const st = useQuery(() => api.bookSettings(), []);
+  const st = useQuery(() => api.bookSettings(), [], true, 'boker');
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState<'lagre' | 'skann' | null>(null);
@@ -765,7 +765,7 @@ const ROLE_TEXT: Record<string, [string, string]> = {
 function CloudCard() {
   const s = useStil();
   const colors = useFarger();
-  const st = useQuery(() => api.cloud(), []);
+  const st = useQuery(() => api.cloud(), [], true, 'cloud');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const d = st.data;
@@ -980,9 +980,9 @@ function ServerInnstillinger() {
   const colors = useFarger();
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
   const admin = !user || user.role === 'admin';
-  const sources = useQuery(() => api.sources(), [], admin);
-  const status = useQuery(() => api.sourceStatus(), [], admin);
-  const settings = useQuery(() => api.settings(), [], admin);
+  const sources = useQuery(() => api.sources(), [], admin, 'kilder');
+  const status = useQuery(() => api.sourceStatus(), [], admin, 'kildestatus');
+  const settings = useQuery(() => api.settings(), [], admin, 'innstillinger');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [icon, setIcon] = useState(DEFAULT_LOGO);

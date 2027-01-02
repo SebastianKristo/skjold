@@ -19,6 +19,18 @@ if (KAN_YT_DIREKTE) void getItem(NOKKEL).then((v) => { if (!valgt && v === '0') 
 // iPhone spiller HLS med en gang. Android starter like fort på en vanlig m4a.
 export const ytDirekte = lagYtDirekte({ hent: (url, o) => fetch(url, o), hls: Platform.OS === 'ios', paa: () => paa || (KAN_YT_DIREKTE && api.utenServer), logg: (t) => logg('youtube', t) });
 
+// Bytter telefonen nett (wifi til mobilnett), virker ikke adressene som alt er hentet.
+if (KAN_YT_DIREKTE) {
+  void import('expo-network').then((nett) => {
+    let type: unknown;
+    nett.addNetworkStateListener((s) => {
+      if (!s.isConnected) return;
+      if (type !== undefined && type !== s.type) ytDirekte.nyttNett();
+      type = s.type;
+    });
+  }).catch(() => undefined);
+}
+
 export function settYtDirekte(v: boolean) {
   valgt = true;
   paa = v && KAN_YT_DIREKTE;

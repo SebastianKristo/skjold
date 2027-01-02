@@ -34,7 +34,7 @@ function Picker({ dialog, soker, setSoker }: { dialog: boolean; soker: boolean; 
   const ios = Platform.OS === 'ios';
   const p = pendingPick();
   const insets = useSafeAreaInsets();
-  const lists = useQuery(() => api.playlists(), []);
+  const lists = useQuery(() => api.playlists(), [], true, 'spillelister');
   const [q, setQ] = useState('');
   const [flest, setFlest] = useState(false);
   // Lasta på nytt eller åpnet fra en lenke: ingenting å legge til, så gå til forsiden i stedet for en svart side.

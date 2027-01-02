@@ -14,11 +14,19 @@ export interface Query<T> {
   reload: () => void;
 }
 
-/** Enkel datahenting med lasting, feil og «last på nytt». */
-export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = true): Query<T> {
-  const [data, setData] = useState<T>();
+/** Forrige svar per nøkkel, så menyer og ark viser innholdet med en gang de åpnes. Bare i minnet. */
+const svarLager = new Map<string, unknown>();
+const lagerNokkel = (navn: string) => `${api.serverUrl ?? ''}|${api.user?.id ?? ''}|${navn}`;
+
+/**
+ * Enkel datahenting med lasting, feil og «last på nytt».
+ * Med `husk` vises forrige svar straks mens det hentes på nytt i bakgrunnen. Svaret huskes per server og bruker.
+ */
+export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = true, husk?: string): Query<T> {
+  const nokkel = husk ? lagerNokkel(husk) : undefined;
+  const [data, setData] = useState<T | undefined>(() => (nokkel ? svarLager.get(nokkel) as T | undefined : undefined));
   const [feil, setError] = useState<Error>();
-  const [loading, setLoading] = useState(enabled);
+  const [loading, setLoading] = useState(enabled && data === undefined);
   const [nonce, setNonce] = useState(0);
   const fnRef = useRef(fn);
   fnRef.current = fn;
@@ -29,11 +37,19 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
       return;
     }
     let alive = true;
-    setLoading(true);
+    const huskes = nokkel !== undefined && svarLager.has(nokkel);
+    // Har vi forrige svar, vises det uten lastehjul mens det nye hentes.
+    setLoading(!huskes);
     setError(undefined);
     fnRef
       .current()
-      .then((d) => alive && setData(d))
+      .then((d) => {
+        if (nokkel) {
+          svarLager.set(nokkel, d);
+          if (svarLager.size > 40) svarLager.delete(svarLager.keys().next().value!);
+        }
+        if (alive) setData(d);
+      })
       .catch((e: Error) => alive && setError(e))
       .finally(() => alive && setLoading(false));
     return () => {

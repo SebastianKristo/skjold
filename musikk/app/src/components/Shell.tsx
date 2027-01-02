@@ -323,7 +323,7 @@ function M3MiniPlayer() {
   if (!t) return null;
   const progress = st.durationSec ? Math.max(0, Math.min(1, st.positionSec / st.durationSec)) : 0;
   return (
-    <SveipbarMini key={t.id} style={[flytendeBredde, { marginBottom: 10 }]}>{avbryt => (
+    <SveipbarMini spor={t.id} style={[flytendeBredde, { marginBottom: 10 }]}>{avbryt => (
       <View {...tomrom} style={s.m3Mini}>
         <Pressable style={s.miniMain} onPress={avbryt ?? (() => åpneSpiller())} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
           <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={15} />

@@ -13,7 +13,7 @@ import { openAddToPlaylist } from '../addToPlaylist';
 import { formatDuration } from '../hooks';
 import { go, åpneSpiller } from '../nav';
 import { chapterMenu } from './BookControls';
-import { usePodcastVideo } from '../video/usePodcastVideo';
+import { useHarVideo } from '../video/useMusikkvideo';
 import { player, usePlayer } from '../player';
 import { Icon, type IconName } from './Icon';
 import { trackMenu } from './media';
@@ -143,7 +143,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
   const { width } = useWindowDimensions();
   const kompakt = Platform.OS === 'web' && width < 1200;
   const [lastVolume, setLastVolume] = useState(1);
-  const video = usePodcastVideo(t);
+  const video = useHarVideo(t);
   // Volumet mens du ruller: regn videre fra siste verdi, også før appen har rukket å tegne på nytt.
   const vol = useRef(st.volume);
   vol.current = st.volume;

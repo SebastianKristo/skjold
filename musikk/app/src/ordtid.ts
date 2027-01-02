@@ -40,3 +40,31 @@ export function linjePosisjon(y: number, høyde: number, telefon: boolean) {
 export function linjetid(ms: number, unison: boolean, linjer: { words?: Ord[] }[]) {
   return unison || linjer.some(l => l.words?.length) ? ms : ms + 250;
 }
+
+/** Teksten ruller litt før linja synges, så den står klar når sangeren begynner. Ordene lyser nøyaktig på tiden. */
+export const RULL_FORSPRANG = 400;
+export const JUSTER_TRINN = 250;
+const JUSTER_MAKS = 10_000;
+const JUSTER_ANTALL = 300;
+
+/** Ny tidsjustering for en sang. Pluss betyr at teksten kommer senere. Null fjerner sangen fra lista. */
+export function nyJustering(kart: Record<string, number>, id: string, endring: number): Record<string, number> {
+  const { [id]: gammel = 0, ...resten } = kart;
+  const ms = Math.max(-JUSTER_MAKS, Math.min(JUSTER_MAKS, gammel + endring));
+  const ny = ms ? { ...resten, [id]: ms } : resten;
+  const nokler = Object.keys(ny);
+  // De eldste faller ut når lista blir lang.
+  return nokler.length > JUSTER_ANTALL ? Object.fromEntries(nokler.slice(-JUSTER_ANTALL).map((k) => [k, ny[k]!])) : ny;
+}
+
+export function justeringTekst(ms: number) {
+  if (!ms) return 'I takt';
+  return `${ms > 0 ? '+' : '−'}${(Math.abs(ms) / 1000).toFixed(2).replace('.', ',')} s`;
+}
+
+export function lesJusteringer(tekst: string | null): Record<string, number> {
+  try {
+    const d = JSON.parse(tekst ?? '{}') as unknown;
+    return d && typeof d === 'object' && !Array.isArray(d) ? Object.fromEntries(Object.entries(d).filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && v !== 0 && Math.abs(v) <= JUSTER_MAKS)) as Record<string, number> : {};
+  } catch { return {}; }
+}

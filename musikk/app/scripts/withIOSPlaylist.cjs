@@ -102,6 +102,82 @@ function patchErrors(source) {
 
 // Sanger rett fra YouTube starter på første lyd, og neste sang gjøres klar mens denne spiller.
 // Bare én sang i forkant. Alt som endrer køen etter den aktive, kaster den.
+// Sanger fra biblioteket feiler av og til på første forespørsel (AVPlayer -11800) og virker på den neste.
+// Spilleren prøver derfor én gang til selv, med en helt vanlig forespørsel, før feilen meldes til appen.
+// Feilen som meldes, sier også hva som lå under, så årsaken kan leses i feilsøkingsloggen.
+function patchNyttForsok(source) {
+  if (source.includes('func retryPlain(')) return source;
+  const bytt = (before, after) => {
+    if (source.split(before).length !== 2) throw Error('Kontroller nytt forsøk i expo-audio: ' + before);
+    source = source.replace(before, () => after);
+  };
+  bytt(`    registerTimeObserver()
+    let quickStart`, `    registerTimeObserver()
+    wantedRate = rate
+    let quickStart`);
+  bytt(`  func pause() {
+    ref.pause()`, `  func pause() {
+    wantedRate = 0
+    ref.pause()`);
+  bytt(`    ref.pause()
+    let itemErrorCode = (ref.currentItem?.error as NSError?)?.code ?? 0
+    updateStatus(with: ["currentIndex": index, "playing": false, "error": ["code": "item_failed", "message": "AVPlayer " + String(itemErrorCode)]])`,
+  `    if retryPlain(index) { return }
+    ref.pause()
+    let itemError = ref.currentItem?.error as NSError?
+    let itemErrorCode = itemError?.code ?? 0
+    var detail = "AVPlayer " + String(itemErrorCode)
+    if let under = itemError?.userInfo[NSUnderlyingErrorKey] as? NSError { detail += " (" + under.domain + " " + String(under.code) + ")" }
+    if let event = ref.currentItem?.errorLog()?.events.last { detail += " http " + String(event.errorStatusCode) }
+    if let last = plainRetry, Date().timeIntervalSince(last.at) < 30 { detail += ", også etter nytt forsøk" }
+    updateStatus(with: ["currentIndex": index, "playing": false, "error": ["code": "item_failed", "message": detail]])`);
+  bytt('  private weak var reportedFailure: AVPlayerItem?', `  private weak var reportedFailure: AVPlayerItem?
+  private var wantedRate: Float = 0
+  private var plainRetry: (url: String, at: Date)?
+
+  /// Sangen fra biblioteket feilet før lyden kom: prøv én gang til med en vanlig forespørsel, uten hurtigstart.
+  private func retryPlain(_ index: Int) -> Bool {
+    guard index == currentTrackIndex, validIndex(index), let failed = ref.currentItem, failed.status == .failed,
+          playerItems.indices.contains(index), playerItems[index] === failed,
+          !(failed.currentTime().seconds > 0), sources[index].headers == nil, let url = sources[index].uri,
+          url.scheme == "https" || url.scheme == "http",
+          url.deletingLastPathComponent().path.hasSuffix("/api/stream") else { return false }
+    if let last = plainRetry, last.url == url.absoluteString, Date().timeIntervalSince(last.at) < 30 { return false }
+    plainRetry = (url.absoluteString, Date())
+    var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    parts?.fragment = nil
+    let item = AVPlayerItem(url: parts?.url ?? url)
+    dropPrepared()
+    playerItems[index] = item
+    quickStartItem = nil
+    ref.automaticallyWaitsToMinimizeStalling = true
+    ref.replaceCurrentItem(with: item)
+    if wantedRate > 0 { ref.rate = wantedRate }
+    return true
+  }`);
+  return source;
+}
+
+// Oppgrader en tidligere lappet installasjon: HLS fra YouTube skal ikke hurtigstartes.
+function patchHlsStart(source) {
+  const gammel = `      item = directItem(url, headers: source.headers)
+      // Ikke vent på full buffer. Vanlig bufring overtar etter første fremdrift.
+      item?.preferredForwardBufferDuration = 1
+      quickStartItem = item
+    } else {`;
+  const klar = '    quickStartItem = item.isPlaybackLikelyToKeepUp ? nil : item\n';
+  if (source.includes(klar)) source = source.replace(klar, () => `    let hls = ((item.asset as? AVURLAsset)?.url.host ?? "").hasPrefix("manifest.")
+    quickStartItem = item.isPlaybackLikelyToKeepUp || hls ? nil : item
+`);
+  if (!source.includes(gammel)) return source;
+  return source.replace(gammel, () => `      item = directItem(url, headers: source.headers)
+      // HLS starter selv når første bit er hentet. Med hurtigstart blir den stående stille på 0 sekunder.
+      let hls = (url.host ?? "").hasPrefix("manifest.")
+      if !hls { item?.preferredForwardBufferDuration = 1 }
+      quickStartItem = hls ? nil : item
+    } else {`);
+}
+
 function patchYtStart(source) {
   if (source.includes('func prepareNext()')) return source;
   const bytt = (before, after) => {
@@ -112,9 +188,10 @@ function patchYtStart(source) {
     } else {`, `      quickStartItem = url.fragment == "skjold-mp3" ? item : nil
     } else if let url = source.uri, isDirectYouTube(url) {
       item = directItem(url, headers: source.headers)
-      // Ikke vent på full buffer. Vanlig bufring overtar etter første fremdrift.
-      item?.preferredForwardBufferDuration = 1
-      quickStartItem = item
+      // HLS starter selv når første bit er hentet. Med hurtigstart blir den stående stille på 0 sekunder.
+      let hls = (url.host ?? "").hasPrefix("manifest.")
+      if !hls { item?.preferredForwardBufferDuration = 1 }
+      quickStartItem = hls ? nil : item
     } else {`);
   bytt('  private func rebuildPlaylist(startingAt index: Int) {', `  private func isDirectYouTube(_ url: URL) -> Bool {
     url.scheme == "https" && (url.host ?? "").hasSuffix(".googlevideo.com")
@@ -162,7 +239,8 @@ function patchYtStart(source) {
     guard index == currentTrackIndex + 1, playerItems.indices.contains(index), let item = playerItems[index],
           item.status != .failed, ref.items().count == 2, ref.items().last === item else { return false }
     item.preferredForwardBufferDuration = 0
-    quickStartItem = item.isPlaybackLikelyToKeepUp ? nil : item
+    let hls = ((item.asset as? AVURLAsset)?.url.host ?? "").hasPrefix("manifest.")
+    quickStartItem = item.isPlaybackLikelyToKeepUp || hls ? nil : item
     ref.advanceToNextItem()
     // Slipp lyden til sangen som er ferdig. Går du tilbake, åpnes den på nytt.
     if playerItems.indices.contains(index - 1) { playerItems[index - 1] = nil }
@@ -352,7 +430,7 @@ function patch(source) {
       reportedFailure = item
     }`);
   }
-  source = patchVokal(patchYtStart(source));
+  source = patchNyttForsok(patchVokal(patchHlsStart(patchYtStart(source))));
   if (source.includes('func replaceTracks(')) return source;
   const marker = '  func add(source: AudioSource) {';
   if (!source.includes(marker)) throw Error('Mangler add i expo-audio');

@@ -61,7 +61,7 @@ export function PadMiniPlayer() {
   const dim = `rgba(${colors.blekk},0.45)`;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}>
-      <SveipbarMini key={t.id} style={{ width: w }}>{avbryt => (
+      <SveipbarMini spor={t.id} style={{ width: w }}>{avbryt => (
         <Glass interactive radius={30} tint={colors.lys ? 'rgba(255,255,255,0.78)' : 'rgba(22,22,26,0.78)'} style={[s.bar, { width: w }]}>
           <View {...tomrom} style={s.row}>
             {!kompakt && <Btn icon="shuffle" label="Tilfeldig" size={19} color={shuffle ? colors.accent : dim} onPress={() => { tap(); void player.toggleShuffle(); }} />}

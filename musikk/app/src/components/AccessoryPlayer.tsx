@@ -20,7 +20,7 @@ export function AccessoryPlayer() {
   if (!t) return null;
   const inline = placement === 'inline';
   return (
-    <SveipbarMini key={t.id} style={{ flex: 1 }}>{avbryt => (
+    <SveipbarMini spor={t.id} style={{ flex: 1 }}>{avbryt => (
       <View style={s.row}>
         <Pressable style={s.main} onPress={avbryt ?? (() => åpneSpiller())} accessibilityRole="button" accessibilityLabel={avbryt ? 'Avbryt fjerning' : `Åpne spiller: ${t.title}`}>
           <Cover spiller coverId={t.coverId} seed={t.albumId ?? t.id} size={inline ? 28 : 34} rounded={inline ? 14 : 8} />

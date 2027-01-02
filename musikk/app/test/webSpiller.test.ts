@@ -1,3 +1,4 @@
+import * as stokk from '../src/stokk.ts';
 import * as musikkvalg from '../src/musikkvalg.ts';
 import * as karaoke from '../src/karaoke.ts';
 import * as pauseknapp from '../src/pauseknapp.ts';
@@ -26,7 +27,7 @@ function last(OS = 'web', bruker = 1, ytDirekte = avslaatt()) {
   const app = { currentState: 'active', addEventListener(navn, fn) { events[navn] = fn; } };
   const logg = [];
   const moduler = {
-    './musikkvalg': musikkvalg, './karaoke': karaoke,
+    './musikkvalg': musikkvalg, './karaoke': karaoke, './stokk': stokk,
     './api': { api: { subscribe() {}, ready: true, loggedIn: true, user: { id: bruker }, serverUrl: 'server', pickAddress: async () => {}, streamUrl: (id, rate) => rate ? id + '?maxBitRate=' + rate : id, mix: async () => ({ tracks: [] }), ytWarm() {}, fresh: (u) => u, maaFinneLyd: () => false, finnLyd: async () => {}, stripToken: (u) => u, health: async () => true, ytPrepare: async (id) => { lyd.sjekket.push(id); } } },
     'react-native': { Platform: { OS }, AppState: app },
     './feilsok': { logg: (kilde, tekst) => logg.push(kilde + ': ' + tekst) },
@@ -351,7 +352,7 @@ for (const os of ['android', 'ios']) {
     player.stopForLogout();
   });
 
-  test(os + ' lar serveren ta over når lyden fra YouTube ikke starter', async t => {
+  test(os + ' henter ny adresse og lar så serveren ta over når lyden fra YouTube ikke starter', async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const { player, events } = last(os, 1, direkte());
     await player.playList([YT[0]]);
@@ -359,7 +360,13 @@ for (const os of ['android', 'ios']) {
     const status = { currentIndex: 0, currentTime: 0, duration: 0, trackCount: 1, playing: true, isBuffering: true, isLoaded: false };
     player.playlist.currentStatus = status;
     events.playlistStatusUpdate(status);
+    // Først hentes en ny adresse fra YouTube. Starter ikke den heller, tar serveren over.
     t.mock.timers.tick(7000);
+    await ro();
+    assert.deepEqual(player.playlist.items, [RETT(0)]);
+    player.playlist.currentStatus = status;
+    events.playlistStatusUpdate(status);
+    t.mock.timers.tick(12000);
     await ro();
     assert.deepEqual(player.playlist.items, [YT[0].url]);
     player.stopForLogout();
