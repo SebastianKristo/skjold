@@ -4445,7 +4445,7 @@ class Lyrion:
                              "duration": float(r.get("duration", 0) or 0), "time": float(r.get("time", 0) or 0)}
                 if not self.connected:
                     print("Lyrion tilkoblet, spiller", self.player, flush=True)
-                self.connected = True
+                self.connected = True; self._sist_feil = ""
                 self._gjenoppta()
                 try:
                     self._sync_volume(r)
@@ -4466,6 +4466,10 @@ class Lyrion:
                 if self.connected:
                     print("Lyrion borte:", e, flush=True)
                     self._husk_avspilling()
+                elif f"{type(e).__name__}: {e}" != getattr(self, "_sist_feil", ""):
+                    # før: ingenting i loggen når det aldri ble kontakt – S1 sto med «lyrion: false» uten spor (2.1.2027)
+                    print(f"Lyrion: ingen kontakt med {self.host}:{self.port} – {type(e).__name__}: {e}", flush=True)
+                self._sist_feil = f"{type(e).__name__}: {e}"
                 self.connected = False; self.info = {}
                 if not LMS_SERVER:
                     self.host = None
